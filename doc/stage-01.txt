@@ -1,0 +1,728 @@
+STAGE 01 — PROJECT FOUNDATION & DEVELOPMENT ENVIRONMENT
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+OBJECTIVE
+---------
+
+Create the initial production-oriented foundation of UIMMS.
+
+This stage is ONLY about establishing the project structure, development environment, technology stack, coding standards, environment configuration, database connection foundation, API foundation, React foundation, and development workflow.
+
+DO NOT implement the actual internship business features yet.
+
+The system will be developed incrementally in later stages.
+
+==================================================
+1. SYSTEM CONTEXT
+==================================================
+
+UIMMS is a University Internship Management and Monitoring System intended for one university.
+
+The system will manage the complete internship lifecycle for university students, including:
+
+- Student internship placement
+- Organization/company management
+- Company supervisors
+- Academic supervisors
+- Internship Coordinator
+- HOD oversight
+- Placement approval
+- Support letters
+- Company acceptance
+- Digital logbook
+- Weekly reports
+- Attendance/monitoring
+- Academic supervision
+- Company evaluation
+- Academic evaluation
+- Final report
+- Defense
+- Grade processing
+- Notifications
+- Documents
+- Dashboards
+- Analytics
+- Audit history
+
+The system must be designed as a serious, maintainable application that could eventually be deployed for real university use.
+
+Do not build it as a simple CRUD demonstration.
+
+==================================================
+2. TECHNOLOGY STACK
+==================================================
+
+Use the following stack.
+
+FRONTEND
+--------
+
+React
+
+Use:
+- React
+- React Router
+- Zustand
+- Axios
+- Tailwind CSS
+- Vite
+- PWA support where appropriate
+- IndexedDB support will be introduced in the logbook stage
+
+BACKEND
+-------
+
+Node.js
+Express.js
+
+Use:
+- Express
+- Prisma ORM
+- MySQL
+- JWT-based authentication architecture
+- Zod for request validation
+- Multer for file upload infrastructure
+- Nodemailer where email functionality is later required
+- QR-code library where QR functionality is later required
+
+DATABASE
+--------
+
+MySQL
+
+ORM:
+Prisma
+
+API STYLE
+---------
+
+REST API
+
+The API must be versioned.
+
+Use:
+
+/api/v1
+
+Do not create business endpoints yet.
+
+==================================================
+3. PROJECT STRUCTURE
+==================================================
+
+Create the project with this general structure:
+
+UIMMS/
+│
+├── client/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── stores/
+│   │   ├── hooks/
+│   │   ├── utils/
+│   │   └── App.jsx
+│   │
+│   └── package.json
+│
+├── server/
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── validators/
+│   │   ├── utils/
+│   │   ├── app.js
+│   │   └── server.js
+│   │
+│   ├── prisma/
+│   │   └── schema.prisma
+│   │
+│   └── package.json
+│
+├── docs/
+│   ├── requirements/
+│   ├── architecture/
+│   ├── database/
+│   ├── api/
+│   ├── security/
+│   ├── ui/
+│   ├── testing/
+│   └── decisions/
+│
+├── .gitignore
+├── README.md
+└── package.json
+
+Keep frontend and backend clearly separated.
+
+==================================================
+4. MONOREPO FOUNDATION
+==================================================
+
+Use a root project that manages the client and server projects.
+
+The root package configuration should provide convenient development commands such as:
+
+npm run dev
+
+which starts the frontend and backend development servers.
+
+If a different command structure is technically cleaner, document it clearly.
+
+Do not introduce unnecessary monorepo tooling unless it provides a real benefit.
+
+Keep the architecture simple.
+
+==================================================
+5. FRONTEND FOUNDATION
+==================================================
+
+Create the React application.
+
+The frontend must have:
+
+- React Router configuration
+- Main application entry point
+- Global styles
+- Tailwind CSS configuration
+- Axios service foundation
+- Zustand store foundation
+- Error boundary or appropriate global error handling foundation
+- Basic responsive layout foundation
+
+Create placeholder pages only where necessary.
+
+For example:
+
+/login
+/dashboard
+
+Do not implement actual authentication yet.
+
+These are only placeholders for testing the frontend architecture.
+
+==================================================
+6. BACKEND FOUNDATION
+==================================================
+
+Create an Express application.
+
+The backend must include:
+
+- Express initialization
+- JSON parsing
+- CORS configuration
+- Environment configuration
+- Basic error handling
+- 404 handling
+- API version prefix
+- Health-check endpoint
+
+Create:
+
+GET /api/v1/health
+
+The response should clearly indicate that the API is running.
+
+Example response:
+
+{
+  "success": true,
+  "message": "UIMMS API is running"
+}
+
+Use a consistent API response structure.
+
+Do not implement authentication or business endpoints in this stage.
+
+==================================================
+7. ENVIRONMENT CONFIGURATION
+==================================================
+
+Create environment configuration for:
+
+Backend:
+
+- PORT
+- NODE_ENV
+- DATABASE_URL
+- JWT configuration placeholders
+- FRONTEND_URL
+
+Frontend:
+
+- API base URL
+
+Never hard-code secrets.
+
+Create appropriate .env.example files.
+
+Do NOT commit actual .env files.
+
+The .gitignore must protect:
+
+.env
+.env.*
+node_modules/
+uploads/
+build/
+dist/
+
+and other generated/private files as appropriate.
+
+==================================================
+8. DATABASE FOUNDATION
+==================================================
+
+Configure Prisma to connect to MySQL.
+
+Create the initial Prisma schema foundation.
+
+At this stage DO NOT attempt to create the entire UIMMS database.
+
+Do not prematurely create all business tables.
+
+Only establish:
+
+- Prisma configuration
+- MySQL connection
+- schema.prisma
+- migration workflow
+
+Verify that Prisma can successfully connect to the development database.
+
+The complete database schema will be designed and implemented in a dedicated later stage.
+
+==================================================
+9. DATABASE NAMING PRINCIPLES
+==================================================
+
+From this stage onward, follow consistent naming.
+
+Use:
+
+- singular model names in Prisma
+- clear relation names
+- camelCase for JavaScript variables
+- PascalCase for React components
+- descriptive database fields
+- createdAt / updatedAt timestamps where appropriate
+
+Do not use vague names such as:
+
+data
+info
+thing
+record1
+temp
+
+Database design must remain readable.
+
+==================================================
+10. API ARCHITECTURE
+==================================================
+
+Create the API structure so future modules can be added cleanly.
+
+Use:
+
+/api/v1/
+
+Future modules will eventually include:
+
+/auth
+/users
+/departments
+/academic-years
+/organizations
+/company-supervisors
+/opportunities
+/placements
+/supervisor-assignments
+/logbook
+/weekly-reports
+/attendance
+/visits
+/documents
+/evaluations
+/defense
+/grades
+/notifications
+/dashboard
+/analytics
+/audit-logs
+
+Do not implement these endpoints now.
+
+Only establish the architecture.
+
+==================================================
+11. ERROR HANDLING
+==================================================
+
+Create centralized backend error handling.
+
+The API should return predictable errors.
+
+Use an appropriate structure such as:
+
+{
+  "success": false,
+  "message": "Human-readable message",
+  "errors": []
+}
+
+Do not expose:
+
+- database credentials
+- stack traces
+- internal filesystem paths
+- secrets
+- unnecessary implementation details
+
+in production responses.
+
+Development logging may contain more information, but production responses must remain safe.
+
+==================================================
+12. LOGGING FOUNDATION
+==================================================
+
+Create a basic server logging mechanism.
+
+The architecture must eventually support audit logging.
+
+However:
+
+DO NOT implement the complete UIMMS audit-log system yet.
+
+At this stage only establish reasonable application logging for:
+
+- server startup
+- server errors
+- important development diagnostics
+
+==================================================
+13. SECURITY FOUNDATION
+==================================================
+
+Implement the basic security foundation without implementing complete authorization.
+
+Prepare the application for:
+
+- Authentication middleware
+- Role-based authorization
+- Resource ownership checks
+- Request validation
+- Rate limiting
+- Secure HTTP headers
+- Secure file handling
+- Audit logging
+
+Do not invent final business permissions at this stage.
+
+Those will be implemented according to the dedicated Security and Business Rules specification.
+
+==================================================
+14. CORS
+==================================================
+
+Configure CORS so that the React frontend can communicate with the Express backend during development.
+
+Do not use unrestricted CORS such as:
+
+origin: "*"
+
+for authenticated production APIs.
+
+Use environment-based configuration.
+
+==================================================
+15. FRONTEND API SERVICE
+==================================================
+
+Create a centralized Axios instance.
+
+It should support:
+
+- API base URL
+- Request configuration
+- Response handling
+- Future authentication token handling
+- Future global error handling
+
+Do not duplicate Axios configuration throughout individual components.
+
+Example architecture:
+
+client/src/services/api.js
+
+Future services should be separated by domain.
+
+Example:
+
+services/
+├── api.js
+├── authService.js
+├── placementService.js
+├── organizationService.js
+└── evaluationService.js
+
+Only create the central API foundation now.
+
+==================================================
+16. STATE MANAGEMENT
+==================================================
+
+Prepare Zustand for application state.
+
+Do not create a large global store containing everything.
+
+Use domain-oriented stores later.
+
+Examples:
+
+stores/
+├── authStore.js
+├── placementStore.js
+├── notificationStore.js
+└── ...
+
+Only establish the structure now.
+
+Authentication state will be implemented in the authentication stage.
+
+==================================================
+17. UI FOUNDATION
+==================================================
+
+Create a clean, professional visual foundation.
+
+The application must be:
+
+- Responsive
+- Mobile-friendly
+- Desktop-friendly
+- Accessible
+- Consistent
+- Suitable for an academic/university system
+
+Do not spend excessive time designing dashboards in this stage.
+
+Create only the basic visual foundation.
+
+The detailed UI/UX implementation will happen later.
+
+==================================================
+18. DOCUMENTATION
+==================================================
+
+Create:
+
+README.md
+
+The README should explain:
+
+- Project name
+- Project purpose
+- Technology stack
+- Basic architecture
+- How to install dependencies
+- How to configure environment variables
+- How to run frontend
+- How to run backend
+- How to run Prisma
+- Development commands
+
+Also create documentation placeholders under:
+
+docs/
+
+Do not write the complete system documentation yet.
+
+==================================================
+19. GIT
+==================================================
+
+Initialize Git if it has not already been initialized.
+
+Create an appropriate .gitignore.
+
+Make the first clean commit after the foundation works.
+
+Suggested commit:
+
+feat: initialize UIMMS project foundation
+
+Do not commit:
+
+- .env
+- passwords
+- API keys
+- database credentials
+- generated private files
+- node_modules
+
+==================================================
+20. IMPORTANT ARCHITECTURAL RULES
+==================================================
+
+Do NOT:
+
+1. Implement all UIMMS features in this stage.
+
+2. Create arbitrary database tables just because they may be needed later.
+
+3. Invent business rules.
+
+4. Hard-code internship duration.
+
+5. Hard-code final grade percentages.
+
+6. Assume every organization has only one supervisor.
+
+7. Create a new organization for every academic year.
+
+8. Create a new company supervisor account every year.
+
+9. Assume every student must use a platform-published internship opportunity.
+
+10. Assume every internship has the same duration.
+
+11. Build multi-university functionality.
+
+12. Allow frontend-only authorization.
+
+13. Store passwords in plain text.
+
+14. Put secrets in source code.
+
+15. Add unnecessary technologies.
+
+==================================================
+21. SOURCE OF TRUTH
+==================================================
+
+The UIMMS requirements and architecture will be developed incrementally.
+
+When implementing future stages:
+
+- Read the existing documentation first.
+- Inspect the existing code before changing architecture.
+- Do not overwrite existing functionality unnecessarily.
+- Preserve previous decisions.
+- If a requirement conflicts with existing implementation, report the conflict before making a major architectural change.
+- Do not silently invent requirements.
+
+When something is uncertain, mark it as:
+
+CONFIRMED
+PROPOSED
+CONFIGURABLE
+NEEDS UNIVERSITY CONFIRMATION
+
+==================================================
+22. TESTING
+==================================================
+
+At the end of this stage, verify:
+
+BACKEND
+
+[ ] Server starts successfully
+[ ] /api/v1/health works
+[ ] Invalid API route returns controlled 404
+[ ] Errors are handled centrally
+[ ] Environment variables load correctly
+[ ] MySQL connection works
+[ ] Prisma connection works
+
+FRONTEND
+
+[ ] React application starts
+[ ] React Router works
+[ ] Tailwind works
+[ ] Axios foundation works
+[ ] Basic page renders
+[ ] Responsive foundation works
+
+PROJECT
+
+[ ] Client and server are separated
+[ ] README exists
+[ ] .gitignore is correct
+[ ] .env.example exists
+[ ] No secrets are committed
+[ ] Git repository is clean
+[ ] First commit is created
+
+==================================================
+23. COMPLETION CRITERIA
+==================================================
+
+Stage 01 is complete ONLY when:
+
+1. The React frontend runs successfully.
+
+2. The Express backend runs successfully.
+
+3. React can communicate with Express.
+
+4. The health endpoint works.
+
+5. Prisma successfully connects to MySQL.
+
+6. Environment configuration works.
+
+7. The project structure is clean.
+
+8. Git is configured correctly.
+
+9. README documentation exists.
+
+10. No major UIMMS business functionality has been prematurely implemented.
+
+==================================================
+24. FINAL INSTRUCTION TO THE AI AGENT
+==================================================
+
+Work ONLY on STAGE 01.
+
+Before making changes:
+
+1. Inspect the current repository.
+2. Determine whether a project already exists.
+3. Do not delete existing work without understanding it.
+4. If the repository is empty, initialize the project.
+5. If an existing project conflicts with this architecture, explain the conflict and choose the safest migration path.
+6. Follow the technology stack specified in this document.
+7. Keep the implementation clean and production-oriented.
+8. Do not implement later-stage business features.
+9. Run appropriate tests and verification commands.
+10. Report exactly what was created or changed.
+11. Report any assumptions.
+12. Report any problems that require human decisions.
+
+At the end, provide:
+
+- Summary of changes
+- Final project structure
+- Commands used
+- Tests performed
+- Test results
+- Environment variables required
+- Any warnings/issues
+- Recommended next step
+
+DO NOT START STAGE 02.
+
+Wait for further instruction after Stage 01 is successfully completed.

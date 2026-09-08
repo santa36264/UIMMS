@@ -1,0 +1,13 @@
+// UIMMS database schema
+// STAGE 01: foundation only.
+// No business tables are defined yet. The full UIMMS database schema
+// (placement, logbook, evaluations, etc.) is designed in a dedicated later stage.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
