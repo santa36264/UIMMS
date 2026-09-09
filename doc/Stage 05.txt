@@ -1,0 +1,1682 @@
+============================================================
+STAGE 05 — API SPECIFICATION & CONTRACT DESIGN
+============================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+TECHNOLOGY:
+Frontend: React
+Backend: Node.js + Express
+Database: MySQL
+ORM: Prisma
+Authentication: JWT
+Validation: Zod
+API Style: REST
+API Version: /api/v1
+
+============================================================
+1. PURPOSE
+============================================================
+
+Stage 05 defines the API contract for UIMMS.
+
+The database and architecture have already been validated.
+
+The API must now be designed against the actual database and
+confirmed business requirements.
+
+This stage is primarily an API SPECIFICATION stage.
+
+Do NOT build the complete API implementation.
+
+Do NOT build frontend pages.
+
+Do NOT implement the complete authentication system.
+
+Do NOT implement the complete internship workflow.
+
+The output must define exactly:
+
+- endpoints
+- HTTP methods
+- parameters
+- request bodies
+- response structures
+- validation rules
+- authorization requirements
+- error responses
+- pagination
+- filtering
+- sorting
+- relationships
+- workflow actions
+
+The specification must be detailed enough that Stage 06+
+implementation can follow it without inventing API behavior.
+
+============================================================
+2. FIRST STEP — INSPECT EXISTING PROJECT
+============================================================
+
+Before writing or modifying anything:
+
+Inspect:
+
+1. Stage 01
+2. Stage 02
+3. Stage 03
+4. Stage 04
+5. server/prisma/schema.prisma
+6. docs/database.md
+7. docs/database-decisions.md
+8. docs/erd.md
+9. docs/architecture.md
+10. docs/data-flow.md
+11. docs/architecture-decisions.md
+12. existing server structure
+13. existing API health endpoint
+
+Use the actual implemented schema as the database source of truth.
+
+Do not invent models that do not exist.
+
+============================================================
+3. API PRINCIPLES
+============================================================
+
+The API must:
+
+- use RESTful resource naming
+- use /api/v1
+- return JSON
+- use consistent response structures
+- use appropriate HTTP status codes
+- validate input
+- enforce authorization
+- never expose passwords
+- never expose password hashes
+- never expose sensitive authentication data
+- support pagination for large collections
+- support filtering
+- support sorting where appropriate
+- return useful validation errors
+- preserve historical records
+- use transactions for multi-step critical operations
+
+============================================================
+4. BASE URL
+============================================================
+
+Development:
+
+/api/v1
+
+Example:
+
+GET /api/v1/health
+
+Existing Stage 01 health endpoint must remain working.
+
+============================================================
+5. STANDARD RESPONSE FORMAT
+============================================================
+
+Define a consistent successful response.
+
+Example:
+
+{
+  "success": true,
+  "message": "Operation successful",
+  "data": {}
+}
+
+For collections:
+
+{
+  "success": true,
+  "message": "Records retrieved successfully",
+  "data": [],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 100,
+    "totalPages": 5
+  }
+}
+
+Define the exact standard.
+
+============================================================
+6. STANDARD ERROR FORMAT
+============================================================
+
+Define a consistent error structure.
+
+Example:
+
+{
+  "success": false,
+  "message": "Validation failed",
+  "errors": {
+    "email": [
+      "Invalid email address"
+    ]
+  }
+}
+
+Support:
+
+400
+401
+403
+404
+409
+422
+429
+500
+
+Define when each should be used.
+
+Never expose stack traces or database internals in production responses.
+
+============================================================
+7. HTTP STATUS CODE POLICY
+============================================================
+
+Define consistent use of:
+
+200 OK
+201 Created
+204 No Content
+400 Bad Request
+401 Unauthorized
+403 Forbidden
+404 Not Found
+409 Conflict
+422 Unprocessable Entity
+429 Too Many Requests
+500 Internal Server Error
+
+Do not use status codes inconsistently between modules.
+
+============================================================
+8. AUTHENTICATION API CONTRACT
+============================================================
+
+Define endpoints for:
+
+POST /auth/login
+POST /auth/refresh
+POST /auth/logout
+GET /auth/me
+
+If refresh tokens are part of the final architecture, document them.
+
+If refresh-token architecture is not finalized, document it as a
+design decision instead of silently inventing one.
+
+Login response must never expose password information.
+
+Define:
+
+Login request
+Login response
+Authentication failure
+Token expiration
+Logout behavior
+
+============================================================
+9. USER PROFILE API
+============================================================
+
+Define:
+
+GET /users/me
+
+PATCH /users/me
+
+The current authenticated user must be able to retrieve and update
+only fields allowed by their role.
+
+Sensitive fields must not be returned.
+
+============================================================
+10. ROLE AND AUTHORIZATION MODEL
+============================================================
+
+The five primary operational roles are:
+
+1. Student
+2. Company Supervisor
+3. Academic Supervisor
+4. Internship Coordinator
+5. HOD
+
+Do not introduce additional operational roles unless required by
+existing architecture.
+
+Define endpoint authorization using:
+
+PUBLIC
+AUTHENTICATED
+STUDENT
+COMPANY_SUPERVISOR
+ACADEMIC_SUPERVISOR
+COORDINATOR
+HOD
+
+Where an endpoint requires ownership or organizational scope,
+document that too.
+
+Example:
+
+A company supervisor may only access authorized students belonging
+to organizations associated with that supervisor.
+
+============================================================
+11. DEPARTMENT API
+============================================================
+
+Define endpoints for:
+
+GET /departments
+GET /departments/:id
+
+Coordinator/HOD management endpoints may be defined if required
+by the existing architecture.
+
+Do not allow ordinary students to modify departments.
+
+Remember:
+
+UIMMS manages internship participation of university departments.
+
+It does not replace university governance for creating academic
+departments.
+
+============================================================
+12. ACADEMIC YEAR API
+============================================================
+
+Define:
+
+GET /academic-years
+GET /academic-years/:id
+
+Define appropriate management endpoints for Coordinator/HOD if
+required.
+
+Academic years must be preserved historically.
+
+============================================================
+13. SEMESTER API
+============================================================
+
+Define:
+
+GET /semesters
+
+Filtering by academic year should be supported where appropriate.
+
+============================================================
+14. ORGANIZATION API
+============================================================
+
+Organization is a persistent real-world entity.
+
+Define:
+
+GET /organizations
+GET /organizations/:id
+POST /organizations
+PATCH /organizations/:id
+
+Appropriate role restrictions must be specified.
+
+Do NOT create organization records such as:
+
+ABD Software 2025
+ABD Software 2026
+
+There must be one persistent organization.
+
+Define organization fields and validation.
+
+Support:
+
+- name
+- organization type
+- address/location
+- city
+- contact information
+- active/inactive state
+
+Do not invent unnecessary fields.
+
+============================================================
+15. ORGANIZATION SEARCH
+============================================================
+
+Define organization search/filter parameters.
+
+Example:
+
+GET /organizations?search=abd&city=Dessie&type=SOFTWARE
+
+Define:
+
+- search
+- city
+- type
+- active status
+- pagination
+- sorting
+
+Search must be safe and validated.
+
+============================================================
+16. ORGANIZATION CONTACTS
+============================================================
+
+Define endpoints for organization contacts where required:
+
+GET /organizations/:id/contacts
+POST /organizations/:id/contacts
+PATCH /organizations/:id/contacts/:contactId
+
+Define authorization.
+
+Contacts are not automatically system users.
+
+============================================================
+17. COMPANY SUPERVISOR API
+============================================================
+
+This is a critical module.
+
+Company supervisors are persistent users.
+
+Define:
+
+GET /company-supervisors
+GET /company-supervisors/:id
+POST /company-supervisors
+PATCH /company-supervisors/:id
+PATCH /company-supervisors/:id/status
+
+Only authorized administrative users should manage accounts.
+
+A supervisor may supervise many UIMMS students.
+
+The API must NOT create one supervisor account per student.
+
+============================================================
+18. COMPANY SUPERVISOR STUDENT ACCESS
+============================================================
+
+Define:
+
+GET /company-supervisors/me
+GET /company-supervisors/me/students
+GET /company-supervisors/me/placements
+
+A company supervisor must only see students they are authorized
+to supervise through the organization's placement relationships.
+
+They must NOT see students belonging to another university.
+
+They must NOT automatically see unrelated organizations.
+
+============================================================
+19. COMPANY SUPERVISOR HISTORY
+============================================================
+
+Define how historical records behave when a supervisor becomes
+inactive.
+
+Inactive supervisor:
+
+- cannot perform new active operations
+- historical evaluations remain
+- historical placements remain
+- audit history remains
+
+Do not delete the supervisor.
+
+============================================================
+20. INTERNSHIP OPPORTUNITY API
+============================================================
+
+Define:
+
+GET /opportunities
+GET /opportunities/:id
+POST /opportunities
+PATCH /opportunities/:id
+
+Opportunities may be associated with:
+
+- organization
+- department
+- availability/slot information
+- status
+
+Do not assume every placement comes from an opportunity.
+
+============================================================
+21. PLACEMENT REQUEST API
+============================================================
+
+Define:
+
+GET /placement-requests
+GET /placement-requests/:id
+POST /placement-requests
+PATCH /placement-requests/:id
+
+Student:
+
+POST /placement-requests
+
+must support both:
+
+1. opportunity-based request
+2. student-found organization request
+
+Student-found organization must not require an opportunity.
+
+============================================================
+22. PLACEMENT REQUEST WORKFLOW
+============================================================
+
+Define API actions for:
+
+REQUESTED
+UNDER_REVIEW
+APPROVED
+REJECTED
+CANCELLED
+
+Do not allow clients to arbitrarily change status.
+
+Workflow transitions must be controlled by authorization.
+
+Example:
+
+Student:
+REQUESTED
+
+Coordinator:
+UNDER_REVIEW
+
+Coordinator:
+APPROVED / REJECTED
+
+Document who can perform each transition.
+
+============================================================
+23. PLACEMENT REQUEST HISTORY
+============================================================
+
+A student may have:
+
+Request A → Company A → REJECTED
+
+Request B → Company B → APPROVED
+
+Both remain in the database.
+
+Define APIs that allow the student and authorized staff to retrieve
+historical requests.
+
+============================================================
+24. PLACEMENT API
+============================================================
+
+Define:
+
+GET /placements
+GET /placements/:id
+POST /placements
+PATCH /placements/:id
+
+Placement is the central internship entity.
+
+A placement must identify:
+
+- student
+- organization
+- academic year
+- department
+- period
+- source
+- status
+
+Do not duplicate organization data into placement.
+
+============================================================
+25. PLACEMENT STATUS API
+============================================================
+
+Define a controlled status transition endpoint if appropriate:
+
+POST /placements/:id/status
+
+Define:
+
+- allowed actor
+- old status
+- new status
+- optional reason
+- validation
+- audit requirements
+
+Every important status change must be historically traceable.
+
+============================================================
+26. PLACEMENT STATUS HISTORY
+============================================================
+
+Define:
+
+GET /placements/:id/status-history
+
+Status history must not be overwritten.
+
+Return:
+
+- previous status where applicable
+- new status
+- changed by
+- timestamp
+- reason where available
+
+============================================================
+27. SUPPORT LETTER API
+============================================================
+
+Define:
+
+GET /placements/:id/support-letter
+POST /placements/:id/support-letter
+
+If regeneration is supported, define it explicitly.
+
+Support letter must identify:
+
+- placement
+- student
+- organization
+- issue information
+- letter number
+- verification information
+
+The system must support QR verification architecture.
+
+Do not implement QR generation in this stage.
+
+============================================================
+28. PUBLIC SUPPORT LETTER VERIFICATION
+============================================================
+
+Define a public endpoint such as:
+
+GET /public/support-letters/:verificationCode
+
+It must expose only safe verification information.
+
+Do not expose:
+
+- passwords
+- private student information
+- internal notes
+- sensitive documents
+
+Define whether the verification identifier is the letter number,
+separate verification code, or another identifier based on the
+existing database design.
+
+Do not invent duplicate identifiers unnecessarily.
+
+============================================================
+29. COMPANY ACCEPTANCE API
+============================================================
+
+Define company acceptance workflow.
+
+Example:
+
+POST /placements/:id/company-acceptance
+
+Document:
+
+- who may submit acceptance
+- acceptance date
+- company supervisor
+- start date
+- supporting document
+- resulting placement status
+
+Company acceptance must be traceable.
+
+============================================================
+30. ACADEMIC SUPERVISOR ASSIGNMENT API
+============================================================
+
+Define:
+
+GET /supervisor-assignments
+GET /supervisor-assignments/:id
+POST /supervisor-assignments
+PATCH /supervisor-assignments/:id
+
+Workflow:
+
+Coordinator proposes
+        ↓
+HOD reviews
+        ↓
+HOD approves/rejects
+
+The API must preserve assignment history.
+
+Because Stage 04 removed the placement-level unique constraint,
+multiple historical assignments may exist.
+
+============================================================
+31. SUPERVISOR REASSIGNMENT API
+============================================================
+
+Define how reassignment works.
+
+Example:
+
+POST /placements/:id/supervisor-reassignment
+
+The old assignment must remain historical.
+
+The new assignment becomes active only after the required approval.
+
+Do not delete the previous assignment.
+
+============================================================
+32. SUPERVISOR WORKLOAD API
+============================================================
+
+Define endpoints or query parameters that allow Coordinator/HOD to
+review supervisor workload.
+
+Example:
+
+GET /supervisor-assignments?academicYearId=...&departmentId=...
+
+Workload must be calculated from actual assignments.
+
+Do not hard-code:
+
+3 students
+4 students
+
+as a universal limit.
+
+If workload limits are configurable, document that.
+
+============================================================
+33. DAILY LOGBOOK API
+============================================================
+
+Define:
+
+GET /placements/:id/activities
+POST /placements/:id/activities
+PATCH /activities/:id
+
+Student creates daily activities.
+
+Fields should include appropriate:
+
+- activity date
+- description
+- competencies
+- status
+
+The API must support future offline synchronization.
+
+============================================================
+34. OFFLINE SYNCHRONIZATION CONTRACT
+============================================================
+
+The frontend will later use IndexedDB/PWA functionality.
+
+Stage 05 must define the API behavior needed for synchronization.
+
+Consider:
+
+POST /activities/sync
+
+or an equivalent endpoint.
+
+The design must define:
+
+- client-generated identifier
+- server identifier
+- idempotency
+- duplicate handling
+- conflict handling
+- created/updated timestamps
+
+Do not implement IndexedDB here.
+
+============================================================
+35. WEEKLY REPORT API
+============================================================
+
+Define:
+
+GET /placements/:id/weekly-reports
+POST /placements/:id/weekly-reports
+PATCH /weekly-reports/:id
+
+The database already enforces:
+
+unique placement + weekNumber
+
+The API must return a conflict rather than creating duplicates.
+
+============================================================
+36. ATTENDANCE API
+============================================================
+
+Define:
+
+GET /placements/:id/attendance
+POST /placements/:id/attendance
+PATCH /attendance/:id
+
+The database already prevents duplicate:
+
+placement + attendanceDate
+
+Do not implement biometric attendance.
+
+============================================================
+37. SUPERVISION VISIT API
+============================================================
+
+Define:
+
+GET /placements/:id/visits
+POST /placements/:id/visits
+PATCH /visits/:id
+
+Academic supervisors must be able to record visits.
+
+Support appropriate visit types.
+
+Document:
+
+- visit date
+- supervisor
+- placement
+- observations
+- follow-up
+- location information only if already supported by the schema
+
+Do not add GPS/geofencing.
+
+============================================================
+38. DOCUMENT API
+============================================================
+
+Define:
+
+GET /placements/:id/documents
+POST /placements/:id/documents
+GET /documents/:id
+PATCH /documents/:id
+
+File upload endpoints must be explicitly documented.
+
+The API must define:
+
+- allowed document types
+- maximum file size
+- allowed MIME types
+- uploader
+- document status
+- rejection reason
+
+Do not invent unsupported document types.
+
+============================================================
+39. FINAL REPORT API
+============================================================
+
+Define:
+
+GET /placements/:id/final-report
+POST /placements/:id/final-report
+PATCH /final-reports/:id
+
+Define:
+
+- draft
+- submitted
+- reviewed
+- approved
+- rejected
+
+according to the actual FinalReportStatus enum.
+
+============================================================
+40. COMPANY EVALUATION API
+============================================================
+
+Company supervisor must be able to evaluate each authorized
+placement independently.
+
+Define:
+
+GET /placements/:id/company-evaluation
+POST /placements/:id/company-evaluation
+PATCH /company-evaluations/:id
+
+The API must support:
+
+- evaluation template
+- criteria
+- scores
+- comments
+- total score
+- evaluator
+- status
+
+One supervisor may evaluate many students.
+
+============================================================
+41. COMPANY EVALUATION ACCESS MODES
+============================================================
+
+The architecture previously considered two possible modes:
+
+1. Registered company supervisor account
+2. Secure passwordless magic-link/token evaluation
+
+Document both only if the existing architecture requires both.
+
+If both are supported:
+
+Registered account:
+    authenticated company supervisor
+
+Magic link:
+    secure time-limited token
+
+The token must:
+
+- expire
+- be difficult to guess
+- be single-use where appropriate
+- be tied to the correct evaluation/placement
+- never expose credentials
+
+Do not implement token delivery yet.
+
+============================================================
+42. ACADEMIC EVALUATION API
+============================================================
+
+Define:
+
+GET /placements/:id/academic-evaluation
+POST /placements/:id/academic-evaluation
+PATCH /academic-evaluations/:id
+
+Academic evaluation must identify the correct academic supervisor.
+
+============================================================
+43. EVALUATION SCORE API
+============================================================
+
+Define request/response structure for criterion scores.
+
+Prevent duplicate criterion scores.
+
+The database already enforces:
+
+unique evaluation + criterion
+
+The API must validate:
+
+score >= 0
+
+and:
+
+score <= criterion.maxScore
+
+The service layer must enforce this because the current MySQL/MariaDB
+environment does not rely on database CHECK constraints for this rule.
+
+============================================================
+44. DEFENSE API
+============================================================
+
+Define:
+
+GET /defense-sessions
+GET /defense-sessions/:id
+POST /defense-sessions
+PATCH /defense-sessions/:id
+
+Panel management:
+
+GET /defense-sessions/:id/panel
+POST /defense-sessions/:id/panel
+
+Defense scores:
+
+GET /defense-sessions/:id/scores
+POST /defense-sessions/:id/scores
+
+Support multiple panel members and multiple students.
+
+============================================================
+45. FINAL RESULT API
+============================================================
+
+Define:
+
+GET /placements/:id/final-result
+POST /placements/:id/final-result
+PATCH /final-results/:id
+
+Final result must preserve:
+
+- component scores
+- final score
+- grade
+- approval state
+- timestamps
+- approving users where supported
+
+Do not calculate using hard-coded weights.
+
+============================================================
+46. GRADE CONFIGURATION API
+============================================================
+
+Define:
+
+GET /grade-configurations
+GET /grade-configurations/:id
+POST /grade-configurations
+PATCH /grade-configurations/:id
+
+Only authorized administrative roles should manage grading
+configuration.
+
+Weights must be configurable.
+
+The current 40/20/40 seed configuration is a DEFAULT PLACEHOLDER,
+not a permanent institutional rule.
+
+Do not hard-code it in the API.
+
+============================================================
+47. GRADE APPROVAL WORKFLOW
+============================================================
+
+Current architecture requires:
+
+Academic review
+        ↓
+HOD approval
+
+The exact institutional authority remains:
+
+NEEDS UNIVERSITY CONFIRMATION
+
+Therefore:
+
+Do not invent additional approval authorities.
+
+Document the currently proposed API workflow and mark the final
+authority as configurable/pending confirmation.
+
+============================================================
+48. NOTIFICATION API
+============================================================
+
+Define:
+
+GET /notifications
+PATCH /notifications/:id/read
+PATCH /notifications/read-all
+
+Notifications must belong to users.
+
+Do not implement actual email/SMS delivery unless explicitly
+required at this stage.
+
+============================================================
+49. AUDIT LOG API
+============================================================
+
+Audit logs are primarily internal.
+
+Do not expose all audit logs to ordinary users.
+
+Define authorized administrative access if required:
+
+GET /audit-logs
+
+Support filtering by:
+
+- user
+- action
+- entity
+- date
+
+AuditLog.entityId remains a flexible identifier and does not need
+a universal foreign key.
+
+============================================================
+50. DASHBOARD API CONTRACT
+============================================================
+
+Define API endpoints needed by future dashboards.
+
+Student:
+
+GET /dashboard/student
+
+Company Supervisor:
+
+GET /dashboard/company-supervisor
+
+Academic Supervisor:
+
+GET /dashboard/academic-supervisor
+
+Coordinator:
+
+GET /dashboard/coordinator
+
+HOD:
+
+GET /dashboard/hod
+
+Each dashboard should return summary data only.
+
+Do not implement chart UI.
+
+============================================================
+51. ANALYTICS API
+============================================================
+
+Define future analytics endpoints such as:
+
+GET /analytics/placements
+GET /analytics/organizations
+GET /analytics/supervisors
+GET /analytics/departments
+GET /analytics/completion
+GET /analytics/grades
+
+Support useful filters:
+
+- academic year
+- semester where applicable
+- department
+- organization
+- status
+
+Do not create unnecessary analytics endpoints.
+
+============================================================
+52. FILTERING
+============================================================
+
+Define standard filtering conventions.
+
+Examples:
+
+?page=1
+&limit=20
+&search=
+&status=
+&departmentId=
+&academicYearId=
+&organizationId=
+&sortBy=
+&sortOrder=
+
+Only support filters that make sense for each resource.
+
+============================================================
+53. PAGINATION
+============================================================
+
+Define default and maximum page sizes.
+
+Example:
+
+default = 20
+
+maximum = 100
+
+Do not allow unlimited collection responses.
+
+============================================================
+54. SORTING
+============================================================
+
+Sorting must use an allowlist.
+
+Never directly insert user-provided sort fields into SQL.
+
+Document valid sort fields for major endpoints.
+
+============================================================
+55. OWNERSHIP AND DATA SCOPE
+============================================================
+
+Define access boundaries.
+
+Student:
+
+Can access only their own internship information.
+
+Company Supervisor:
+
+Can access only authorized company placements/students.
+
+Academic Supervisor:
+
+Can access assigned students/placements.
+
+Coordinator:
+
+Can access internship records across participating departments.
+
+HOD:
+
+Can access department-level internship information and required
+approval information.
+
+No role should receive unrestricted database access through the API.
+
+============================================================
+56. FILE UPLOAD API SECURITY
+============================================================
+
+Define:
+
+- allowed MIME types
+- file size limit
+- safe file naming
+- storage strategy
+- authorization
+- malware/security consideration
+- download authorization
+
+Never trust client-provided filenames.
+
+Do not store uploaded files using predictable public paths.
+
+============================================================
+57. TRANSACTION REQUIREMENTS
+============================================================
+
+Identify operations requiring database transactions.
+
+Examples:
+
+Placement approval
++
+status history
+
+Supervisor assignment approval
++
+assignment status
+
+Evaluation submission
++
+scores
+
+Final result generation
++
+grade records
+
+Company acceptance
++
+placement state change
+
+Document status changes where multiple records are affected.
+
+The implementation stage must use Prisma transactions where needed.
+
+============================================================
+58. IDEMPOTENCY
+============================================================
+
+Identify endpoints where duplicate requests could be dangerous.
+
+Especially:
+
+- offline activity synchronization
+- evaluation submission
+- status transition
+- support letter generation
+- company acceptance
+
+Define how duplicate requests are detected or safely rejected.
+
+============================================================
+59. CONCURRENCY
+============================================================
+
+Document important concurrent scenarios.
+
+Example:
+
+Two Coordinator users attempt to approve the same placement.
+
+The API must not create inconsistent state.
+
+Example:
+
+Two requests attempt to create the same weekly report.
+
+The database unique constraint must protect integrity and the API
+must return a controlled conflict.
+
+============================================================
+60. VALIDATION
+============================================================
+
+Use Zod for API input validation.
+
+Define validation categories:
+
+- IDs
+- strings
+- dates
+- enums
+- numeric scores
+- pagination
+- filters
+- uploaded files
+
+Validation must happen before database operations.
+
+============================================================
+61. SECURITY
+============================================================
+
+API design must account for:
+
+- JWT authentication
+- authorization
+- input validation
+- rate limiting
+- CORS
+- secure headers
+- password hashing
+- token expiration
+- secure file access
+- audit logging
+- sensitive-field filtering
+- SQL injection prevention through Prisma
+- mass assignment prevention
+
+Do not expose internal errors.
+
+============================================================
+62. API MODULE STRUCTURE
+============================================================
+
+Define a future backend structure similar to:
+
+server/src/
+
+  routes/
+  controllers/
+  services/
+  repositories/
+  middleware/
+  validators/
+  schemas/
+  utils/
+  config/
+
+Feature modules may be grouped logically.
+
+The final structure must remain consistent with Stage 03 architecture.
+
+============================================================
+63. API DOCUMENTATION
+============================================================
+
+Create/update:
+
+docs/api/README.md
+
+Create:
+
+docs/api/endpoints.md
+
+Create:
+
+docs/api/authentication.md
+
+Create:
+
+docs/api/authorization.md
+
+Create:
+
+docs/api/errors.md
+
+Create:
+
+docs/api/pagination.md
+
+Create:
+
+docs/api/file-uploads.md
+
+Create:
+
+docs/api/workflows.md
+
+If OpenAPI/Swagger is planned, document it as a future implementation
+artifact unless implementation is explicitly part of this stage.
+
+============================================================
+64. API DECISION RECORDS
+============================================================
+
+Create/update API architecture decisions.
+
+Use IDs:
+
+ADR-API-01
+ADR-API-02
+ADR-API-03
+...
+
+Record important decisions such as:
+
+- response format
+- pagination
+- authorization scope
+- status transitions
+- offline synchronization
+- idempotency
+- file uploads
+- evaluation access
+- transaction requirements
+
+Do not create ADRs for trivial implementation details.
+
+============================================================
+65. UNRESOLVED INSTITUTIONAL RULES
+============================================================
+
+Do NOT invent final values for:
+
+- final grading formula
+- final approval authority
+- internship duration per department
+- exact required document list
+- final evaluation rubric
+- supervisor workload limit
+
+Where necessary, APIs should reference configuration or mark the
+behavior as pending institutional confirmation.
+
+============================================================
+66. API ENDPOINT CATALOG
+============================================================
+
+Produce a final endpoint catalog grouped by:
+
+AUTH
+USERS
+DEPARTMENTS
+ACADEMIC YEARS
+SEMESTERS
+ORGANIZATIONS
+ORGANIZATION CONTACTS
+COMPANY SUPERVISORS
+OPPORTUNITIES
+PLACEMENT REQUESTS
+PLACEMENTS
+SUPPORT LETTERS
+SUPERVISOR ASSIGNMENTS
+ACTIVITIES
+WEEKLY REPORTS
+ATTENDANCE
+SUPERVISION VISITS
+DOCUMENTS
+FINAL REPORTS
+COMPANY EVALUATIONS
+ACADEMIC EVALUATIONS
+DEFENSE
+FINAL RESULTS
+GRADE CONFIGURATION
+NOTIFICATIONS
+AUDIT
+DASHBOARDS
+ANALYTICS
+PUBLIC VERIFICATION
+
+For every endpoint specify:
+
+METHOD
+PATH
+AUTHORIZATION
+PURPOSE
+PARAMETERS
+REQUEST BODY
+RESPONSE
+ERRORS
+
+============================================================
+67. API CONTRACT CONSISTENCY CHECK
+============================================================
+
+Before finishing:
+
+Compare API specification against:
+
+server/prisma/schema.prisma
+
+and:
+
+docs/erd.md
+
+and:
+
+docs/architecture.md
+
+and:
+
+docs/data-flow.md
+
+Ensure there are no API resources referring to nonexistent models.
+
+Ensure important database relationships have corresponding API
+operations where needed.
+
+============================================================
+68. DO NOT IMPLEMENT
+============================================================
+
+DO NOT implement:
+
+- complete authentication
+- JWT middleware
+- complete CRUD controllers
+- complete services
+- frontend
+- React pages
+- dashboards UI
+- PWA
+- IndexedDB
+- QR generation
+- SMS
+- email delivery
+- production file storage
+- complete evaluation workflow
+
+This stage defines the API contract.
+
+============================================================
+69. VALIDATION
+============================================================
+
+Run existing validation:
+
+- Prisma validate
+- Prisma generate if necessary
+- npm run verify
+- existing tests
+- existing health endpoint
+
+Ensure Stage 01–04 functionality remains intact.
+
+============================================================
+70. STAGE 05 COMPLETION CRITERIA
+============================================================
+
+[ ] Stage 01 reviewed.
+
+[ ] Stage 02 reviewed.
+
+[ ] Stage 03 reviewed.
+
+[ ] Stage 04 reviewed.
+
+[ ] All major API resources identified.
+
+[ ] Authentication contract defined.
+
+[ ] Authorization scopes defined.
+
+[ ] Organization API defined.
+
+[ ] Company supervisor API defined.
+
+[ ] Placement request API defined.
+
+[ ] Placement API defined.
+
+[ ] Placement status workflow defined.
+
+[ ] Support letter API defined.
+
+[ ] Company acceptance API defined.
+
+[ ] Academic supervisor assignment API defined.
+
+[ ] Reassignment API defined.
+
+[ ] Logbook API defined.
+
+[ ] Offline synchronization contract defined.
+
+[ ] Weekly report API defined.
+
+[ ] Attendance API defined.
+
+[ ] Visit API defined.
+
+[ ] Document API defined.
+
+[ ] Final report API defined.
+
+[ ] Company evaluation API defined.
+
+[ ] Academic evaluation API defined.
+
+[ ] Defense API defined.
+
+[ ] Final result API defined.
+
+[ ] Grade configuration API defined.
+
+[ ] Notification API defined.
+
+[ ] Audit API defined.
+
+[ ] Dashboard contracts defined.
+
+[ ] Analytics contracts defined.
+
+[ ] Pagination defined.
+
+[ ] Filtering defined.
+
+[ ] Sorting defined.
+
+[ ] Error format defined.
+
+[ ] Validation rules defined.
+
+[ ] Transaction requirements defined.
+
+[ ] Idempotency requirements defined.
+
+[ ] Concurrency requirements documented.
+
+[ ] Security requirements documented.
+
+[ ] API endpoint catalog created.
+
+[ ] API documentation updated.
+
+[ ] API decisions documented.
+
+[ ] No future-stage implementation performed.
+
+============================================================
+71. FINAL REPORT
+============================================================
+
+When complete, report:
+
+1. Overall API specification result.
+2. Number of endpoints specified.
+3. Endpoint groups.
+4. Authentication design.
+5. Authorization design.
+6. Response format.
+7. Error format.
+8. Pagination/filtering design.
+9. Workflow definitions.
+10. Offline synchronization design.
+11. File upload design.
+12. Evaluation API design.
+13. Defense API design.
+14. Grade/result API design.
+15. Transaction requirements.
+16. Idempotency requirements.
+17. Concurrency considerations.
+18. Security considerations.
+19. Files created/modified.
+20. Validation results.
+21. Unresolved institutional questions.
+
+Then STOP.
+
+DO NOT CONTINUE TO STAGE 06.
+
+Wait for review.
+
+============================================================
+END OF STAGE 05
+============================================================

@@ -1,0 +1,644 @@
+STAGE 08 — ORGANIZATION & PLACEMENT REQUEST FOUNDATION
+
+PROJECT:
+University Internship Management & Monitoring System (UIMMS)
+
+IMPORTANT:
+This is Stage 08. Stages 01–07 already exist and are the source of truth.
+
+Before writing code, inspect:
+- server/prisma/schema.prisma
+- docs/api/endpoints.md
+- docs/api/authorization.md
+- docs/api/workflows.md
+- docs/architecture.md
+- docs/security/authentication.md
+- docs/security/authorization.md
+- docs/security/data-scope.md
+- docs/security/business-rules.md
+- docs/frontend/role-navigation.md
+
+DO NOT redesign previous stages.
+DO NOT invent database fields.
+DO NOT modify existing migrations.
+DO NOT change the Stage 07 authentication/security architecture unless a real bug prevents this stage from working.
+Use the existing Prisma schema as the database source of truth.
+
+==================================================
+STAGE 08 OBJECTIVE
+==================================================
+
+Implement the first real UIMMS business modules:
+
+1. Organization management
+2. Organization contacts
+3. Company supervisor profiles
+4. Student placement requests
+5. Placement-request review workflow
+
+This stage is BACKEND/API IMPLEMENTATION ONLY.
+
+Do NOT build the React pages yet unless a tiny existing frontend adjustment is absolutely necessary for build compatibility.
+
+The goal is to establish the real workflow:
+
+STUDENT
+    ↓
+Finds an organization
+    ↓
+Submits a placement request
+    ↓
+COORDINATOR reviews request
+    ↓
+APPROVES or REJECTS request
+    ↓
+History remains preserved
+
+This stage DOES NOT yet implement:
+- actual placement lifecycle creation
+- support letters
+- company acceptance
+- supervisor assignment
+- daily activities
+- weekly reports
+- attendance
+- evaluations
+- defense
+- final results
+
+Those belong to later stages.
+
+==================================================
+MODULE 1 — ORGANIZATIONS
+==================================================
+
+Use the existing Organization model exactly as defined in Prisma.
+
+Implement the API contract already documented in Stage 05.
+
+Required capabilities:
+
+COORDINATOR:
+- create organization
+- list organizations
+- search organizations
+- filter organizations
+- view organization details
+- update organization
+- activate/deactivate organization where supported by the schema
+- view organization history through existing related records where appropriate
+
+Do not physically delete organizations if the schema/business rules indicate historical preservation.
+
+Important:
+Organizations are PERSISTENT institutional records.
+
+Example:
+
+ABD Software Company
+2025 → hosted 3 students
+2026 → hosts 5 students
+
+This must remain ONE organization record, not duplicate organizations every year.
+
+Students from different departments may intern at the same organization.
+
+Example:
+
+ABD Software Company
+- IT student
+- Computer Science student
+- Information Systems student
+- Software Engineering student
+
+These are different student placements/requests, NOT different organizations.
+
+Organization records must therefore not be scoped to one department.
+
+==================================================
+MODULE 2 — ORGANIZATION CONTACTS
+==================================================
+
+Implement management of organization contacts using the existing schema.
+
+COORDINATOR can:
+- add contact
+- list contacts for an organization
+- update contact
+- deactivate/remove only according to schema/business history rules
+
+Do not invent contact fields.
+
+Validate all incoming data using the existing Stage 07 Zod validation architecture.
+
+Prevent unauthorized users from modifying organization contacts.
+
+==================================================
+MODULE 3 — COMPANY SUPERVISOR PROFILES
+==================================================
+
+Implement company supervisor account/profile management only as supported by the existing User and CompanySupervisorProfile schema.
+
+IMPORTANT BUSINESS MODEL:
+
+One organization can have multiple company supervisors.
+
+Example:
+
+ABD Software Company
+    ├── Supervisor A
+    │      ├── Student 1
+    │      └── Student 2
+    │
+    └── Supervisor B
+           ├── Student 3
+           └── Student 4
+
+A company supervisor can supervise multiple UIMMS students.
+
+Do NOT assume:
+one organization = one supervisor.
+
+Do NOT assume:
+one placement request = a new company supervisor.
+
+Company supervisors are persistent accounts/profiles.
+
+Historical example:
+
+2025:
+ABD Software Company
+Supervisor A supervised Student X, Y, Z
+
+2026:
+The same Supervisor A may still supervise new students.
+
+The supervisor profile should remain persistent according to the schema and historical-preservation rules.
+
+At this stage implement only the management/foundation required by the documented API contract.
+
+Do not invent:
+- passwords sent in plain text
+- automatic insecure account creation
+- fake authentication bypasses
+
+If account invitation/activation is not yet supported by the existing contract/schema, document it clearly rather than inventing a workflow.
+
+==================================================
+MODULE 4 — STUDENT PLACEMENT REQUESTS
+==================================================
+
+Implement the real placement-request workflow using the existing PlacementRequest model and enum.
+
+Students can submit placement requests for organizations.
+
+Student requests must use authenticated identity.
+
+CRITICAL SECURITY RULE:
+
+A student must NEVER be able to submit:
+
+studentId = another student's ID
+
+The server must derive the student identity from req.user and the StudentProfile relationship.
+
+Never trust studentId from the request body.
+
+Required student capabilities:
+
+- create placement request
+- view own placement requests
+- view one of own placement requests
+- search/filter own requests where the API contract supports it
+- see actual request status
+- see rejection reason if the schema/API supports it
+- preserve previous rejected requests
+
+Example:
+
+Student A requests ABD Software Company
+Request → REJECTED
+
+Later:
+
+Student A requests XYZ Technology
+Request → APPROVED
+
+The ABD request MUST remain historical.
+It must not be overwritten or deleted.
+
+Do not silently mutate old request history.
+
+==================================================
+MODULE 5 — PLACEMENT REQUEST REVIEW
+==================================================
+
+COORDINATOR reviews placement requests.
+
+Implement only the valid transitions defined by the existing Prisma enum/API workflow documentation.
+
+Do not invent arbitrary statuses.
+
+The client must NOT directly choose a final status through an unrestricted update endpoint.
+
+Use explicit service-layer actions such as conceptually:
+
+review / approve / reject
+
+The service must enforce valid state transitions.
+
+When a request is reviewed:
+
+- validate current state
+- authorize coordinator
+- apply allowed transition
+- store any existing schema-supported decision/reason fields
+- preserve request history
+- create audit log where Stage 07 architecture requires it
+
+Use Prisma transactions when the operation contains multiple related writes.
+
+==================================================
+ORGANIZATION + REQUEST RELATIONSHIP RULES
+==================================================
+
+Very important: preserve the real UIMMS model discussed in earlier stages.
+
+1. One organization can receive many student requests.
+
+2. Students from different departments can request the same organization.
+
+3. Students may request at different times.
+
+Example:
+
+January:
+IT Student → ABD
+
+February:
+CS Student → ABD
+
+March:
+IS Student → ABD
+
+All can reference the same persistent organization record.
+
+4. Different students may eventually have different company supervisors.
+
+Example:
+
+ABD
+- Student 1 → Supervisor A
+- Student 2 → Supervisor A
+- Student 3 → Supervisor B
+
+Do NOT force one organization-wide supervisor.
+
+5. A placement request is NOT yet an internship placement.
+
+Stage 08 must preserve the distinction:
+
+PlacementRequest
+    = student requests/proposes organization
+
+Placement
+    = actual confirmed internship lifecycle
+
+Do not prematurely create Placement records unless the Stage 05 workflow contract explicitly requires it for a valid approved transition.
+
+If placement creation belongs to a later workflow stage, keep it later.
+
+==================================================
+AUTHORIZATION
+==================================================
+
+Use Stage 07 middleware and authorization architecture.
+
+STUDENT:
+- create own placement request
+- read only own placement requests
+- cannot review requests
+- cannot manage organizations globally
+
+COORDINATOR:
+- organization management
+- organization contacts
+- company supervisor management as allowed by contract
+- review placement requests
+- access operational request data according to documented scope
+
+COMPANY SUPERVISOR:
+- must not gain coordinator organization-management privileges
+
+ACADEMIC SUPERVISOR:
+- must not review placement requests unless existing API contract explicitly grants it
+
+HOD:
+- do not automatically give all coordinator permissions
+- follow existing permission map and data-scope documentation
+
+Backend authorization is authoritative.
+
+Frontend assumptions must never replace backend checks.
+
+==================================================
+SEARCH / FILTER / PAGINATION
+==================================================
+
+Follow Stage 05 API conventions exactly.
+
+Implement only documented query parameters and allowlisted sorting.
+
+Organization list should support documented capabilities such as:
+- search
+- organization type where supported
+- city/location where supported
+- active status where supported
+- pagination
+- allowlisted sorting
+
+Placement-request listing should support only contract-supported filters such as:
+- status
+- organization
+- department if authorized and supported
+- pagination
+- allowlisted sorting
+
+Never dynamically pass arbitrary client field names into Prisma orderBy/filter structures.
+
+==================================================
+VALIDATION
+==================================================
+
+Every endpoint must use Stage 07 validation middleware.
+
+Create feature validators where needed.
+
+Requirements:
+
+- strict schemas
+- reject unknown dangerous fields
+- validate params
+- validate query
+- validate body
+- do not accept server-controlled fields from clients
+- explicit DTO mapping in services
+
+Examples of server-controlled data:
+- student identity
+- coordinator/reviewer identity
+- approval status transitions
+- audit actor
+- timestamps
+- IDs generated by server/schema
+
+Use existing error envelope conventions.
+
+==================================================
+AUDIT LOGGING
+==================================================
+
+Use Stage 07 audit architecture for security/business-sensitive actions.
+
+Audit appropriate actions including, where supported:
+
+- organization creation
+- significant organization update/deactivation
+- placement request submission
+- placement request approval
+- placement request rejection
+- other sensitive state changes
+
+Never log:
+- passwords
+- JWTs
+- refresh tokens
+- secrets
+
+==================================================
+ERROR HANDLING
+==================================================
+
+Use the Stage 05/07 error contract.
+
+Expected cases include:
+
+401:
+Unauthenticated
+
+403:
+Role-level access denied
+
+404:
+Resource absent or hidden by resource authorization policy
+
+409:
+Conflict or invalid duplicate/state operation where appropriate
+
+422:
+Validation/business input error
+
+429:
+Rate limit
+
+Do not return raw Prisma errors to clients.
+
+==================================================
+SERVICE ARCHITECTURE
+==================================================
+
+Follow:
+
+Routes
+→ Controllers
+→ Services
+→ Prisma
+
+Do not put business logic in routes.
+
+Do not put large business workflows directly in controllers.
+
+Suggested modules, adapting to existing project conventions:
+
+server/src/routes/v1/
+server/src/controllers/
+server/src/services/
+server/src/validators/
+
+Possible feature files:
+
+organizationRoutes.js
+organizationController.js
+organizationService.js
+organizationValidators.js
+
+placementRequestRoutes.js
+placementRequestController.js
+placementRequestService.js
+placementRequestValidators.js
+
+Do not create unnecessary abstractions.
+
+Reuse Stage 07:
+- authenticate middleware
+- authorization middleware
+- validate middleware
+- AppError
+- audit service
+- Prisma client
+- error handler
+
+==================================================
+NO FAKE DATA / NO SILENT SEED CHANGES
+==================================================
+
+Do not add fake students or fake production accounts.
+
+Do not change existing Stage 02 seed data unless absolutely required for a real technical dependency.
+
+If test data is needed:
+- use isolated test setup if project supports it
+- clean it afterward
+- do not leave random records in the database
+
+==================================================
+TESTING
+==================================================
+
+Add meaningful tests or a repeatable smoke/integration harness.
+
+At minimum verify:
+
+ORGANIZATIONS
+1. Coordinator can create organization
+2. Duplicate/invalid organization handling follows actual schema/business rules
+3. Student cannot create/manage organizations if unauthorized
+4. Organization list pagination works
+5. Search/filter works according to contract
+6. Unauthorized resource access is blocked
+
+PLACEMENT REQUESTS
+7. Student can create own request
+8. Student cannot spoof another student's identity
+9. Student sees only own requests
+10. Coordinator can view/review authorized requests
+11. Non-coordinator cannot approve/reject
+12. Invalid status transition is rejected
+13. Rejected request remains in history
+14. Same organization can be referenced by requests from multiple students
+15. Multiple departments can reference the same organization
+16. Request status changes create required audit records
+17. Validation rejects unknown/server-controlled fields
+
+COMPANY SUPERVISORS
+18. Organization can have multiple company supervisors where supported
+19. Existing company supervisor history is not destroyed by normal updates/deactivation
+20. Unauthorized users cannot access management operations
+
+Do not claim tests passed unless actually executed.
+
+==================================================
+DOCUMENTATION
+==================================================
+
+Update documentation only where implementation changes reality.
+
+Add:
+
+docs/implementation/stage-08.md
+
+Include:
+- implemented modules
+- implemented endpoints
+- authorization rules actually enforced
+- workflow/state transitions actually implemented
+- files created/modified
+- tests executed
+- known limitations
+- intentionally deferred features
+
+If API implementation differs from Stage 05 contract:
+STOP and identify the conflict.
+Do not silently change the contract.
+
+==================================================
+VALIDATION BEFORE FINISHING
+==================================================
+
+Run appropriate validation, including as applicable:
+
+- npm run verify
+- npx prisma validate
+- npx prisma generate if schema/client requires it
+- existing server checks
+- route import/app startup smoke test
+- endpoint/integration tests
+- client build only if client files changed
+
+Check:
+
+- no broken existing auth
+- login/refresh/logout still work
+- no existing Stage 07 security bypass
+- no unauthorized access
+- no studentId spoofing
+- no arbitrary status mutation
+- no raw Prisma errors
+- no accidental migration/schema changes
+
+==================================================
+STAGE BOUNDARY
+==================================================
+
+STOP after Stage 08 is complete.
+
+Do not begin:
+Stage 09
+Support Letters
+
+Do not implement:
+- Placement creation/confirmation unless explicitly required by existing workflow contract
+- company acceptance workflow
+- academic supervisor assignment
+- daily logs
+- weekly reports
+- attendance
+- documents/uploads
+- evaluations
+- defense
+- grades
+- dashboards
+- React feature pages
+
+Those will be implemented in later stages.
+
+==================================================
+FINAL REPORT FORMAT
+==================================================
+
+Return:
+
+STAGE 08 FINAL REPORT
+
+1. Summary
+2. Modules implemented
+3. Exact endpoints implemented
+4. Authorization rules enforced
+5. Placement request workflow implemented
+6. Organization/company-supervisor behavior implemented
+7. Important security protections
+8. Database/schema changes
+9. Files created
+10. Files modified
+11. Tests executed with actual results
+12. Validation commands and actual results
+13. Errors encountered and how fixed
+14. Assumptions made
+15. Known limitations / intentionally deferred
+16. Confirmation that Stage 09 was NOT started
+
+Be precise.
+
+Do not claim functionality that was not actually implemented.
+
+STOP AFTER THE REPORT.

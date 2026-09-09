@@ -1,7 +1,5 @@
-// UIMMS database schema
-// STAGE 01: foundation only.
-// No business tables are defined yet. The full UIMMS database schema
-// (placement, logbook, evaluations, etc.) is designed in a dedicated later stage.
+// UIMMS database schema — Stage 02: Database Architecture & Core Data Model
+// MySQL provider, Prisma ORM
 
 generator client {
   provider = "prisma-client-js"
@@ -10,4 +8,988 @@ generator client {
 datasource db {
   provider = "mysql"
   url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserRole {
+  STUDENT
+  COMPANY_SUPERVISOR
+  ACADEMIC_SUPERVISOR
+  COORDINATOR
+  HOD
+}
+
+enum PlacementSource {
+  OPPORTUNITY
+  STUDENT_FOUND
+}
+
+enum PlacementStatus {
+  DRAFT
+  REQUESTED
+  UNDER_REVIEW
+  APPROVED
+  LETTER_GENERATED
+  COMPANY_ACCEPTED
+  ACTIVE
+  COMPLETED
+  REJECTED
+  CANCELLED
+  TRANSFERRED
+  WITHDRAWN
+  FAILED
+}
+
+enum PlacementRequestStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum SupervisorAssignmentStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum VisitType {
+  PHYSICAL
+  PHONE
+  ONLINE
+  OTHER
+}
+
+enum DailyActivityStatus {
+  DRAFT
+  SUBMITTED
+  REVIEWED
+  APPROVED
+  REJECTED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum DocumentType {
+  SUPPORT_LETTER
+  ACCEPTANCE_LETTER
+  HOST_AGREEMENT
+  LOGBOOK
+  FINAL_REPORT
+  COMPANY_EVALUATION
+  CLEARANCE_FORM
+  OTHER
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum EvaluationType {
+  COMPANY
+  ACADEMIC
+  DEFENSE
+}
+
+enum EvaluationStatus {
+  DRAFT
+  SUBMITTED
+  REVIEWED
+  PUBLISHED
+}
+
+enum FinalReportStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REVISION_REQUIRED
+  REJECTED
+}
+
+enum DefenseSessionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum FinalResultStatus {
+  DRAFT
+  CALCULATED
+  APPROVED
+  PUBLISHED
+}
+
+enum OrganizationType {
+  COMPANY
+  NGO
+  GOVERNMENT
+  OTHER
+}
+
+enum AcademicLevel {
+  YEAR_1
+  YEAR_2
+  YEAR_3
+  YEAR_4
+  YEAR_5
+}
+
+// ============================================================
+// AUTHENTICATION / USER FOUNDATION
+// ============================================================
+
+model User {
+  id           String   @id @default(uuid())
+  firstName    String   @db.VarChar(100)
+  lastName     String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(255)
+  phone        String?  @db.VarChar(30)
+  passwordHash String   @db.VarChar(255)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Profile relations (one-to-one)
+  studentProfile            StudentProfile?
+  companySupervisorProfile  CompanySupervisorProfile?
+  academicSupervisorProfile AcademicSupervisorProfile?
+
+  // Many-to-many roles via join table
+  roleAssignments UserRoleAssignment[]
+
+  // Revocable refresh-token sessions (Stage 07 security foundation)
+  refreshTokens RefreshToken[]
+
+  // Foreign-key references across the system
+  placementStatusChanges       PlacementStatusHistory[]
+  placementRequestsReviewed    PlacementRequest[]
+  dailyActivityReviews         DailyActivity[]
+  attendanceRecordings         AttendanceRecord[]
+  documentsUploaded            Document[]               @relation("UploadedBy")
+  documentsVerified            Document[]               @relation("VerifiedBy")
+  supportLettersGenerated      SupportLetter[]
+  supervisorAssignmentProposed SupervisorAssignment[]   @relation("AssignedByCoordinator")
+  supervisorAssignmentApproved SupervisorAssignment[]   @relation("ApprovedByHod")
+  finalResultsAdvisorApproved  FinalResult[]            @relation("AdvisorApproved")
+  finalResultsHodApproved      FinalResult[]            @relation("HodApproved")
+  defensePanelMembers          DefensePanelMember[]
+  finalReportReviews           FinalReport[]
+  notifications                Notification[]
+  auditLogs                    AuditLog[]
+  evaluationsSubmitted         Evaluations[]            @relation("EvaluationSubmitter")
+
+  @@index([email])
+  @@map("users")
+}
+
+model Role {
+  id        String   @id @default(uuid())
+  role      UserRole @unique
+  createdAt DateTime @default(now())
+
+  assignments UserRoleAssignment[]
+
+  @@map("roles")
+}
+
+model UserRoleAssignment {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_role_assignments")
+}
+
+// ============================================================
+// REFRESH TOKEN SESSION (Stage 07 security foundation)
+// ============================================================
+// Server-side refresh-token sessions. Only the SHA-256 hash of the
+// opaque refresh token is persisted — never the token itself.
+// Each login creates a new `familyId`; rotation keeps the family and
+// marks the previous record `rotatedAt`. Reuse of a revoked/rotated
+// token revokes the whole family (reuse detection). Logout revokes
+// the presented session/family.
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  familyId  String    @db.VarChar(100)
+  userId    String
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  revokedAt DateTime?
+  rotatedAt DateTime?
+  ipAddress String?   @db.VarChar(45)
+  userAgent String?   @db.VarChar(500)
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+// ============================================================
+// UNIVERSITY ACADEMIC STRUCTURE
+// ============================================================
+
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @db.VarChar(200)
+  code        String   @unique @db.VarChar(20)
+  description String?  @db.Text
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  students                StudentProfile[]
+  academicSupervisors     AcademicSupervisorProfile[]
+  internshipOpportunities InternshipOpportunity[]
+  placements              Placement[]
+  defenseSessions         DefenseSession[]
+  placementRequests       PlacementRequest[]
+
+  @@map("departments")
+}
+
+model AcademicYear {
+  id        String   @id @default(uuid())
+  name      String   @unique @db.VarChar(20)
+  startDate DateTime
+  endDate   DateTime
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  semesters         Semester[]
+  placements        Placement[]
+  placementRequests PlacementRequest[]
+  defenseSessions   DefenseSession[]
+
+  @@map("academic_years")
+}
+
+model Semester {
+  id             String   @id @default(uuid())
+  name           String   @db.VarChar(50)
+  academicYearId String
+  startDate      DateTime
+  endDate        DateTime
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  placements   Placement[]
+
+  @@map("semesters")
+}
+
+// ============================================================
+// STUDENT PROFILE
+// ============================================================
+
+model StudentProfile {
+  id            String        @id @default(uuid())
+  userId        String        @unique
+  studentId     String        @unique @db.VarChar(30)
+  departmentId  String
+  programName   String        @db.VarChar(200)
+  academicLevel AcademicLevel
+  gender        String?       @db.VarChar(20)
+  phone         String?       @db.VarChar(30)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  placements        Placement[]
+  placementRequests PlacementRequest[]
+
+  @@index([studentId])
+  @@index([departmentId])
+  @@map("student_profiles")
+}
+
+// ============================================================
+// ORGANIZATION
+// ============================================================
+
+model Organization {
+  id               String           @id @default(uuid())
+  name             String           @db.VarChar(200)
+  legalName        String?          @db.VarChar(300)
+  organizationType OrganizationType @default(COMPANY)
+  industry         String?          @db.VarChar(100)
+  address          String?          @db.Text
+  city             String?          @db.VarChar(100)
+  region           String?          @db.VarChar(100)
+  country          String?          @default("Turkey") @db.VarChar(100)
+  phone            String?          @db.VarChar(30)
+  email            String?          @db.VarChar(255)
+  website          String?          @db.VarChar(255)
+  description      String?          @db.Text
+  isVerified       Boolean          @default(false)
+  isActive         Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  contacts           OrganizationContact[]
+  companySupervisors CompanySupervisorProfile[]
+  opportunities      InternshipOpportunity[]
+  placements         Placement[]
+  placementRequests  PlacementRequest[]
+
+  @@index([name])
+  @@index([city])
+  @@index([isActive])
+  @@map("organizations")
+}
+
+model OrganizationContact {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String   @db.VarChar(200)
+  jobTitle       String?  @db.VarChar(100)
+  email          String?  @db.VarChar(255)
+  phone          String?  @db.VarChar(30)
+  isPrimary      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("organization_contacts")
+}
+
+// ============================================================
+// COMPANY SUPERVISOR PROFILE
+// ============================================================
+
+model CompanySupervisorProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  organizationId String
+  jobTitle       String?  @db.VarChar(100)
+  isPrimary      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  evaluations Evaluations[]
+  placements  Placement[]
+
+  @@index([organizationId])
+  @@map("company_supervisor_profiles")
+}
+
+// ============================================================
+// ACADEMIC SUPERVISOR PROFILE
+// ============================================================
+
+model AcademicSupervisorProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  departmentId   String
+  specialization String?  @db.VarChar(200)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  supervisorAssignments SupervisorAssignment[]
+  evaluations           Evaluations[]
+  supervisionVisits     SupervisionVisit[]
+
+  @@index([departmentId])
+  @@map("academic_supervisor_profiles")
+}
+
+// ============================================================
+// INTERNSHIP OPPORTUNITY
+// ============================================================
+
+model InternshipOpportunity {
+  id                  String    @id @default(uuid())
+  organizationId      String
+  title               String    @db.VarChar(200)
+  description         String?   @db.Text
+  departmentId        String?
+  availableSlots      Int       @default(1)
+  startDate           DateTime
+  endDate             DateTime
+  applicationDeadline DateTime?
+  status              String    @default("OPEN") @db.VarChar(30)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  placements   Placement[]
+
+  @@map("internship_opportunities")
+}
+
+// ============================================================
+// PLACEMENT (central internship record)
+// ============================================================
+
+model Placement {
+  id                  String          @id @default(uuid())
+  studentId           String
+  organizationId      String
+  academicYearId      String
+  semesterId          String?
+  departmentId        String
+  companySupervisorId String?
+  opportunityId       String?
+  startDate           DateTime
+  expectedEndDate     DateTime
+  actualEndDate       DateTime?
+  status              PlacementStatus @default(DRAFT)
+  placementSource     PlacementSource @default(OPPORTUNITY)
+  approvedAt          DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  student           StudentProfile            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  academicYear      AcademicYear              @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  semester          Semester?                 @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+  department        Department                @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  companySupervisor CompanySupervisorProfile? @relation(fields: [companySupervisorId], references: [id], onDelete: SetNull)
+  opportunity       InternshipOpportunity?    @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  statusHistory         PlacementStatusHistory[]
+  supervisorAssignments SupervisorAssignment[]
+  supervisionVisits     SupervisionVisit[]
+  dailyActivities       DailyActivity[]
+  weeklyReports         WeeklyReport[]
+  attendanceRecords     AttendanceRecord[]
+  documents             Document[]
+  supportLetter         SupportLetter?
+  evaluations           Evaluations[]
+  finalReport           FinalReport?
+  finalResult           FinalResult?
+  defenseScores         DefenseScore[]
+
+  @@index([studentId])
+  @@index([organizationId])
+  @@index([academicYearId])
+  @@index([status])
+  @@index([startDate])
+  @@index([expectedEndDate])
+  @@map("placements")
+}
+
+// ============================================================
+// PLACEMENT STATUS HISTORY
+// ============================================================
+
+model PlacementStatusHistory {
+  id              String           @id @default(uuid())
+  placementId     String
+  fromStatus      PlacementStatus?
+  toStatus        PlacementStatus
+  changedByUserId String
+  reason          String?          @db.Text
+  changedAt       DateTime         @default(now())
+
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  changedBy User      @relation(fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([placementId])
+  @@map("placement_status_history")
+}
+
+// ============================================================
+// PLACEMENT REQUEST (student-found organizations)
+// ============================================================
+
+model PlacementRequest {
+  id                    String                 @id @default(uuid())
+  studentId             String
+  organizationId        String
+  academicYearId        String
+  requestedDepartmentId String
+  reason                String?                @db.Text
+  status                PlacementRequestStatus @default(DRAFT)
+  submittedAt           DateTime?
+  reviewedAt            DateTime?
+  reviewedByUserId      String?
+  rejectionReason       String?                @db.Text
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  student             StudentProfile @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  organization        Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  academicYear        AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  requestedDepartment Department     @relation(fields: [requestedDepartmentId], references: [id], onDelete: Restrict)
+  reviewedBy          User?          @relation(fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
+  @@map("placement_requests")
+}
+
+// ============================================================
+// SUPERVISOR ASSIGNMENT (Coordinator proposes, HOD approves)
+// ============================================================
+
+model SupervisorAssignment {
+  id                   String                     @id @default(uuid())
+  placementId          String
+  academicSupervisorId String
+  assignedByUserId     String
+  approvedByUserId     String?
+  status               SupervisorAssignmentStatus @default(PROPOSED)
+  assignedAt           DateTime                   @default(now())
+  approvedAt           DateTime?
+  notes                String?                    @db.Text
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+
+  placement          Placement                 @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  academicSupervisor AcademicSupervisorProfile @relation(fields: [academicSupervisorId], references: [id], onDelete: Restrict)
+  assignedBy         User                      @relation("AssignedByCoordinator", fields: [assignedByUserId], references: [id], onDelete: Restrict)
+  approvedBy         User?                     @relation("ApprovedByHod", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([placementId])
+  @@index([academicSupervisorId])
+  @@map("supervisor_assignments")
+}
+
+// ============================================================
+// SUPERVISION VISIT
+// ============================================================
+
+model SupervisionVisit {
+  id                       String    @id @default(uuid())
+  placementId              String
+  academicSupervisorId     String
+  visitDate                DateTime
+  visitType                VisitType
+  location                 String?   @db.VarChar(255)
+  summary                  String?   @db.Text
+  findings                 String?   @db.Text
+  recommendations          String?   @db.Text
+  studentPresent           Boolean   @default(true)
+  companySupervisorPresent Boolean   @default(false)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  placement          Placement                 @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  academicSupervisor AcademicSupervisorProfile @relation(fields: [academicSupervisorId], references: [id], onDelete: Restrict)
+
+  @@map("supervision_visits")
+}
+
+// ============================================================
+// DAILY ACTIVITY / LOGBOOK
+// ============================================================
+
+model DailyActivity {
+  id                 String              @id @default(uuid())
+  placementId        String
+  activityDate       DateTime            @db.Date
+  weekNumber         Int
+  activities         String              @db.Text
+  skillsCompetencies String?             @db.Text
+  challenges         String?             @db.Text
+  studentReflection  String?             @db.Text
+  status             DailyActivityStatus @default(DRAFT)
+  submittedAt        DateTime?
+  reviewedAt         DateTime?
+  reviewedByUserId   String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  reviewedBy User?     @relation(fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([placementId])
+  @@index([activityDate])
+  @@map("daily_activities")
+}
+
+// ============================================================
+// WEEKLY REPORT
+// ============================================================
+
+model WeeklyReport {
+  id                String    @id @default(uuid())
+  placementId       String
+  weekNumber        Int
+  weekStartDate     DateTime  @db.Date
+  weekEndDate       DateTime  @db.Date
+  summary           String    @db.Text
+  learningOutcomes  String?   @db.Text
+  challenges        String?   @db.Text
+  studentReflection String?   @db.Text
+  submittedAt       DateTime?
+  reviewedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+
+  @@unique([placementId, weekNumber])
+  @@index([placementId])
+  @@map("weekly_reports")
+}
+
+// ============================================================
+// ATTENDANCE
+// ============================================================
+
+model AttendanceRecord {
+  id               String           @id @default(uuid())
+  placementId      String
+  attendanceDate   DateTime         @db.Date
+  status           AttendanceStatus
+  notes            String?          @db.VarChar(500)
+  recordedByUserId String
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  recordedBy User      @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([placementId, attendanceDate])
+  @@index([placementId])
+  @@index([attendanceDate])
+  @@map("attendance_records")
+}
+
+// ============================================================
+// DOCUMENT MANAGEMENT
+// ============================================================
+
+model Document {
+  id               String         @id @default(uuid())
+  placementId      String
+  type             DocumentType
+  fileName         String         @db.VarChar(255)
+  filePath         String         @db.VarChar(500)
+  mimeType         String         @db.VarChar(100)
+  fileSize         Int
+  uploadedByUserId String
+  status           DocumentStatus @default(UPLOADED)
+  uploadedAt       DateTime       @default(now())
+  verifiedAt       DateTime?
+  verifiedByUserId String?
+  rejectionReason  String?        @db.Text
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  placement   Placement    @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  uploadedBy  User         @relation("UploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  verifiedBy  User?        @relation("VerifiedBy", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+  finalReport FinalReport?
+
+  @@index([placementId])
+  @@map("documents")
+}
+
+// ============================================================
+// SUPPORT LETTER (QR verification foundation)
+// ============================================================
+
+model SupportLetter {
+  id                String   @id @default(uuid())
+  placementId       String   @unique
+  letterNumber      String   @unique @db.VarChar(50)
+  issueDate         DateTime @db.Date
+  generatedAt       DateTime @default(now())
+  generatedByUserId String
+  qrToken           String   @unique @db.VarChar(100)
+  status            String   @default("GENERATED") @db.VarChar(30)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  generatedBy User      @relation(fields: [generatedByUserId], references: [id], onDelete: Restrict)
+
+  @@map("support_letters")
+}
+
+// ============================================================
+// EVALUATION TEMPLATES & CRITERIA
+// ============================================================
+
+model EvaluationTemplate {
+  id             String         @id @default(uuid())
+  name           String         @db.VarChar(200)
+  description    String?        @db.Text
+  evaluationType EvaluationType
+  totalPoints    Int            @default(100)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  criteria    EvaluationCriterion[]
+  evaluations Evaluations[]
+
+  @@map("evaluation_templates")
+}
+
+model EvaluationCriterion {
+  id                   String   @id @default(uuid())
+  evaluationTemplateId String
+  name                 String   @db.VarChar(200)
+  description          String?  @db.Text
+  maxScore             Int
+  weight               Float    @default(1.0)
+  displayOrder         Int      @default(0)
+  isRequired           Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  evaluationTemplate EvaluationTemplate @relation(fields: [evaluationTemplateId], references: [id], onDelete: Cascade)
+  scores             EvaluationScore[]
+
+  @@map("evaluation_criteria")
+}
+
+// ============================================================
+// EVALUATION (unified — company, academic, or defense)
+// ============================================================
+
+model Evaluations {
+  id                   String           @id @default(uuid())
+  placementId          String
+  evaluationType       EvaluationType
+  evaluationTemplateId String
+  evaluatorUserId      String?
+  companySupervisorId  String?
+  academicSupervisorId String?
+  totalScore           Float?
+  comments             String?          @db.Text
+  submittedAt          DateTime?
+  status               EvaluationStatus @default(DRAFT)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  placement          Placement                  @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  evaluationTemplate EvaluationTemplate         @relation(fields: [evaluationTemplateId], references: [id], onDelete: Restrict)
+  evaluator          User?                      @relation("EvaluationSubmitter", fields: [evaluatorUserId], references: [id], onDelete: SetNull)
+  companySupervisor  CompanySupervisorProfile?  @relation(fields: [companySupervisorId], references: [id], onDelete: SetNull)
+  academicSupervisor AcademicSupervisorProfile? @relation(fields: [academicSupervisorId], references: [id], onDelete: SetNull)
+  scores             EvaluationScore[]
+
+  @@index([placementId])
+  @@index([evaluationType])
+  @@map("evaluations")
+}
+
+// ============================================================
+// EVALUATION SCORE
+// ============================================================
+
+model EvaluationScore {
+  id           String   @id @default(uuid())
+  evaluationId String
+  criterionId  String
+  score        Float
+  comment      String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  evaluation Evaluations         @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  criterion  EvaluationCriterion @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+
+  @@unique([evaluationId, criterionId])
+  @@map("evaluation_scores")
+}
+
+// ============================================================
+// FINAL REPORT
+// ============================================================
+
+model FinalReport {
+  id               String            @id @default(uuid())
+  placementId      String            @unique
+  documentId       String?           @unique
+  submittedAt      DateTime?
+  status           FinalReportStatus @default(DRAFT)
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  comments         String?           @db.Text
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  reviewedBy User?     @relation(fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("final_reports")
+}
+
+// ============================================================
+// DEFENSE
+// ============================================================
+
+model DefenseSession {
+  id             String               @id @default(uuid())
+  academicYearId String
+  departmentId   String
+  defenseDate    DateTime
+  location       String?              @db.VarChar(255)
+  status         DefenseSessionStatus @default(SCHEDULED)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  academicYear AcademicYear         @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  department   Department           @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  panelMembers DefensePanelMember[]
+  scores       DefenseScore[]
+
+  @@map("defense_sessions")
+}
+
+model DefensePanelMember {
+  id               String   @id @default(uuid())
+  defenseSessionId String
+  userId           String
+  role             String   @db.VarChar(50)
+  createdAt        DateTime @default(now())
+
+  defenseSession DefenseSession @relation(fields: [defenseSessionId], references: [id], onDelete: Cascade)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  DefenseScore   DefenseScore[]
+
+  @@map("defense_panel_members")
+}
+
+model DefenseScore {
+  id               String   @id @default(uuid())
+  defenseSessionId String
+  placementId      String
+  panelMemberId    String
+  score            Float
+  comments         String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  defenseSession DefenseSession     @relation(fields: [defenseSessionId], references: [id], onDelete: Cascade)
+  placement      Placement          @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  panelMember    DefensePanelMember @relation(fields: [panelMemberId], references: [id], onDelete: Cascade)
+
+  @@index([placementId])
+  @@map("defense_scores")
+}
+
+// ============================================================
+// FINAL RESULTS & GRADE CONFIGURATION
+// ============================================================
+
+model FinalResult {
+  id                  String            @id @default(uuid())
+  placementId         String            @unique
+  companyScore        Float?
+  academicScore       Float?
+  defenseScore        Float?
+  finalScore          Float?
+  grade               String?           @db.VarChar(10)
+  status              FinalResultStatus @default(DRAFT)
+  calculatedAt        DateTime?
+  approvedByAdvisorId String?
+  approvedByHodId     String?
+  advisorApprovedAt   DateTime?
+  hodApprovedAt       DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  placement         Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  approvedByAdvisor User?     @relation("AdvisorApproved", fields: [approvedByAdvisorId], references: [id], onDelete: SetNull)
+  approvedByHod     User?     @relation("HodApproved", fields: [approvedByHodId], references: [id], onDelete: SetNull)
+
+  @@map("final_results")
+}
+
+model GradeConfiguration {
+  id               String    @id @default(uuid())
+  name             String    @db.VarChar(100)
+  companyWeight    Float     @default(0.4)
+  academicWeight   Float     @default(0.2)
+  defenseWeight    Float     @default(0.4)
+  minimumPassScore Float     @default(60.0)
+  isActive         Boolean   @default(true)
+  effectiveFrom    DateTime
+  effectiveTo      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@map("grade_configurations")
+}
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String    @db.VarChar(50)
+  title     String    @db.VarChar(200)
+  message   String    @db.Text
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+// ============================================================
+// AUDIT LOG
+// ============================================================
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  action     String   @db.VarChar(100)
+  entityType String   @db.VarChar(100)
+  entityId   String?  @db.VarChar(100)
+  oldValue   Json?
+  newValue   Json?
+  ipAddress  String?  @db.VarChar(45)
+  userAgent  String?  @db.VarChar(500)
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("audit_logs")
 }

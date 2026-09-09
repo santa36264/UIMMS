@@ -1,0 +1,157 @@
+import getPrisma from '../config/db.js';
+import logger from '../utils/logger.js';
+
+/**
+ * Append-only audit log service.
+ *
+ * Every significant security/business event creates an AuditLog record.
+ * Audit logs are immutable once created; ordinary users cannot modify them.
+ *
+ * Never log: passwords, tokens, secrets, or unnecessary sensitive information.
+ */
+
+export async function writeAuditLog({
+  userId = null,
+  action,
+  entityType,
+  entityId = null,
+  oldValue = null,
+  newValue = null,
+  ipAddress = null,
+  userAgent = null,
+}) {
+  try {
+    const prisma = getPrisma();
+    await prisma.auditLog.create({
+      data: {
+        userId,
+        action,
+        entityType,
+        entityId: entityId ? String(entityId) : null,
+        oldValue: oldValue || undefined,
+        newValue: newValue || undefined,
+        ipAddress: ipAddress || undefined,
+        userAgent: userAgent ? String(userAgent).substring(0, 500) : undefined,
+      },
+    });
+  } catch (err) {
+    logger.error('Audit log write failed', { action, entityType, entityId, error: err.message });
+  }
+}
+
+// ============================================================
+// SECURITY EVENT CONVENIENCE WRAPPERS
+// ============================================================
+
+export const AuditAction = {
+  LOGIN_SUCCESS: 'LOGIN_SUCCESS',
+  LOGIN_FAILURE: 'LOGIN_FAILURE',
+  LOGOUT: 'LOGOUT',
+  REFRESH_SUCCESS: 'REFRESH_SUCCESS',
+  REFRESH_FAILURE: 'REFRESH_FAILURE',
+  PASSWORD_CHANGE: 'PASSWORD_CHANGE',
+  ROLE_CHANGE: 'ROLE_CHANGE',
+  UNAUTHORIZED_ACCESS: 'UNAUTHORIZED_ACCESS',
+  TOKEN_REUSE: 'TOKEN_REUSE',
+  PLACEMENT_STATUS_CHANGE: 'PLACEMENT_STATUS_CHANGE',
+  EVALUATION_SUBMITTED: 'EVALUATION_SUBMITTED',
+  GRADE_APPROVED: 'GRADE_APPROVED',
+  SUPERVISOR_REASSIGNED: 'SUPERVISOR_REASSIGNED',
+  ORGANIZATION_DEACTIVATED: 'ORGANIZATION_DEACTIVATED',
+  DOCUMENT_UPLOADED: 'DOCUMENT_UPLOADED',
+  DOCUMENT_ACCESSED: 'DOCUMENT_ACCESSED',
+  SUPPORT_LETTER_GENERATED: 'SUPPORT_LETTER_GENERATED',
+  ACCOUNT_DEACTIVATED: 'ACCOUNT_DEACTIVATED',
+  ORGANIZATION_CREATED: 'ORGANIZATION_CREATED',
+  ORGANIZATION_UPDATED: 'ORGANIZATION_UPDATED',
+  ORGANIZATION_DEACTIVATED: 'ORGANIZATION_DEACTIVATED',
+  CONTACT_ADDED: 'CONTACT_ADDED',
+  CONTACT_UPDATED: 'CONTACT_UPDATED',
+  CONTACT_DEACTIVATED: 'CONTACT_DEACTIVATED',
+  COMPANY_SUPERVISOR_CREATED: 'COMPANY_SUPERVISOR_CREATED',
+  COMPANY_SUPERVISOR_UPDATED: 'COMPANY_SUPERVISOR_UPDATED',
+  COMPANY_SUPERVISOR_DEACTIVATED: 'COMPANY_SUPERVISOR_DEACTIVATED',
+  PLACEMENT_REQUEST_CREATED: 'PLACEMENT_REQUEST_CREATED',
+  PLACEMENT_REQUEST_UPDATED: 'PLACEMENT_REQUEST_UPDATED',
+  PLACEMENT_REQUEST_SUBMITTED: 'PLACEMENT_REQUEST_SUBMITTED',
+  PLACEMENT_REQUEST_CANCELLED: 'PLACEMENT_REQUEST_CANCELLED',
+  PLACEMENT_REQUEST_REVIEW_STARTED: 'PLACEMENT_REQUEST_REVIEW_STARTED',
+  PLACEMENT_REQUEST_APPROVED: 'PLACEMENT_REQUEST_APPROVED',
+  PLACEMENT_REQUEST_REJECTED: 'PLACEMENT_REQUEST_REJECTED',
+};
+
+export async function auditLoginSuccess(userId, req) {
+  await writeAuditLog({
+    userId,
+    action: AuditAction.LOGIN_SUCCESS,
+    entityType: 'User',
+    entityId: userId,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+}
+
+export async function auditLoginFailure(email, req, userId = null) {
+  await writeAuditLog({
+    userId,
+    action: AuditAction.LOGIN_FAILURE,
+    entityType: 'User',
+    entityId: userId || email,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+}
+
+export async function auditLogout(userId, req) {
+  await writeAuditLog({
+    userId,
+    action: AuditAction.LOGOUT,
+    entityType: 'User',
+    entityId: userId,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+}
+
+export async function auditRefreshSuccess(userId, req) {
+  await writeAuditLog({
+    userId,
+    action: AuditAction.REFRESH_SUCCESS,
+    entityType: 'User',
+    entityId: userId,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+}
+
+export async function auditRefreshFailure(req) {
+  await writeAuditLog({
+    action: AuditAction.REFRESH_FAILURE,
+    entityType: 'Token',
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+}
+
+export async function auditTokenReuse(userId, req, meta) {
+  await writeAuditLog({
+    userId,
+    action: AuditAction.TOKEN_REUSE,
+    entityType: 'Token',
+    entityId: meta?.familyId,
+    newValue: meta || null,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+}
+
+export async function auditUnauthorizedAccess(userId, action, entityType, entityId, req) {
+  await writeAuditLog({
+    userId,
+    action: AuditAction.UNAUTHORIZED_ACCESS,
+    entityType,
+    entityId,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+}

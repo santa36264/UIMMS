@@ -1,0 +1,2038 @@
+============================================================
+STAGE 07 — SECURITY, AUTHORIZATION & BUSINESS RULES
+============================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+FRONTEND:
+React
+
+BACKEND:
+Node.js + Express
+
+DATABASE:
+MySQL + Prisma
+
+AUTHENTICATION:
+JWT + Refresh Token Strategy
+
+============================================================
+1. PURPOSE
+============================================================
+
+This stage defines the complete security, authentication,
+authorization, data-scope, and business-rule architecture for UIMMS.
+
+Previous stages established:
+
+Stage 01 → Project foundation
+Stage 02 → Database schema
+Stage 03 → System architecture
+Stage 04 → Database/ERD validation
+Stage 05 → API contract
+Stage 06 → Frontend architecture/UI/UX
+
+Stage 07 now establishes the security boundary before
+major application feature implementation begins.
+
+The system must follow:
+
+Frontend
+    ↓
+API
+    ↓
+Authentication
+    ↓
+Authorization
+    ↓
+Business Rules
+    ↓
+Prisma
+    ↓
+MySQL
+
+Security must never depend only on frontend controls.
+
+============================================================
+2. FIRST STEP — INSPECT ALL PREVIOUS STAGES
+============================================================
+
+Before making changes, inspect:
+
+1. server/prisma/schema.prisma
+2. Stage 01 documentation
+3. Stage 02 documentation
+4. Stage 03 architecture documentation
+5. Stage 04 database decisions
+6. Stage 05 API specification
+7. Stage 06 frontend specification
+8. docs/api/authentication.md
+9. docs/api/authorization.md
+10. docs/api/workflows.md
+11. docs/api/errors.md
+12. docs/api/endpoints.md
+13. docs/frontend/role-navigation.md
+14. docs/architecture.md
+15. docs/database-decisions.md
+
+Treat existing schema and API contracts as sources of truth.
+
+Do not invent new database entities unless absolutely necessary
+and explicitly documented.
+
+Do not silently change previously established business rules.
+
+============================================================
+3. SECURITY OBJECTIVES
+============================================================
+
+UIMMS must protect:
+
+- user accounts
+- passwords
+- authentication tokens
+- student information
+- placement information
+- company information
+- supervisor information
+- logbooks
+- attendance
+- reports
+- evaluations
+- grades
+- uploaded documents
+- audit records
+- public verification tokens
+- company evaluation tokens
+
+Security objectives:
+
+1. Confidentiality
+2. Integrity
+3. Authentication
+4. Authorization
+5. Accountability
+6. Availability
+7. Auditability
+
+============================================================
+4. SECURITY PRINCIPLES
+============================================================
+
+Use:
+
+- least privilege
+- deny by default
+- server-side authorization
+- explicit role checks
+- resource ownership checks
+- organization/data-scope checks
+- input validation
+- output minimization
+- secure password hashing
+- short-lived access tokens
+- controlled refresh tokens
+- rate limiting
+- audit logging
+- secure file handling
+- secure token generation
+- HTTPS in production
+
+Never trust:
+
+- frontend role information
+- client-provided user IDs
+- client-provided organization IDs
+- client-provided department IDs
+- client-provided approval authority
+- client-provided scores without validation
+- client-provided status transitions
+
+============================================================
+5. FIVE PRIMARY ROLES
+============================================================
+
+UIMMS has five primary operational roles:
+
+1. STUDENT
+2. COMPANY_SUPERVISOR
+3. ACADEMIC_SUPERVISOR
+4. COORDINATOR
+5. HOD
+
+Do not create unnecessary roles.
+
+System-level administration may be handled separately if already
+defined by the architecture, but do not expand the operational
+role model without documentation.
+
+============================================================
+6. ROLE RESPONSIBILITIES
+============================================================
+
+STUDENT:
+
+- manage own profile where permitted
+- search organizations/opportunities
+- submit placement requests
+- view own placement
+- view own support letter
+- maintain own logbook
+- submit weekly reports
+- view own attendance
+- submit required documents
+- submit final report
+- view own evaluation/result status
+
+COMPANY SUPERVISOR:
+
+- access authorized students belonging to their organization
+- review assigned/current interns
+- review weekly progress
+- review activities where permitted
+- provide feedback
+- complete company evaluations
+- perform company-side acceptance actions where authorized
+
+ACADEMIC SUPERVISOR:
+
+- access assigned students
+- monitor progress
+- review logbooks/reports
+- record supervision visits
+- perform academic evaluation
+- provide feedback
+
+COORDINATOR:
+
+- manage internship operations
+- manage organizations
+- manage opportunities
+- review placement requests
+- manage placements
+- generate/manage support letters
+- propose supervisor assignments
+- monitor internships
+- manage operational workflows
+- manage evaluations/defense operations where authorized
+- manage configuration where authorized
+
+HOD:
+
+- review/approve supervisor assignments
+- review/approve final results where authorized
+- view department-level analytics
+- provide departmental oversight
+
+============================================================
+7. AUTHENTICATION ARCHITECTURE
+============================================================
+
+Authentication must be implemented centrally.
+
+Recommended flow:
+
+Client
+  ↓
+POST /api/v1/auth/login
+  ↓
+Validate credentials
+  ↓
+Verify password hash
+  ↓
+Create access token
+  ↓
+Create refresh token
+  ↓
+Return authentication response
+
+Access token:
+- short-lived
+- used for API authorization
+
+Refresh token:
+- longer-lived
+- used to obtain new access token
+- revocable
+- associated with a session/token record if the final design
+  requires persistence
+
+Do not place passwords inside JWTs.
+
+Do not place sensitive personal information unnecessarily inside JWTs.
+
+============================================================
+8. PASSWORD SECURITY
+============================================================
+
+Passwords must never be stored in plaintext.
+
+Use a strong password hashing algorithm.
+
+The project architecture already uses Argon2-compatible password
+hashing.
+
+Define:
+
+- password hashing
+- password verification
+- password strength rules
+- password change
+- failed login handling
+- account lock/rate-limit strategy
+
+Never log:
+
+- passwords
+- password hashes
+- refresh tokens
+- access tokens
+
+============================================================
+9. JWT ACCESS TOKEN
+============================================================
+
+Define a minimal JWT payload.
+
+Recommended claims:
+
+- sub
+- jti
+- iat
+- exp
+
+Optional:
+
+- role information where useful
+
+Do not place large authorization objects inside JWTs.
+
+Authorization must still be evaluated server-side.
+
+Document:
+
+- access-token lifetime
+- signing algorithm
+- secret/key configuration
+- token validation
+- expiration handling
+
+Secrets must come from environment configuration.
+
+Never hard-code secrets.
+
+============================================================
+10. REFRESH TOKEN SECURITY
+============================================================
+
+Finalize the refresh-token strategy.
+
+Recommended architecture:
+
+- refresh tokens are long-lived but limited
+- refresh tokens are stored securely
+- store only a hash of the refresh token if persisted
+- each refresh session has a unique identifier
+- tokens can be revoked
+- logout revokes the relevant session/token
+- refresh rotation should be supported
+- reuse detection should be considered
+- expired sessions are rejected
+
+Do not store refresh tokens in plaintext in the database.
+
+Do not put refresh tokens in localStorage by default.
+
+For browser applications, prefer secure HttpOnly cookies for refresh
+tokens when compatible with the final deployment architecture.
+
+Document the final decision and security trade-offs.
+
+============================================================
+11. TOKEN ROTATION
+============================================================
+
+Define:
+
+Login
+    ↓
+Access Token + Refresh Token
+
+Refresh
+    ↓
+Validate refresh token
+    ↓
+Rotate refresh token
+    ↓
+Issue new access token
+    ↓
+Invalidate old refresh token
+
+If an already-invalidated refresh token is reused:
+
+- reject request
+- invalidate the related session/token family where appropriate
+- record security event
+- require fresh authentication if appropriate
+
+Do not silently accept reused refresh tokens.
+
+============================================================
+12. LOGOUT
+============================================================
+
+Logout must invalidate the relevant refresh session/token.
+
+Client-side token removal alone is not sufficient for server-side
+session invalidation.
+
+Define:
+
+POST /api/v1/auth/logout
+
+according to Stage 05 API contract.
+
+============================================================
+13. AUTHENTICATION MIDDLEWARE
+============================================================
+
+Define centralized middleware:
+
+authenticateRequest
+
+Responsibilities:
+
+1. extract access token
+2. validate token
+3. verify signature
+4. verify expiration
+5. identify user
+6. attach authenticated user context
+7. reject invalid authentication
+
+Authentication failure:
+
+401 Unauthorized
+
+Do not return sensitive details.
+
+============================================================
+14. AUTHORIZATION MIDDLEWARE
+============================================================
+
+Define reusable authorization middleware.
+
+Examples:
+
+requireRole(...)
+requirePermission(...)
+requireResourceAccess(...)
+
+Authorization must happen server-side.
+
+Example:
+
+authenticateRequest
+       ↓
+requireRole
+       ↓
+resource scope check
+       ↓
+business rule
+       ↓
+controller/service
+       ↓
+database
+
+============================================================
+15. ROLE-BASED ACCESS CONTROL
+============================================================
+
+Define role authorization for all protected endpoints.
+
+Never rely on:
+
+req.body.role
+
+req.body.userId
+
+req.body.organizationId
+
+req.body.departmentId
+
+to determine authority.
+
+Authority comes from the authenticated user and server-side data.
+
+============================================================
+16. DATA-SCOPE SECURITY
+============================================================
+
+This is one of the most important UIMMS security requirements.
+
+STUDENT:
+
+Only own data unless explicitly public.
+
+Example:
+
+Student A must not access:
+
+Student B's placement
+Student B's logbook
+Student B's evaluation
+Student B's documents
+Student B's grades
+
+by changing an ID in the URL.
+
+COMPANY SUPERVISOR:
+
+Only authorized students belonging to their organization and
+permitted supervision scope.
+
+A company supervisor must not access:
+
+- students from another organization
+- students from another university
+- unrelated historical records
+- private university administrative information
+
+ACADEMIC SUPERVISOR:
+
+Only assigned/authorized students.
+
+COORDINATOR:
+
+Operational university-wide internship data according to
+coordinator permissions.
+
+HOD:
+
+Department-scoped data unless the confirmed institutional policy
+explicitly grants wider authority.
+
+============================================================
+17. IDOR PREVENTION
+============================================================
+
+Every resource endpoint must perform authorization against the
+actual database record.
+
+Never implement:
+
+findById(id)
+
+and return the record solely because it exists.
+
+Instead:
+
+authenticated user
+       ↓
+resource lookup
+       ↓
+ownership/scope check
+       ↓
+authorized?
+       ↓
+return resource
+
+Example:
+
+GET /students/:id
+
+must not allow arbitrary student access.
+
+============================================================
+18. COMPANY SUPERVISOR ISOLATION
+============================================================
+
+Company supervisor access must follow:
+
+Company Supervisor
+       ↓
+Company Supervisor Profile
+       ↓
+Organization
+       ↓
+Authorized placements
+       ↓
+Authorized UIMMS students
+
+A company supervisor must not access another organization's
+placements by modifying:
+
+organizationId
+placementId
+studentId
+
+in the request.
+
+The server determines organization scope from the authenticated
+company supervisor.
+
+============================================================
+19. PERSISTENT COMPANY SUPERVISOR ACCOUNT
+============================================================
+
+Company supervisors may supervise many students across:
+
+- departments
+- academic years
+- placement periods
+
+The account remains associated with the supervisor unless
+deactivated.
+
+If a supervisor leaves the company:
+
+- deactivate account
+- preserve historical records
+- do not delete evaluations
+- do not delete placements
+- do not delete supervision history
+
+Historical data remains auditable.
+
+============================================================
+20. MAGIC-LINK COMPANY EVALUATION SECURITY
+============================================================
+
+Where secure token evaluation is used:
+
+- token must be cryptographically random
+- token must be time-limited
+- token must be single-use
+- token must map to exactly one authorized evaluation action
+- token must not expose database IDs unnecessarily
+- token must be stored hashed when persistence is required
+- submission invalidates token
+- expired token is rejected
+- reused token is rejected
+
+Do not expose unrelated student or university data.
+
+============================================================
+21. PUBLIC QR VERIFICATION SECURITY
+============================================================
+
+Public support-letter verification must use an opaque verification
+token.
+
+Do not expose internal database identifiers unnecessarily.
+
+Verification should confirm document authenticity/status without
+exposing private information.
+
+Example:
+
+Public QR
+    ↓
+opaque qrToken
+    ↓
+verification endpoint
+    ↓
+verify document
+    ↓
+return limited public verification information
+
+Do not return:
+
+- private student information
+- internal notes
+- audit records
+- sensitive contact information
+
+============================================================
+22. INPUT VALIDATION
+============================================================
+
+Every API input must be validated.
+
+Use the validation architecture defined in Stage 05.
+
+Validate:
+
+- types
+- required fields
+- string lengths
+- numeric ranges
+- enum values
+- dates
+- UUIDs
+- file metadata
+- score limits
+- pagination
+- sorting
+- filtering
+
+Use Zod or the already-selected backend validation approach.
+
+Never rely on frontend validation alone.
+
+============================================================
+23. MASS ASSIGNMENT PREVENTION
+============================================================
+
+Never allow arbitrary fields from request bodies to be passed directly
+into Prisma create/update operations.
+
+Bad:
+
+prisma.user.update({
+  data: req.body
+})
+
+Instead use explicit DTO/validated fields.
+
+Example:
+
+const data = {
+  firstName: validated.firstName,
+  lastName: validated.lastName
+}
+
+Only allow explicitly permitted fields.
+
+============================================================
+24. BUSINESS-RULE ENFORCEMENT
+============================================================
+
+Business rules must be enforced server-side.
+
+Frontend provides UX validation.
+
+Backend provides authoritative enforcement.
+
+Database constraints provide additional integrity.
+
+Therefore:
+
+Frontend validation
+        +
+API validation
+        +
+Service business rules
+        +
+Database constraints
+
+============================================================
+25. PLACEMENT REQUEST RULES
+============================================================
+
+Students may submit multiple placement requests over time.
+
+A rejected request remains historical.
+
+Do not overwrite previous requests.
+
+A student may proceed with another organization after rejection
+according to the placement workflow.
+
+The server must verify:
+
+- student is eligible
+- request belongs to authenticated student where applicable
+- organization exists/has valid state
+- request status transition is allowed
+- duplicate/invalid active requests are prevented according
+  to Stage 05 workflow
+
+============================================================
+26. PLACEMENT STATUS TRANSITIONS
+============================================================
+
+Use controlled state transitions.
+
+Do not allow clients to directly set arbitrary status.
+
+Example conceptual lifecycle:
+
+DRAFT
+   ↓
+REQUESTED
+   ↓
+UNDER_REVIEW
+   ↓
+APPROVED
+   ↓
+LETTER_GENERATED
+   ↓
+COMPANY_ACCEPTED
+   ↓
+ACTIVE
+   ↓
+COMPLETED
+
+Alternative terminal/problem states must follow the actual
+Prisma/API enums.
+
+Every transition must:
+
+1. verify current state
+2. verify actor authority
+3. verify business conditions
+4. update placement
+5. create immutable status history
+6. audit the action
+
+============================================================
+27. SUPPORT LETTER SECURITY
+============================================================
+
+Support-letter generation must verify:
+
+- authorized placement
+- valid placement state
+- student identity
+- organization
+- required data
+
+Letter regeneration must follow Stage 05 rules.
+
+Do not silently regenerate letters.
+
+If regeneration is prohibited or requires special authorization:
+
+return controlled conflict/authorization response.
+
+============================================================
+28. SUPERVISOR ASSIGNMENT RULES
+============================================================
+
+Academic supervisor assignment:
+
+Coordinator
+    ↓
+proposes assignment
+    ↓
+HOD reviews
+    ↓
+HOD approves/rejects
+
+Assignment criteria may include:
+
+- specialization
+- workload
+- geography
+- department
+- academic year
+
+Workload limits are CONFIGURABLE.
+
+Never hard-code:
+
+3
+4
+5
+
+students per supervisor.
+
+Reassignment must preserve historical assignments.
+
+============================================================
+29. SUPERVISOR REASSIGNMENT SECURITY
+============================================================
+
+Reassignment must:
+
+- require appropriate authority
+- preserve old assignment
+- create new assignment/history
+- record actor
+- record reason where required
+- prevent unauthorized assignment changes
+
+Never delete the historical assignment simply because a new
+supervisor was assigned.
+
+============================================================
+30. LOGBOOK SECURITY
+============================================================
+
+Student:
+
+- creates/updates own allowed logbook entries
+
+Company supervisor:
+
+- reviews authorized company interns
+
+Academic supervisor:
+
+- reviews assigned students
+
+Coordinator:
+
+- operational monitoring according to permission
+
+Important:
+
+Offline entries are not server-confirmed until synchronization
+succeeds.
+
+Server remains authoritative.
+
+============================================================
+31. OFFLINE SYNC SECURITY
+============================================================
+
+Offline synchronization must use idempotency.
+
+Client-generated ID/request identifier should allow the server to
+recognize retries.
+
+If the same offline operation is submitted multiple times:
+
+DO NOT create duplicate records.
+
+Server should return the existing successful result or controlled
+idempotent response.
+
+Validate that the authenticated student is authorized to create
+the synchronized record.
+
+Never trust client timestamps or ownership identifiers blindly.
+
+============================================================
+32. WEEKLY REPORT SECURITY
+============================================================
+
+Server must enforce:
+
+unique placement + week number
+
+Duplicate report attempts must result in controlled conflict.
+
+A student cannot submit a weekly report for another placement.
+
+============================================================
+33. ATTENDANCE SECURITY
+============================================================
+
+Server must enforce:
+
+unique placement + attendance date
+
+Students cannot modify attendance belonging to another placement.
+
+Do not implement:
+
+- GPS
+- geofencing
+- biometric attendance
+
+unless later approved as a separate requirement.
+
+============================================================
+34. EVALUATION SECURITY
+============================================================
+
+Evaluation must verify:
+
+- evaluator identity
+- evaluator role
+- placement
+- evaluation type
+- allowed evaluation template
+- allowed criteria
+- score range
+- submission state
+- duplicate submission rules
+
+Evaluation scores must not exceed criterion.maxScore.
+
+The backend must validate this because database-level conditional
+validation is limited by the current MySQL/MariaDB compatibility.
+
+============================================================
+35. COMPANY EVALUATION SECURITY
+============================================================
+
+A company supervisor may evaluate many students.
+
+Each evaluation must be associated with the correct placement.
+
+The server must prevent:
+
+Supervisor A
+    ↓
+evaluating Student B's placement
+without authorization.
+
+Evaluation submission must be idempotent/controlled against
+duplicate submission.
+
+============================================================
+36. ACADEMIC EVALUATION SECURITY
+============================================================
+
+Academic supervisor may evaluate only authorized/assigned students.
+
+The system must verify:
+
+authenticated academic supervisor
+       ↓
+assignment
+       ↓
+placement
+       ↓
+evaluation authorization
+
+Do not trust academicSupervisorId from request body.
+
+============================================================
+37. DEFENSE SECURITY
+============================================================
+
+Defense actions must verify:
+
+- session exists
+- student belongs to session
+- panel member is authorized
+- panel membership is valid
+- score belongs to correct student/placement/session
+- duplicate/invalid scores are prevented
+
+Do not allow arbitrary users to submit defense scores.
+
+============================================================
+38. FINAL GRADE SECURITY
+============================================================
+
+Final grade calculation must happen server-side.
+
+Do not trust a final grade submitted by the frontend.
+
+The server should calculate from approved components according to
+the active grade configuration.
+
+Conceptually:
+
+Company Evaluation
+       +
+Academic Evaluation
+       +
+Defense/Report components
+       ↓
+Configured grade formula
+       ↓
+Final Result
+
+The exact official weights remain:
+
+NEEDS UNIVERSITY CONFIRMATION
+
+Therefore:
+
+- weights remain configurable
+- do not hard-code 40/20/40
+- do not claim the placeholder is official
+
+============================================================
+39. FINAL RESULT APPROVAL
+============================================================
+
+Final result approval authority remains:
+
+NEEDS UNIVERSITY CONFIRMATION
+
+Until confirmed:
+
+- do not invent additional approval levels
+- enforce only documented roles/workflow
+- make authority configurable where appropriate
+
+HOD approval must be enforced if and only if the API contract
+currently defines it as required.
+
+============================================================
+40. DOCUMENT SECURITY
+============================================================
+
+Uploaded files must:
+
+- use MIME allowlist
+- enforce size limits
+- use safe generated filenames
+- avoid executable extensions
+- avoid path traversal
+- be stored outside publicly writable executable directories
+- use controlled access/download endpoints
+
+Stage 05 file upload limit:
+
+10 MB
+
+Do not expose private file paths directly.
+
+Use authorized download endpoints.
+
+============================================================
+41. FILE DOWNLOAD AUTHORIZATION
+============================================================
+
+Before serving a private document:
+
+authenticate
+    ↓
+identify document
+    ↓
+identify placement
+    ↓
+check user role/scope
+    ↓
+authorize
+    ↓
+stream/download
+
+Never return private files simply because a user knows the URL.
+
+============================================================
+42. RATE LIMITING
+============================================================
+
+Apply rate limits to sensitive endpoints.
+
+Especially:
+
+- login
+- refresh
+- password operations
+- magic-link evaluation
+- public verification where abuse is possible
+- file upload
+- expensive operations
+
+Use the existing Express rate-limit architecture.
+
+Document appropriate limits.
+
+Do not create unrealistic limits that prevent normal university use.
+
+============================================================
+43. CORS
+============================================================
+
+Production CORS must allow only configured frontend origins.
+
+Do not use unrestricted:
+
+*
+
+for production authentication APIs.
+
+Development may use configured local origins.
+
+Environment configuration must control allowed origins.
+
+============================================================
+44. SECURITY HEADERS
+============================================================
+
+Use Helmet or the existing security middleware.
+
+Configure appropriate headers.
+
+Production should use HTTPS.
+
+Do not disable security headers simply to solve frontend issues.
+
+============================================================
+45. CSRF CONSIDERATIONS
+============================================================
+
+If refresh tokens are stored in HttpOnly cookies:
+
+document the CSRF protection strategy.
+
+Consider:
+
+- SameSite cookie policy
+- CSRF token where required
+- strict origin checks
+
+Access-token strategy must remain consistent with the final
+browser architecture.
+
+============================================================
+46. XSS PROTECTION
+============================================================
+
+React escaping should be used by default.
+
+Avoid dangerous HTML rendering.
+
+Do not use:
+
+dangerouslySetInnerHTML
+
+unless absolutely necessary and sanitized.
+
+User-generated content must be treated as untrusted.
+
+============================================================
+47. SQL / ORM SECURITY
+============================================================
+
+Use Prisma parameterized queries.
+
+Never construct SQL using untrusted string concatenation.
+
+If raw SQL is necessary:
+
+- parameterize values
+- document reason
+- review carefully
+
+============================================================
+48. SECURITY LOGGING
+============================================================
+
+Audit/security logs should record important security events.
+
+Examples:
+
+- login success
+- login failure
+- logout
+- refresh failure
+- token reuse
+- password change
+- role/permission changes
+- unauthorized access attempts
+- document access where required
+- evaluation submission
+- grade approval
+- supervisor reassignment
+- organization deactivation
+
+Do not log:
+
+- passwords
+- tokens
+- secrets
+- unnecessary sensitive information
+
+============================================================
+49. AUDIT LOG INTEGRITY
+============================================================
+
+Audit logs should be append-oriented.
+
+Normal users must not modify or delete audit records.
+
+Audit entries should include where supported:
+
+- actor
+- action
+- entity type
+- entity ID
+- timestamp
+- request/context information
+- relevant metadata
+
+Do not expose internal audit data to students/company supervisors.
+
+============================================================
+50. ERROR SECURITY
+============================================================
+
+Use Stage 05 error envelope:
+
+{
+  success,
+  message,
+  code,
+  errors
+}
+
+Production responses must not expose:
+
+- stack traces
+- SQL queries
+- database credentials
+- filesystem paths
+- internal secrets
+- token values
+
+Map errors appropriately:
+
+401 Unauthorized
+403 Forbidden
+404 Not Found
+409 Conflict
+413 Payload Too Large
+415 Unsupported Media Type
+422 Validation Error
+429 Too Many Requests
+500 Internal Server Error
+
+============================================================
+51. SECURITY RESPONSE TO IDOR
+============================================================
+
+When a user attempts to access an unauthorized resource:
+
+do not leak unnecessary information.
+
+Depending on the API contract:
+
+- return 403 when resource existence may safely be known
+- return 404 where hiding resource existence is appropriate
+
+Document consistent policy.
+
+============================================================
+52. TRANSACTION SECURITY
+============================================================
+
+Use Prisma transactions for multi-step operations that must remain
+atomic.
+
+Examples:
+
+Placement status transition:
+
+update placement
++
+create status history
++
+audit event
+
+must not partially succeed.
+
+Evaluation submission:
+
+create/update evaluation
++
+create scores
++
+audit event
+
+must be atomic where required.
+
+============================================================
+53. CONCURRENCY
+============================================================
+
+Protect important operations against concurrent requests.
+
+Examples:
+
+- duplicate placement approval
+- duplicate evaluation submission
+- duplicate weekly report
+- duplicate attendance
+- simultaneous supervisor reassignment
+- simultaneous final result approval
+
+Use:
+
+- unique database constraints
+- transactions
+- state checks
+- idempotency
+- appropriate locking/transaction strategy
+
+============================================================
+54. SECURITY OF CONFIGURATION
+============================================================
+
+Environment variables must contain secrets/configuration.
+
+Examples:
+
+DATABASE_URL
+JWT_SECRET
+JWT_REFRESH_SECRET if separate
+COOKIE_SECRET where required
+EMAIL credentials
+SMS credentials
+storage credentials
+
+Never commit:
+
+.env
+
+Never commit real secrets.
+
+Maintain:
+
+.env.example
+
+with placeholder values only.
+
+============================================================
+55. ACCOUNT LIFECYCLE
+============================================================
+
+Define:
+
+ACTIVE
+INACTIVE
+SUSPENDED
+
+where supported by the existing schema/API.
+
+Do not delete historical users when deactivation is sufficient.
+
+For company supervisors:
+
+deactivation must preserve historical evaluations,
+placements, and supervision records.
+
+============================================================
+56. ROLE/PRIVILEGE CHANGES
+============================================================
+
+Changing a user's role must be restricted to authorized
+administrative functionality.
+
+Do not allow users to change their own role.
+
+Do not trust role fields from client requests.
+
+Role changes should be audited.
+
+============================================================
+57. DEPARTMENT DATA SCOPE
+============================================================
+
+HOD access should follow the department scope defined by the
+institutional workflow.
+
+Example:
+
+HOD Department A
+    ↓
+Department A students
+Department A placements
+Department A supervisors
+Department A results
+
+Do not allow arbitrary departmentId query parameters to bypass
+scope.
+
+Coordinator may have broader operational access according to
+confirmed authorization.
+
+============================================================
+58. COMPANY ORGANIZATION SCOPE
+============================================================
+
+Organization is persistent across academic years.
+
+Never create:
+
+Company A 2024
+Company A 2025
+
+as separate organizations merely because the academic year changes.
+
+Historical placements remain associated with the same organization.
+
+Company supervisor access must derive from actual organization
+association.
+
+============================================================
+59. CROSS-UNIVERSITY ISOLATION
+============================================================
+
+UIMMS is designed for ONE university.
+
+The system must not model other universities' interns as UIMMS
+students.
+
+Company supervisors see only students belonging to this UIMMS
+university.
+
+Do not introduce multi-university tenancy unless separately approved.
+
+============================================================
+60. DATA MINIMIZATION
+============================================================
+
+Only expose information required for the current role and task.
+
+For example:
+
+Company supervisor does not need unrestricted access to:
+
+- student private university records
+- internal academic notes
+- unrelated grades
+- internal audit logs
+
+Students do not need:
+
+- other students' data
+- internal coordinator notes
+- audit logs
+- security information
+
+============================================================
+61. SECURITY CHECKLIST BY ROLE
+============================================================
+
+STUDENT:
+
+[ ] authenticated
+[ ] own-resource access
+[ ] cannot change role
+[ ] cannot access other students
+[ ] cannot approve own placement
+[ ] cannot approve own evaluation
+[ ] cannot submit arbitrary final grades
+
+COMPANY SUPERVISOR:
+
+[ ] authenticated/token-authorized
+[ ] organization-scoped
+[ ] UIMMS-only students
+[ ] cannot access another organization
+[ ] cannot change university administrative data
+[ ] evaluation scope enforced
+
+ACADEMIC SUPERVISOR:
+
+[ ] authenticated
+[ ] assignment-scoped
+[ ] cannot access arbitrary students
+[ ] evaluation scope enforced
+[ ] visit scope enforced
+
+COORDINATOR:
+
+[ ] authenticated
+[ ] coordinator authorization
+[ ] operational scope enforced
+[ ] assignment proposal authority enforced
+[ ] administrative actions audited
+
+HOD:
+
+[ ] authenticated
+[ ] HOD authorization
+[ ] department scope enforced
+[ ] assignment approval enforced
+[ ] final-result approval enforced where confirmed
+[ ] sensitive actions audited
+
+============================================================
+62. SECURITY TEST STRATEGY
+============================================================
+
+Define security tests for:
+
+Authentication:
+
+- invalid credentials
+- expired token
+- malformed token
+- revoked refresh token
+- refresh token reuse
+
+Authorization:
+
+- wrong role
+- missing role
+- unauthorized resource
+- IDOR attempt
+- organization-scope violation
+- department-scope violation
+
+Business rules:
+
+- invalid status transition
+- duplicate evaluation
+- duplicate weekly report
+- duplicate attendance
+- score above max
+- unauthorized reassignment
+- unauthorized final result approval
+
+File security:
+
+- invalid MIME
+- oversized file
+- dangerous filename
+- path traversal attempt
+- unauthorized download
+
+Rate limiting:
+
+- repeated login failures
+- repeated token attempts
+- repeated sensitive requests
+
+============================================================
+63. SECURITY TEST EXAMPLES
+============================================================
+
+Example 1:
+
+Student A requests:
+
+GET /api/v1/students/student-B
+
+Expected:
+
+DENIED
+
+Example 2:
+
+Company Supervisor A requests placement belonging to Company B.
+
+Expected:
+
+DENIED
+
+Example 3:
+
+Academic Supervisor A requests student assigned to Supervisor B.
+
+Expected:
+
+DENIED
+
+Example 4:
+
+Student attempts:
+
+PATCH /placements/:id
+
+changing status to APPROVED.
+
+Expected:
+
+DENIED
+
+Example 5:
+
+Student submits duplicate weekly report.
+
+Expected:
+
+409 Conflict
+
+Example 6:
+
+Evaluation score exceeds criterion.maxScore.
+
+Expected:
+
+422 Validation Error
+
+Example 7:
+
+Expired company evaluation token.
+
+Expected:
+
+401/403 according to API contract.
+
+Example 8:
+
+Unauthorized document download.
+
+Expected:
+
+DENIED
+
+============================================================
+64. BUSINESS RULES THAT REMAIN CONFIGURABLE
+============================================================
+
+Do not hard-code unresolved university policies.
+
+The following remain configurable or pending confirmation:
+
+1. exact internship duration per department
+2. final grading weights
+3. final result approval authority
+4. required documents
+5. exact evaluation rubric
+6. defense rules
+7. supervisor workload limits
+
+The implementation must make these values configurable where
+the database/API architecture already supports configuration.
+
+============================================================
+65. BUSINESS RULES THAT ARE CONFIRMED
+============================================================
+
+Based on previous stages:
+
+- one university scope
+- persistent organizations
+- one company supervisor can supervise many UIMMS students
+- company can host students from multiple departments
+- students can have multiple historical placement requests
+- rejected requests remain historical
+- supervisor reassignment preserves history
+- placement status transitions are controlled
+- placement status history is immutable
+- weekly reports are unique by placement + week
+- attendance is unique by placement + date
+- evaluation criterion score must not exceed maxScore
+- final results belong to a placement
+- historical records must survive supervisor deactivation
+- company evaluation can use registered supervisor access or secure
+  token mode where supported
+- backend is authoritative for authorization
+- offline operations require idempotency
+- frontend validation is not sufficient security
+
+============================================================
+66. SECURITY DOCUMENTATION
+============================================================
+
+Create/update:
+
+docs/security/
+  README.md
+  authentication.md
+  authorization.md
+  data-scope.md
+  token-security.md
+  business-rules.md
+  security-testing.md
+
+Create/update security decisions:
+
+docs/security-decisions.md
+
+Use ADR numbering:
+
+ADR-SEC-01
+ADR-SEC-02
+ADR-SEC-03
+...
+
+Document important decisions only.
+
+============================================================
+67. SECURITY ADR TOPICS
+============================================================
+
+At minimum consider:
+
+ADR-SEC-01
+JWT access-token architecture
+
+ADR-SEC-02
+Refresh-token storage and rotation
+
+ADR-SEC-03
+Password hashing with Argon2
+
+ADR-SEC-04
+Server-side RBAC and data-scope authorization
+
+ADR-SEC-05
+Company supervisor organization isolation
+
+ADR-SEC-06
+IDOR prevention
+
+ADR-SEC-07
+Magic-link evaluation security
+
+ADR-SEC-08
+Public QR verification security
+
+ADR-SEC-09
+Private document access
+
+ADR-SEC-10
+Audit/security logging
+
+ADR-SEC-11
+Offline synchronization/idempotency security
+
+ADR-SEC-12
+Configurable business rules
+
+Do not create duplicate ADRs if the same decision already exists
+in Stage 05. Reference the previous ADR instead where appropriate.
+
+============================================================
+68. SECURITY IMPLEMENTATION BOUNDARY
+============================================================
+
+This stage may implement ONLY security foundation if required
+to validate the architecture.
+
+Do NOT implement the complete UIMMS application.
+
+Do NOT implement:
+
+- complete student module
+- complete organization module
+- complete placement module
+- complete logbook
+- complete evaluation workflow
+- complete defense workflow
+- complete grade workflow
+- complete dashboards
+
+If authentication implementation is performed, limit it to the
+security foundation required by this stage and do not continue into
+feature implementation.
+
+============================================================
+69. IF CODE IS IMPLEMENTED
+============================================================
+
+If security foundation code is necessary:
+
+Use the existing architecture.
+
+Recommended backend structure:
+
+server/src/
+  middleware/
+  auth/
+  services/
+  validators/
+  utils/
+  errors/
+  routes/
+
+Do not create a second authentication architecture.
+
+Keep security logic reusable.
+
+Do not put authorization logic directly into every controller
+as duplicated code.
+
+============================================================
+70. NO SECURITY BYPASS
+============================================================
+
+Never implement:
+
+- hidden admin URLs
+- frontend-only role protection
+- hard-coded admin email
+- hard-coded passwords
+- secret query parameters
+- undocumented bypass tokens
+- development backdoors
+- skip-auth flags in production
+- automatic privilege escalation
+
+Development test accounts must never become production bypasses.
+
+============================================================
+71. DEVELOPMENT VS PRODUCTION
+============================================================
+
+Clearly separate:
+
+DEVELOPMENT
+
+from:
+
+PRODUCTION
+
+Development may use:
+
+- local database
+- local frontend origin
+- test accounts
+- development logging
+
+Production must use:
+
+- HTTPS
+- secure cookies where applicable
+- production secrets
+- restricted CORS
+- secure file storage
+- proper logging
+- rate limits
+- database backups
+- no debug stack traces
+
+============================================================
+72. SECURITY VALIDATION
+============================================================
+
+Run:
+
+- npm/package validation
+- Prisma validation
+- existing tests
+- existing verification
+- security-specific tests if implemented
+
+Verify:
+
+- Stage 01 remains intact
+- Stage 02 remains intact
+- Stage 03 remains intact
+- Stage 04 remains intact
+- Stage 05 remains intact
+- Stage 06 documentation remains intact
+
+Do not modify the Prisma schema unless a genuine security
+requirement proves necessary.
+
+If schema modification is necessary:
+
+- document why
+- create a migration
+- preserve existing data
+- report it explicitly
+
+============================================================
+73. FINAL SECURITY REVIEW
+============================================================
+
+Before completing Stage 07, verify:
+
+[ ] Authentication architecture defined
+
+[ ] JWT access token defined
+
+[ ] Refresh token architecture defined
+
+[ ] Token rotation defined
+
+[ ] Logout/revocation defined
+
+[ ] Password hashing defined
+
+[ ] Authentication middleware defined
+
+[ ] Authorization middleware defined
+
+[ ] Five roles defined
+
+[ ] RBAC defined
+
+[ ] Student data scope defined
+
+[ ] Company supervisor scope defined
+
+[ ] Academic supervisor scope defined
+
+[ ] Coordinator scope defined
+
+[ ] HOD scope defined
+
+[ ] IDOR prevention defined
+
+[ ] Organization isolation defined
+
+[ ] One-university isolation defined
+
+[ ] Magic-link security defined
+
+[ ] QR verification security defined
+
+[ ] File security defined
+
+[ ] Input validation defined
+
+[ ] Mass-assignment prevention defined
+
+[ ] Rate limiting defined
+
+[ ] CORS defined
+
+[ ] Security headers defined
+
+[ ] CSRF strategy defined
+
+[ ] XSS strategy defined
+
+[ ] Audit logging defined
+
+[ ] Error security defined
+
+[ ] Transaction security defined
+
+[ ] Concurrency protection defined
+
+[ ] Offline sync security defined
+
+[ ] Evaluation security defined
+
+[ ] Grade security defined
+
+[ ] Configurable business rules preserved
+
+[ ] Security testing strategy defined
+
+============================================================
+74. IMPORTANT — DO NOT INVENT UNIVERSITY POLICIES
+============================================================
+
+The following MUST NOT be invented:
+
+- exact internship duration
+- official grading percentages
+- exact defense rules
+- exact required documents
+- official approval authority where unresolved
+- supervisor workload limit
+
+Mark these:
+
+NEEDS UNIVERSITY CONFIRMATION
+
+or:
+
+CONFIGURABLE
+
+according to previous documentation.
+
+============================================================
+75. FINAL REPORT
+============================================================
+
+When Stage 07 is complete, provide:
+
+1. Overall security architecture result
+2. Authentication architecture
+3. JWT strategy
+4. Refresh-token strategy
+5. Password security
+6. RBAC architecture
+7. Data-scope rules
+8. IDOR protection
+9. Company supervisor isolation
+10. Academic supervisor authorization
+11. Coordinator authorization
+12. HOD authorization
+13. Magic-link security
+14. QR verification security
+15. File security
+16. Input validation
+17. Mass-assignment protection
+18. Rate limiting
+19. CORS/security headers
+20. CSRF/XSS strategy
+21. Audit/security logging
+22. Transaction/concurrency strategy
+23. Offline sync security
+24. Evaluation/grade security
+25. Configurable business rules
+26. Security testing
+27. Files created/modified
+28. Code implemented, if any
+29. Validation results
+30. Unresolved questions
+
+Then STOP.
+
+DO NOT CONTINUE TO STAGE 08.
+
+============================================================
+END OF STAGE 07
+============================================================

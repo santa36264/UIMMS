@@ -1,0 +1,69 @@
+/**
+ * Role-based permission registry.
+ *
+ * UIMMS authorization is role-based (server-side). This registry maps named
+ * permissions to the roles that hold them. It centralizes permission grants so
+ * feature stages use `requirePermission(...)` instead of re-declaring role lists.
+ *
+ * The map below is the MINIMUM baseline aligned with the Stage 05 authorization
+ * summary and the Stage 06 role-navigation matrix. It is extended by feature
+ * stages as modules land. It is not a security boundary by itself — every
+ * resource endpoint still performs ownership/scope checks against the database.
+ */
+
+export const Permissions = {
+  AUDIT_VIEW: 'audit:view',
+  USERS_CHANGE_ROLE: 'users:change-role',
+  PLACEMENT_CHANGE_STATUS: 'placement:change-status',
+  PLACEMENT_GENERATE_LETTER: 'placement:generate-letter',
+  PLACEMENT_CREATE: 'placement:create',
+  SUPERVISOR_ASSIGNMENT_PROPOSE: 'supervisor-assignment:propose',
+  SUPERVISOR_ASSIGNMENT_REASSIGN: 'supervisor-assignment:reassign',
+  SUPERVISOR_ASSIGNMENT_APPROVE: 'supervisor-assignment:approve',
+  EVALUATION_SUBMIT: 'evaluation:submit',
+  GRADE_CONFIG_MANAGE: 'grade-configuration:manage',
+  DEFENSE_MANAGE: 'defense:manage',
+  FINAL_RESULT_CALCULATE: 'final-result:calculate',
+};
+
+const ROLE_PERMISSIONS = {
+  STUDENT: [],
+  COMPANY_SUPERVISOR: [Permissions.EVALUATION_SUBMIT],
+  ACADEMIC_SUPERVISOR: [Permissions.EVALUATION_SUBMIT],
+  COORDINATOR: [
+    Permissions.AUDIT_VIEW,
+    Permissions.USERS_CHANGE_ROLE,
+    Permissions.PLACEMENT_CHANGE_STATUS,
+    Permissions.PLACEMENT_GENERATE_LETTER,
+    Permissions.PLACEMENT_CREATE,
+    Permissions.SUPERVISOR_ASSIGNMENT_PROPOSE,
+    Permissions.SUPERVISOR_ASSIGNMENT_REASSIGN,
+    Permissions.GRADE_CONFIG_MANAGE,
+    Permissions.DEFENSE_MANAGE,
+    Permissions.FINAL_RESULT_CALCULATE,
+  ],
+  HOD: [
+    Permissions.AUDIT_VIEW,
+    Permissions.PLACEMENT_CREATE,
+    Permissions.SUPERVISOR_ASSIGNMENT_APPROVE,
+    Permissions.GRADE_CONFIG_MANAGE,
+    Permissions.DEFENSE_MANAGE,
+    Permissions.FINAL_RESULT_CALCULATE,
+  ],
+};
+
+/**
+ * Derive permission codes for an authenticated user from their roles.
+ * Roles come from the server-side role assignments (never from the client).
+ */
+export function getPermissionsForRoles(roles) {
+  const perms = new Set();
+  for (const role of roles) {
+    for (const p of ROLE_PERMISSIONS[role] || []) {
+      perms.add(p);
+    }
+  }
+  return [...perms];
+}
+
+export default { Permissions, getPermissionsForRoles };

@@ -1,0 +1,1153 @@
+============================================================
+STAGE 04 — DETAILED DATABASE & ERD VALIDATION
+============================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+============================================================
+1. PURPOSE
+============================================================
+
+Stage 02 established the initial Prisma/MySQL database.
+
+Stage 03 established the system architecture.
+
+Stage 04 is a detailed database design review and validation stage.
+
+The purpose is to verify that the implemented database correctly
+represents the real UIMMS requirements before API implementation.
+
+This stage MUST NOT become API implementation.
+
+Do not implement the complete frontend.
+
+Do not implement authentication.
+
+Do not implement dashboards.
+
+Do not implement the complete internship workflow.
+
+The primary focus is:
+
+DATABASE CORRECTNESS
+RELATIONSHIP CORRECTNESS
+CONSTRAINT CORRECTNESS
+HISTORICAL DATA
+ERD ACCURACY
+BUSINESS-DATA INTEGRITY
+
+============================================================
+2. FIRST STEP — INSPECT EXISTING SYSTEM
+============================================================
+
+Before changing anything:
+
+1. Inspect Stage 01.
+2. Inspect Stage 02.
+3. Inspect Stage 03.
+4. Inspect server/prisma/schema.prisma.
+5. Inspect the current migration.
+6. Inspect seed.js.
+7. Inspect docs/database.md.
+8. Inspect docs/erd.md.
+9. Inspect docs/architecture.md.
+10. Inspect docs/data-flow.md.
+11. Inspect docs/decisions/README.md.
+12. Inspect the actual MySQL database structure if available.
+
+Do NOT recreate the schema from scratch.
+
+Review the actual implementation.
+
+============================================================
+3. SOURCE OF TRUTH
+============================================================
+
+The following requirements are confirmed and must be preserved.
+
+CONFIRMED:
+
+1. UIMMS is for ONE university.
+
+2. Other universities' students are outside the system.
+
+3. An organization is a persistent real-world entity.
+
+4. Organizations must NOT be duplicated by academic year.
+
+5. One organization can host students from multiple departments.
+
+6. One company supervisor can supervise many UIMMS students.
+
+7. A company supervisor can continue supervising students across
+   multiple academic years.
+
+8. Company supervisor accounts should remain historical and be
+   deactivated rather than deleted.
+
+9. An organization may have multiple company supervisors.
+
+10. A student has an independent placement record.
+
+11. Students may find organizations themselves.
+
+12. The system can also support published internship opportunities.
+
+13. A student rejected by one organization may request another.
+
+14. Previous rejected requests must remain in history.
+
+15. Academic supervisor assignment involves Coordinator proposal
+    and HOD approval.
+
+16. Academic supervisor workload must not be permanently hard-coded.
+
+17. Internship duration varies by program/department.
+
+18. Historical placement information must be preserved.
+
+19. Final grading weights must be configurable.
+
+20. Evaluation criteria must be configurable.
+
+============================================================
+4. ORGANIZATION VALIDATION
+============================================================
+
+Verify:
+
+Organization
+
+must represent the real organization independently of academic year.
+
+Example:
+
+ABD Software
+
+should be ONE database record.
+
+It must be possible to represent:
+
+2025:
+- Student A
+- Student B
+
+2026:
+- Student C
+- Student D
+
+without creating another organization.
+
+Verify:
+
+Organization
+    ↓
+Contacts
+    ↓
+Company Supervisors
+    ↓
+Opportunities
+    ↓
+Placements
+
+============================================================
+5. COMPANY SUPERVISOR VALIDATION
+============================================================
+
+This is a critical review.
+
+Verify that the database supports:
+
+Organization
+    ↓
+many CompanySupervisorProfiles
+
+and:
+
+CompanySupervisor
+    ↓
+many student placements
+
+across:
+
+- departments
+- academic years
+- different students
+
+Example:
+
+ABD Software
+    │
+    ├── Ahmed
+    │      ├── IT Student — 2025
+    │      ├── CS Student — 2025
+    │      └── IS Student — 2026
+    │
+    └── Sara
+           ├── SE Student — 2025
+           └── IT Student — 2026
+
+The database must support this.
+
+============================================================
+6. COMPANY SUPERVISOR ACCOUNT LIFECYCLE
+============================================================
+
+Verify the schema supports:
+
+ACTIVE supervisor
+
+and:
+
+INACTIVE supervisor
+
+without deleting historical records.
+
+Example:
+
+Ahmed
+    ↓
+ABD Software
+    ↓
+2025 placements
+    ↓
+Company evaluations
+
+Ahmed later leaves.
+
+The system should allow:
+
+Ahmed = inactive
+
+while:
+
+2025 placements
+2025 evaluations
+2025 supervision history
+
+remain intact.
+
+============================================================
+7. COMPANY SUPERVISOR HISTORICAL AFFILIATION
+============================================================
+
+Inspect whether the current schema accidentally prevents a user from
+having historical organizational relationships.
+
+If the current design uses:
+
+User
+    1:1
+CompanySupervisorProfile
+
+and:
+
+CompanySupervisorProfile
+    organizationId
+
+determine whether this is sufficient for the current confirmed scope.
+
+Do NOT automatically add complexity unless required.
+
+If historical multi-company affiliation is not needed for the current
+scope, document that decision.
+
+If the current structure creates an important future integrity problem,
+propose a minimal correction.
+
+Do not implement speculative complexity.
+
+============================================================
+8. PLACEMENT VALIDATION
+============================================================
+
+Placement is the central internship entity.
+
+Verify that each placement identifies:
+
+- Student
+- Organization
+- Academic year
+- Department
+- Internship period
+- Placement source
+- Status
+
+Verify that different students can have:
+
+- same organization
+- different start dates
+- different end dates
+- different supervisors
+
+Example:
+
+Student A:
+ABD Software
+2025-01-01 → 2025-03-01
+
+Student B:
+ABD Software
+2025-02-01 → 2025-04-01
+
+Both must be valid.
+
+============================================================
+9. PLACEMENT SOURCE VALIDATION
+============================================================
+
+Verify support for:
+
+OPPORTUNITY
+
+and:
+
+STUDENT_FOUND
+
+A student-found organization must not require an opportunity.
+
+Therefore:
+
+Placement.opportunityId
+
+should be nullable when appropriate.
+
+============================================================
+10. PLACEMENT REQUEST VALIDATION
+============================================================
+
+Verify that a student can have multiple historical requests.
+
+Example:
+
+Request 1:
+Student → Company A
+REJECTED
+
+Request 2:
+Student → Company B
+APPROVED
+
+Both records must remain.
+
+Do not replace Request 1 with Request 2.
+
+============================================================
+11. PLACEMENT STATUS HISTORY
+============================================================
+
+Verify:
+
+Placement
+    ↓
+PlacementStatusHistory
+
+supports historical transitions.
+
+Example:
+
+REQUESTED
+→ UNDER_REVIEW
+→ APPROVED
+→ LETTER_GENERATED
+→ COMPANY_ACCEPTED
+→ ACTIVE
+→ COMPLETED
+
+Verify that:
+
+- transition actor is traceable
+- reason can be recorded where needed
+- timestamps exist
+- history is not overwritten
+
+============================================================
+12. STATUS CONSISTENCY
+============================================================
+
+Review all status enums.
+
+Check for:
+
+- duplicate meanings
+- contradictory states
+- unnecessary states
+- missing important states
+- inconsistent naming
+
+Do not change statuses merely for style.
+
+Only make changes if they improve actual business integrity.
+
+============================================================
+13. ACADEMIC SUPERVISOR ASSIGNMENT
+============================================================
+
+Verify:
+
+Placement
+    ↓
+SupervisorAssignment
+    ↓
+AcademicSupervisorProfile
+
+The database must support:
+
+Coordinator proposes
+    ↓
+HOD approves
+
+Verify that:
+
+- proposed assignment can be recorded
+- approving user can be recorded
+- approval timestamp exists
+- assignment status exists
+- historical assignment remains available
+
+Do not hard-code supervisor workload.
+
+============================================================
+14. SUPERVISOR REASSIGNMENT
+============================================================
+
+The database should support a student being reassigned from one
+academic supervisor to another.
+
+Example:
+
+Student A
+    ↓
+Supervisor X
+    ↓
+later reassigned
+    ↓
+Supervisor Y
+
+The historical assignment should remain traceable.
+
+If the current one-to-one constraint on Placement → SupervisorAssignment
+prevents this, evaluate whether the constraint should be changed.
+
+The final design must distinguish:
+
+CURRENT assignment
+
+from:
+
+HISTORICAL assignment.
+
+============================================================
+15. COMPANY SUPERVISOR ASSIGNMENT
+============================================================
+
+Verify that the database can identify the company supervisor
+responsible for a student's particular placement.
+
+This is important because an organization can have multiple supervisors.
+
+Example:
+
+ABD Software:
+
+Ahmed → Student A
+Sara → Student B
+
+The system must not assume:
+
+Organization = Supervisor.
+
+These are separate concepts.
+
+============================================================
+16. DAILY LOGBOOK
+============================================================
+
+Verify:
+
+Placement
+    ↓
+DailyActivity
+
+A student should have many daily activities.
+
+Check whether:
+
+- activity date exists
+- placement is required
+- status exists
+- review information exists
+- timestamps exist
+
+The database should support future offline synchronization.
+
+Do not implement IndexedDB here.
+
+============================================================
+17. WEEKLY REPORT
+============================================================
+
+Verify:
+
+Placement
+    ↓
+WeeklyReport
+
+Check:
+
+- week identification
+- date range
+- uniqueness where appropriate
+- submission status
+- review status
+
+Consider whether duplicate weekly reports for the same placement
+and week should be prevented.
+
+If a uniqueness constraint is appropriate, implement/document it.
+
+============================================================
+18. ATTENDANCE
+============================================================
+
+Verify:
+
+Placement
+    ↓
+AttendanceRecord
+
+Check whether the schema can prevent duplicate attendance records
+for the same placement and date when institutional rules require
+one attendance record per day.
+
+Do not implement biometric attendance.
+
+============================================================
+19. DOCUMENT VALIDATION
+============================================================
+
+Verify that documents:
+
+- belong to the correct placement
+- identify document type
+- identify uploader
+- support verification
+- preserve rejection reasons
+- preserve timestamps
+
+Check whether the current DocumentType enum supports the confirmed
+document requirements.
+
+Do not invent documents not supported by requirements.
+
+============================================================
+20. SUPPORT LETTER
+============================================================
+
+Verify:
+
+Placement
+    1 ─── 1
+SupportLetter
+
+if the current business design requires one active official support
+letter per placement.
+
+Check:
+
+- unique letter number
+- placement relationship
+- issuing user
+- issue date
+- verification identifier
+- status
+
+Do not implement QR generation.
+
+============================================================
+21. EVALUATION ARCHITECTURE
+============================================================
+
+Review the unified evaluation model.
+
+Current conceptual structure:
+
+Evaluation
+    ↓
+EvaluationScore
+    ↓
+EvaluationCriterion
+
+EvaluationType:
+
+- COMPANY
+- ACADEMIC
+
+Defense scoring remains separate where appropriate.
+
+Verify that company and academic evaluations can be distinguished
+without losing their respective relationships.
+
+============================================================
+22. COMPANY EVALUATION
+============================================================
+
+Verify that:
+
+CompanySupervisor
+    ↓
+many Evaluations
+
+and:
+
+Placement
+    ↓
+Company Evaluation
+
+Each student placement must have its own evaluation.
+
+The same supervisor must be able to evaluate multiple students.
+
+============================================================
+23. ACADEMIC EVALUATION
+============================================================
+
+Verify:
+
+AcademicSupervisor
+    ↓
+Academic Evaluation
+    ↓
+Placement
+
+The evaluation must identify the correct academic supervisor.
+
+============================================================
+24. EVALUATION SCORE INTEGRITY
+============================================================
+
+Review EvaluationScore.
+
+Check:
+
+- score cannot exceed criterion maximum
+- score cannot be negative
+- criterion belongs to correct template
+- evaluation belongs to correct template
+- duplicate criterion scores are prevented
+
+Where database constraints cannot enforce a rule, document that
+the backend service must enforce it.
+
+============================================================
+25. FINAL RESULT
+============================================================
+
+Verify:
+
+Placement
+    1 ─── 1
+FinalResult
+
+where appropriate.
+
+Check that final result can preserve:
+
+- company score
+- academic score
+- defense score
+- final score
+- grade
+- approval state
+- approval timestamps
+
+Do not hard-code grading weights.
+
+============================================================
+26. GRADE CONFIGURATION
+============================================================
+
+Verify GradeConfiguration.
+
+Check:
+
+- company weight
+- academic weight
+- defense weight
+- effective dates
+- active configuration
+
+The architecture must permit future changes in grading policy.
+
+Do not permanently embed:
+
+40/20/40
+
+in application logic.
+
+A seed default is acceptable if documented as configuration.
+
+============================================================
+27. DEFENSE DATA
+============================================================
+
+Verify:
+
+DefenseSession
+    ↓
+DefensePanelMember
+    ↓
+DefenseScore
+    ↓
+Placement
+
+The structure should support:
+
+- multiple panel members
+- multiple students
+- individual panel scores
+- comments
+- defense session history
+
+============================================================
+28. HISTORICAL DATA PRESERVATION
+============================================================
+
+Review all important foreign keys.
+
+Historical records must survive:
+
+- student completion
+- supervisor deactivation
+- organization deactivation
+- supervisor reassignment
+- academic year change
+- placement completion
+
+Avoid destructive cascade deletes on core historical records.
+
+Use:
+
+RESTRICT
+SET NULL
+
+where appropriate.
+
+Safe child records may use CASCADE.
+
+Document any important referential action.
+
+============================================================
+29. UNIQUE CONSTRAINT REVIEW
+============================================================
+
+Review all @unique constraints.
+
+For each one ask:
+
+"Can this realistically occur more than once?"
+
+Pay special attention to:
+
+- user email
+- student identifier
+- department code
+- organization
+- supervisor profile
+- placement
+- support letter
+- weekly reports
+- attendance
+- evaluation criteria
+- defense scores
+
+Do not add uniqueness merely because it looks clean.
+
+============================================================
+30. NULLABILITY REVIEW
+============================================================
+
+Review every nullable field.
+
+Ask:
+
+"Is this information always known when this record is created?"
+
+Examples:
+
+Company acceptance information may not exist when placement request
+is initially created.
+
+Actual end date may not exist when internship is active.
+
+Approval information may not exist before approval.
+
+Do not force information that becomes available only later.
+
+============================================================
+31. INDEX REVIEW
+============================================================
+
+Review existing indexes.
+
+Verify that indexes support likely queries:
+
+Student:
+- own placements
+- own requests
+
+Company Supervisor:
+- organization
+- assigned placements
+
+Academic Supervisor:
+- assignments
+- placements
+
+Coordinator:
+- status
+- organization
+- department
+- academic year
+
+HOD:
+- department
+- academic year
+- results
+
+Do not create excessive indexes.
+
+============================================================
+32. FOREIGN KEY REVIEW
+============================================================
+
+Verify every foreign key:
+
+- references the correct model
+- uses correct optionality
+- uses appropriate referential action
+- does not create unintended cycles
+- preserves historical information
+
+============================================================
+33. ENUM REVIEW
+============================================================
+
+Review all enums.
+
+Verify that enum values correspond to actual system states.
+
+Do not create enums for information that administrators may need
+to configure dynamically.
+
+Use database records/configuration for genuinely configurable data.
+
+============================================================
+34. ERD ACCURACY
+============================================================
+
+The ERD must match the actual Prisma schema.
+
+Compare:
+
+server/prisma/schema.prisma
+
+against:
+
+docs/erd.md
+
+Fix discrepancies.
+
+The ERD should clearly show:
+
+- User
+- Role
+- Department
+- AcademicYear
+- Semester
+- Student
+- Organization
+- CompanySupervisor
+- AcademicSupervisor
+- Opportunity
+- Placement
+- PlacementRequest
+- SupervisorAssignment
+- Monitoring
+- Documents
+- Evaluation
+- Defense
+- FinalResult
+- Notifications
+- Audit
+
+============================================================
+35. DATABASE DOCUMENTATION
+============================================================
+
+Update:
+
+docs/database.md
+
+to explain any important corrections or clarifications found
+during Stage 04.
+
+Document:
+
+- cardinalities
+- constraints
+- historical data strategy
+- organization/supervisor design
+- placement design
+- evaluation design
+- grading configuration
+- important indexes
+
+============================================================
+36. DATABASE DECISION RECORD
+============================================================
+
+Update:
+
+docs/database-decisions.md
+
+with any Stage 04 decisions.
+
+Use decision IDs such as:
+
+ADR-DB-01
+ADR-DB-02
+ADR-DB-03
+
+Do not duplicate decisions unnecessarily.
+
+============================================================
+37. MIGRATION SAFETY
+============================================================
+
+If changes are necessary:
+
+1. Explain why.
+2. Modify Prisma schema carefully.
+3. Generate migration.
+4. Review migration SQL.
+5. Apply safely.
+6. Validate schema again.
+7. Verify existing data is preserved.
+
+Do NOT use destructive reset commands against an important database.
+
+The local development database currently contains the Stage 02 seed
+data, so do not casually delete it.
+
+============================================================
+38. TEST DATA SCENARIO
+============================================================
+
+Create a temporary or development validation scenario if useful.
+
+The scenario should prove the database can represent:
+
+Organization:
+ABD Software
+
+Company Supervisor:
+Ahmed
+
+Students:
+
+Student A — IT
+Student B — CS
+Student C — IS
+Student D — Software Engineering
+
+Academic years:
+
+2025/2026
+2026/2027
+
+Example:
+
+Ahmed supervises:
+
+Student A — 2025/2026
+Student B — 2025/2026
+Student C — 2026/2027
+Student D — 2026/2027
+
+Do not permanently insert fake real-world data unless appropriate
+for the existing seed strategy.
+
+The important purpose is relational validation.
+
+============================================================
+39. DATABASE INTEGRITY TESTS
+============================================================
+
+Test at least:
+
+1. Organization can have many students.
+
+2. Organization can have multiple supervisors.
+
+3. Supervisor can supervise many placements.
+
+4. Same supervisor can supervise students across years.
+
+5. Student can have multiple placement requests.
+
+6. Rejected request remains historical.
+
+7. Placement has status history.
+
+8. Academic supervisor assignment is traceable.
+
+9. Supervisor reassignment can preserve history if supported.
+
+10. Multiple departments can use the same organization.
+
+11. Students can have different placement dates.
+
+12. Evaluation belongs to correct placement.
+
+13. Evaluation criteria scores respect limits where enforceable.
+
+14. Final result belongs to correct placement.
+
+15. Historical records survive deactivation.
+
+============================================================
+40. DO NOT IMPLEMENT
+============================================================
+
+Do NOT implement:
+
+- REST API
+- authentication
+- login
+- JWT
+- frontend pages
+- dashboard
+- PWA
+- IndexedDB
+- QR generation
+- email
+- SMS
+- complete notification delivery
+- complete evaluation UI
+
+Those belong to later stages.
+
+============================================================
+41. VALIDATION COMMANDS
+============================================================
+
+Run appropriate commands including:
+
+- Prisma format
+- Prisma validate
+- Prisma generate
+- migration validation if schema changes
+- seed validation if applicable
+- existing project verification
+- existing tests
+- TypeScript check if configured
+- lint if configured
+
+Verify Stage 01 health endpoint still works.
+
+============================================================
+42. STAGE 04 COMPLETION CRITERIA
+============================================================
+
+[ ] Stage 01 reviewed.
+
+[ ] Stage 02 reviewed.
+
+[ ] Stage 03 reviewed.
+
+[ ] Actual Prisma schema reviewed.
+
+[ ] Actual database structure reviewed.
+
+[ ] Organization relationship validated.
+
+[ ] Company supervisor relationship validated.
+
+[ ] Placement relationship validated.
+
+[ ] Historical data preservation validated.
+
+[ ] Placement request history validated.
+
+[ ] Supervisor assignment validated.
+
+[ ] Logbook relationships validated.
+
+[ ] Weekly report integrity validated.
+
+[ ] Attendance integrity validated.
+
+[ ] Document relationships validated.
+
+[ ] Evaluation architecture validated.
+
+[ ] Evaluation score integrity validated.
+
+[ ] Defense relationships validated.
+
+[ ] Final result validated.
+
+[ ] Grade configuration validated.
+
+[ ] Foreign keys reviewed.
+
+[ ] Unique constraints reviewed.
+
+[ ] Nullable fields reviewed.
+
+[ ] Indexes reviewed.
+
+[ ] Enums reviewed.
+
+[ ] ERD matches actual Prisma schema.
+
+[ ] Database documentation updated.
+
+[ ] Database decisions documented.
+
+[ ] Integrity tests performed.
+
+[ ] No future-stage features implemented.
+
+============================================================
+43. FINAL REPORT
+============================================================
+
+When complete, report:
+
+1. Overall database review result.
+2. Issues found.
+3. Issues fixed.
+4. Issues intentionally left unchanged.
+5. Final model/relationship changes.
+6. Constraint changes.
+7. Index changes.
+8. Foreign-key changes.
+9. ERD changes.
+10. Migration name if a new migration was required.
+11. Validation commands.
+12. Test results.
+13. Files modified.
+14. Any remaining unresolved questions.
+
+Then STOP.
+
+DO NOT CONTINUE TO STAGE 05.
+
+Wait for review.
+
+============================================================
+END OF STAGE 04
+============================================================

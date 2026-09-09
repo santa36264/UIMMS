@@ -1,0 +1,1894 @@
+============================================================
+STAGE 06 — FRONTEND ARCHITECTURE & UI/UX SPECIFICATION
+============================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+FRONTEND:
+React
+React Router
+Zustand
+Axios
+Tailwind CSS
+PWA
+IndexedDB
+Recharts
+
+BACKEND:
+Node.js
+Express
+Prisma
+MySQL
+
+============================================================
+1. PURPOSE
+============================================================
+
+Define the complete frontend architecture and UI/UX specification
+for UIMMS.
+
+This stage must translate:
+
+Requirements
+    ↓
+Database
+    ↓
+Architecture
+    ↓
+API Contract
+    ↓
+Frontend Architecture
+
+Stage 06 is a DESIGN AND SPECIFICATION stage.
+
+Do NOT implement the complete frontend.
+
+Do NOT implement all pages.
+
+Do NOT implement complete API integration.
+
+Do NOT implement authentication.
+
+Do NOT implement the complete PWA.
+
+Do NOT move to Stage 07.
+
+============================================================
+2. FIRST STEP — INSPECT EXISTING PROJECT
+============================================================
+
+Before making any changes, inspect:
+
+1. Stage 01
+2. Stage 02
+3. Stage 03
+4. Stage 04
+5. Stage 05
+6. server/prisma/schema.prisma
+7. docs/architecture.md
+8. docs/data-flow.md
+9. docs/component-diagram.md
+10. docs/architecture-decisions.md
+11. docs/api/README.md
+12. docs/api/endpoints.md
+13. docs/api/authentication.md
+14. docs/api/authorization.md
+15. docs/api/workflows.md
+16. docs/erd.md
+17. existing client structure
+18. existing server structure
+
+Use existing documentation as the source of truth.
+
+Do not invent features that are not supported by previous stages.
+
+============================================================
+3. FRONTEND TECHNOLOGY
+============================================================
+
+The frontend must use:
+
+React
+React Router
+Zustand
+Axios
+Tailwind CSS
+PWA
+IndexedDB
+Recharts
+
+Do not introduce another frontend framework.
+
+Do not replace React with Vue.
+
+Do not introduce unnecessary state-management libraries.
+
+============================================================
+4. FRONTEND ARCHITECTURE
+============================================================
+
+Use a feature-oriented React architecture.
+
+Recommended structure:
+
+client/src/
+
+  app/
+    router/
+    providers/
+    layouts/
+
+  components/
+    ui/
+    forms/
+    tables/
+    charts/
+    feedback/
+
+  features/
+    auth/
+    dashboard/
+    students/
+    organizations/
+    company-supervisors/
+    opportunities/
+    placement-requests/
+    placements/
+    support-letters/
+    supervisor-assignments/
+    logbook/
+    weekly-reports/
+    attendance/
+    supervision-visits/
+    documents/
+    final-reports/
+    evaluations/
+    defense/
+    grades/
+    notifications/
+
+  pages/
+
+  stores/
+
+  services/
+
+  hooks/
+
+  utils/
+
+  schemas/
+
+  types/
+
+  pwa/
+
+  assets/
+
+The exact final structure may be adjusted if Stage 03 architecture
+requires a different organization.
+
+Document the final decision.
+
+============================================================
+5. APPLICATION LAYOUT
+============================================================
+
+Define the global application structure.
+
+Recommended:
+
+App
+ ├── Router
+ ├── Authentication Provider/State
+ ├── Notification System
+ └── Application Layout
+
+Authenticated layout:
+
+ ├── Sidebar
+ ├── Top Navigation
+ ├── Breadcrumbs
+ ├── Page Content
+ └── Responsive Mobile Navigation
+
+Public layout:
+
+ ├── Public Header
+ └── Public Content
+
+Define which pages use which layout.
+
+============================================================
+6. ROLE-BASED APPLICATION AREAS
+============================================================
+
+UIMMS has five primary operational roles:
+
+1. Student
+2. Company Supervisor
+3. Academic Supervisor
+4. Internship Coordinator
+5. HOD
+
+Each role must have a separate navigation experience.
+
+Do not create five completely separate React applications.
+
+Use one application with role-aware routing and navigation.
+
+============================================================
+7. AUTHENTICATION UI
+============================================================
+
+Define:
+
+/login
+
+Optional future pages:
+
+/forgot-password
+/reset-password
+
+The UI must support the backend authentication contract.
+
+Define:
+
+- login form
+- validation
+- loading state
+- authentication error
+- session expiration
+- logout
+- unauthorized state
+
+Do not implement authentication yet.
+
+============================================================
+8. ROLE ROUTING
+============================================================
+
+Define protected route structure.
+
+Example:
+
+/student/*
+/company-supervisor/*
+/academic-supervisor/*
+/coordinator/*
+/hod/*
+
+Routes must verify:
+
+1. authenticated user
+2. role
+3. appropriate resource ownership/scope
+
+Frontend route protection is NOT a replacement for backend
+authorization.
+
+Backend authorization remains authoritative.
+
+============================================================
+9. STUDENT NAVIGATION
+============================================================
+
+Define student navigation.
+
+Possible sections:
+
+Dashboard
+My Placement
+Find Organization
+Placement Requests
+Support Letter
+Logbook
+Weekly Reports
+Attendance
+Documents
+Final Report
+Evaluation Status
+Notifications
+Profile
+
+Only include features supported by the API contract.
+
+============================================================
+10. STUDENT DASHBOARD
+============================================================
+
+Define:
+
+/student/dashboard
+
+Dashboard should show:
+
+- placement status
+- organization
+- internship dates
+- academic supervisor
+- company supervisor
+- progress
+- weekly report status
+- document completion
+- evaluation status
+- final report status
+- important notifications
+
+Use summary cards.
+
+Do not overload the dashboard with unnecessary information.
+
+============================================================
+11. STUDENT ORGANIZATION DISCOVERY
+============================================================
+
+Define:
+
+/student/organizations
+
+Features:
+
+- search
+- filtering
+- pagination
+- organization details
+- available opportunities where applicable
+
+Clearly distinguish:
+
+University-listed opportunity
+
+from:
+
+Student-found organization
+
+Do not force every student placement through an opportunity.
+
+============================================================
+12. STUDENT-FOUND ORGANIZATION
+============================================================
+
+Define UI for:
+
+/student/placement-requests/new
+
+Student can submit an organization found independently.
+
+Form should collect only fields supported by the API.
+
+Show:
+
+- request status
+- submitted date
+- organization
+- rejection reason where available
+- next action
+
+============================================================
+13. MULTIPLE PLACEMENT REQUESTS
+============================================================
+
+Students may have multiple historical requests.
+
+Example:
+
+Company A
+    ↓
+Rejected
+
+Company B
+    ↓
+Approved
+
+The UI must preserve request history.
+
+Do not overwrite previous requests.
+
+============================================================
+14. PLACEMENT TIMELINE
+============================================================
+
+Define a placement timeline component.
+
+Example:
+
+Request submitted
+      ↓
+Coordinator review
+      ↓
+Approved
+      ↓
+Support letter generated
+      ↓
+Company accepted
+      ↓
+Supervisor assigned
+      ↓
+Internship active
+      ↓
+Completed
+      ↓
+Defense
+      ↓
+Final result
+
+The timeline must use actual status/history data.
+
+Do not invent statuses outside the API contract.
+
+============================================================
+15. SUPPORT LETTER UI
+============================================================
+
+Define:
+
+/student/support-letter
+
+Features:
+
+- view letter status
+- download/view PDF when available
+- letter number
+- issue information
+- QR verification information
+- regeneration status
+
+Do not implement QR generation in this stage.
+
+If regeneration is prohibited or requires special authorization,
+the UI must clearly communicate that.
+
+============================================================
+16. LOGBOOK UI
+============================================================
+
+Define:
+
+/student/logbook
+
+The logbook is a major UIMMS feature.
+
+Student should be able to:
+
+- view daily activities
+- create activity
+- edit allowed activities
+- see synchronization status
+- see weekly progress
+- work offline
+- synchronize later
+
+UI must clearly indicate:
+
+ONLINE
+OFFLINE
+SYNCING
+SYNCED
+SYNC ERROR
+
+Do not implement IndexedDB yet.
+
+============================================================
+17. OFFLINE LOGBOOK UX
+============================================================
+
+Design the future PWA behavior.
+
+When offline:
+
+Student can:
+
+- open previously cached application data
+- create daily log entries
+- edit locally allowed records
+
+Entries are stored locally.
+
+When connectivity returns:
+
+local queue
+    ↓
+synchronization
+    ↓
+server
+    ↓
+success/failure state
+
+The UI must make synchronization status visible.
+
+Do not pretend an offline entry is server-confirmed until
+synchronization succeeds.
+
+============================================================
+18. WEEKLY REPORT UI
+============================================================
+
+Define:
+
+/student/weekly-reports
+
+Features:
+
+- list reports
+- report details
+- create report
+- edit draft
+- submit report
+- submission status
+
+The UI must respect:
+
+unique placement + weekNumber
+
+If duplicate submission occurs, display a controlled conflict message.
+
+============================================================
+19. ATTENDANCE UI
+============================================================
+
+Define:
+
+/student/attendance
+
+Show:
+
+- date
+- status
+- notes where supported
+- attendance summary
+
+Do not implement biometric attendance.
+
+Do not implement GPS/geofencing.
+
+============================================================
+20. DOCUMENT MANAGEMENT UI
+============================================================
+
+Define:
+
+/student/documents
+
+Show:
+
+- document type
+- status
+- upload date
+- verification/review state
+- rejection reason
+- upload/download actions where authorized
+
+Use clear status indicators.
+
+============================================================
+21. FINAL REPORT UI
+============================================================
+
+Define:
+
+/student/final-report
+
+Possible states must follow the actual FinalReportStatus enum.
+
+Provide:
+
+- draft
+- submission
+- review status
+- rejection feedback
+- approval status
+
+Do not invent additional workflow states.
+
+============================================================
+22. COMPANY SUPERVISOR DASHBOARD
+============================================================
+
+Define:
+
+/company-supervisor/dashboard
+
+The dashboard must be designed around the real model:
+
+ONE company supervisor
+        ↓
+MANY UIMMS students
+        ↓
+possibly multiple departments
+        ↓
+possibly multiple academic years
+
+Show:
+
+- current interns
+- placement status
+- department
+- academic year
+- start/end dates
+- pending weekly reviews
+- evaluation status
+- inactive/completed students where authorized
+
+Do not create one dashboard/account per student.
+
+============================================================
+23. COMPANY SUPERVISOR STUDENT LIST
+============================================================
+
+Define:
+
+/company-supervisor/students
+
+Support:
+
+- search
+- department filter
+- academic year filter
+- status filter
+- pagination
+
+Only authorized UIMMS students may appear.
+
+Students from other universities must never appear.
+
+============================================================
+24. COMPANY SUPERVISOR STUDENT DETAIL
+============================================================
+
+Define:
+
+/company-supervisor/students/:id
+
+Show only information required for company supervision.
+
+Potential sections:
+
+- student overview
+- placement
+- attendance
+- weekly progress
+- activities
+- evaluation
+- communication/status
+
+Do not expose private university administrative information unnecessarily.
+
+============================================================
+25. COMPANY SUPERVISOR WEEKLY REVIEW
+============================================================
+
+Define UI for reviewing weekly reports/logbook progress.
+
+Supervisor can:
+
+- view weekly report
+- review activities
+- approve/reject where API permits
+- add feedback
+
+Show clear action confirmation.
+
+============================================================
+26. COMPANY SUPERVISOR FINAL EVALUATION
+============================================================
+
+Define:
+
+/company-supervisor/evaluations/:placementId
+
+The evaluation UI must:
+
+- display correct student
+- display correct placement
+- load correct template
+- display criteria
+- accept valid scores
+- validate maximum score
+- support comments
+- calculate/display total
+- submit evaluation
+- prevent accidental duplicate submission
+
+One supervisor must be able to evaluate multiple students independently.
+
+============================================================
+27. MAGIC-LINK EVALUATION UI
+============================================================
+
+If the API supports secure token-based company evaluation:
+
+Define a public/token-based route such as:
+
+/evaluate/company/:token
+
+The UI must:
+
+- validate token
+- display only authorized evaluation
+- show expiration
+- prevent reuse after submission
+- avoid exposing unrelated student information
+
+Do not implement token security in this stage.
+
+============================================================
+28. ACADEMIC SUPERVISOR DASHBOARD
+============================================================
+
+Define:
+
+/academic-supervisor/dashboard
+
+Show:
+
+- assigned students
+- active placements
+- upcoming deadlines
+- missing reports
+- recent activity
+- visits
+- evaluation status
+
+============================================================
+29. ACADEMIC SUPERVISOR STUDENTS
+============================================================
+
+Define:
+
+/academic-supervisor/students
+
+Support:
+
+- search
+- status filtering
+- academic year
+- department where applicable
+- pagination
+
+The supervisor must only see assigned/authorized students.
+
+============================================================
+30. ACADEMIC SUPERVISOR STUDENT DETAIL
+============================================================
+
+Define:
+
+/academic-supervisor/students/:id
+
+Sections:
+
+- placement
+- student progress
+- logbook
+- weekly reports
+- attendance
+- documents
+- supervision visits
+- final report
+- academic evaluation
+
+============================================================
+31. SUPERVISION VISIT UI
+============================================================
+
+Define:
+
+/academic-supervisor/visits
+
+and placement-specific visit interface.
+
+Support:
+
+- visit date
+- visit type
+- observations
+- follow-up
+- relevant location information if supported
+
+Do not add GPS/geofencing.
+
+============================================================
+32. ACADEMIC EVALUATION UI
+============================================================
+
+Define:
+
+/academic-supervisor/evaluations/:placementId
+
+Support:
+
+- criteria
+- scores
+- comments
+- total
+- submission/review status
+
+Correct supervisor/placement association must be displayed.
+
+============================================================
+33. COORDINATOR DASHBOARD
+============================================================
+
+Define:
+
+/coordinator/dashboard
+
+The dashboard should provide operational visibility.
+
+Show:
+
+- total eligible students
+- placed students
+- unplaced students
+- pending requests
+- active placements
+- completed placements
+- inactive students
+- missing documents
+- pending evaluations
+- supervisor workload
+- organization statistics
+
+Use charts only where they provide useful information.
+
+============================================================
+34. COORDINATOR ORGANIZATION MANAGEMENT
+============================================================
+
+Define:
+
+/coordinator/organizations
+
+Features:
+
+- organization list
+- search
+- filters
+- create organization
+- edit organization
+- activate/deactivate
+- contacts
+- supervisors
+- opportunities
+- placement history
+
+Organization remains persistent across academic years.
+
+============================================================
+35. COORDINATOR PLACEMENT MANAGEMENT
+============================================================
+
+Define:
+
+/coordinator/placements
+
+Support:
+
+- filters
+- student
+- organization
+- department
+- academic year
+- status
+- dates
+
+Show lifecycle/status clearly.
+
+============================================================
+36. COORDINATOR REQUEST MANAGEMENT
+============================================================
+
+Define:
+
+/coordinator/placement-requests
+
+Features:
+
+- pending requests
+- request details
+- organization
+- student
+- review
+- approve
+- reject
+- reason
+- history
+
+Do not allow arbitrary client-side status changes.
+
+============================================================
+37. COORDINATOR SUPERVISOR ASSIGNMENT
+============================================================
+
+Define:
+
+/coordinator/supervisor-assignments
+
+The UI must support:
+
+Coordinator proposes assignment
+        ↓
+HOD reviews
+        ↓
+HOD approves/rejects
+
+Show:
+
+- academic supervisor
+- students
+- department
+- academic year
+- workload
+- specialization where available
+- geographic grouping where available
+
+Do not hard-code a 3/4 student limit.
+
+============================================================
+38. SUPERVISOR REASSIGNMENT UI
+============================================================
+
+Define reassignment interface.
+
+When reassigned:
+
+OLD ASSIGNMENT
+    ↓
+Historical
+
+NEW ASSIGNMENT
+    ↓
+Current
+
+Never delete historical assignments.
+
+============================================================
+39. COORDINATOR MONITORING
+============================================================
+
+Define monitoring screens.
+
+Useful views:
+
+- active placements
+- inactive students
+- missing weekly reports
+- missing documents
+- upcoming completion dates
+- pending evaluations
+- supervisor workload
+- organization distribution
+
+============================================================
+40. HOD DASHBOARD
+============================================================
+
+Define:
+
+/hod/dashboard
+
+Show department-level management information.
+
+Possible information:
+
+- total internship students
+- placement rate
+- active placements
+- unplaced students
+- supervisor workloads
+- pending assignment approvals
+- pending grade approvals
+- completion statistics
+- department performance
+
+============================================================
+41. HOD SUPERVISOR ASSIGNMENT APPROVAL
+============================================================
+
+Define:
+
+/hod/supervisor-assignments
+
+Support:
+
+- proposed assignments
+- assignment details
+- workload
+- approve
+- reject
+- reason
+
+Preserve assignment history.
+
+============================================================
+42. HOD FINAL RESULT APPROVAL
+============================================================
+
+Define:
+
+/hod/final-results
+
+Support:
+
+- pending results
+- placement/student information
+- component scores
+- final score
+- grade
+- approval
+- rejection where API permits
+
+The exact institutional approval authority remains:
+
+NEEDS UNIVERSITY CONFIRMATION
+
+Do not invent additional approval levels.
+
+============================================================
+43. DEFENSE UI
+============================================================
+
+Define screens for:
+
+Defense session list
+Defense session details
+Panel members
+Student schedule
+Defense scores
+Defense results
+
+Support multiple panel members.
+
+Support multiple students per defense session where the API allows.
+
+============================================================
+44. NOTIFICATIONS UI
+============================================================
+
+Define:
+
+/notifications
+
+Features:
+
+- unread count
+- notification list
+- mark as read
+- mark all as read
+- notification type
+- timestamp
+- navigation to relevant record
+
+============================================================
+45. PROFILE UI
+============================================================
+
+Define:
+
+/profile
+
+Show/update allowed user information.
+
+Never expose:
+
+- password hash
+- JWT
+- refresh token
+- internal security data
+
+============================================================
+46. SEARCH UX
+============================================================
+
+Define reusable search behavior.
+
+Search must:
+
+- debounce where appropriate
+- preserve filters
+- support pagination
+- show loading state
+- show empty state
+- show clear filters action
+
+Do not make every page use identical filters.
+
+Use resource-specific filters.
+
+============================================================
+47. TABLE DESIGN
+============================================================
+
+Define reusable data table behavior:
+
+- pagination
+- sorting
+- filtering
+- row actions
+- responsive behavior
+- loading state
+- empty state
+- error state
+
+On mobile, tables should transform into cards or horizontally scroll
+when appropriate.
+
+============================================================
+48. FORM DESIGN
+============================================================
+
+All forms should provide:
+
+- labels
+- validation
+- required indicators
+- inline errors
+- loading state
+- disabled submission while processing
+- success feedback
+- error feedback
+
+Use schema validation compatible with the API contract.
+
+Do not duplicate backend business rules as the only validation.
+
+Backend remains authoritative.
+
+============================================================
+49. STATUS BADGES
+============================================================
+
+Create a consistent status visualization system.
+
+Examples:
+
+REQUESTED
+UNDER_REVIEW
+APPROVED
+REJECTED
+ACTIVE
+COMPLETED
+CANCELLED
+WITHDRAWN
+FAILED
+
+Only display statuses defined by the actual API/schema.
+
+Status appearance must be consistent across the application.
+
+============================================================
+50. LOADING STATES
+============================================================
+
+Every API-driven screen must define:
+
+- initial loading
+- refreshing
+- submitting
+- loading more
+- background synchronization
+
+Use skeletons/spinners appropriately.
+
+Avoid blank screens.
+
+============================================================
+51. ERROR STATES
+============================================================
+
+Define:
+
+- network error
+- validation error
+- authorization error
+- not found
+- conflict
+- server error
+- offline state
+
+Display user-friendly messages.
+
+Never display raw server stack traces.
+
+============================================================
+52. EMPTY STATES
+============================================================
+
+Every collection screen must define an empty state.
+
+Example:
+
+"No placement requests yet."
+
+Where appropriate, include an action:
+
+"Create placement request"
+
+Do not show misleading empty states when data is still loading.
+
+============================================================
+53. RESPONSIVE DESIGN
+============================================================
+
+The application must work on:
+
+Desktop
+Laptop
+Tablet
+Mobile
+
+Prioritize mobile usability for:
+
+- students
+- company supervisors
+- logbook
+- evaluation
+
+Use responsive Tailwind utilities.
+
+Do not design desktop-only interfaces.
+
+============================================================
+54. ACCESSIBILITY
+============================================================
+
+UI should include:
+
+- semantic HTML
+- keyboard navigation
+- accessible labels
+- sufficient focus states
+- form error association
+- usable contrast
+- accessible dialogs
+- accessible buttons
+
+Do not rely only on color to communicate status.
+
+============================================================
+55. STATE MANAGEMENT
+============================================================
+
+Use Zustand for global client state.
+
+Separate:
+
+Global state
+
+from:
+
+Server/API data.
+
+Do not place every API response into global state.
+
+Document which state belongs in:
+
+- auth store
+- UI store
+- notification store
+- offline synchronization state
+
+============================================================
+56. API SERVICE LAYER
+============================================================
+
+Use Axios through a centralized service layer.
+
+Recommended:
+
+services/
+  apiClient.js
+  authApi.js
+  organizationApi.js
+  placementApi.js
+  evaluationApi.js
+  etc.
+
+Do not make raw Axios calls scattered throughout components.
+
+Define:
+
+- base URL
+- authorization headers
+- response handling
+- error normalization
+- token handling strategy
+
+============================================================
+57. ROUTER ARCHITECTURE
+============================================================
+
+Define route organization.
+
+Use lazy loading for major role/module areas where appropriate.
+
+Document:
+
+- public routes
+- protected routes
+- role routes
+- resource routes
+- not-found route
+- unauthorized route
+
+============================================================
+58. PWA ARCHITECTURE
+============================================================
+
+Define future PWA architecture.
+
+Requirements:
+
+- installable application
+- service worker
+- cache strategy
+- offline shell
+- IndexedDB
+- background synchronization where supported
+- synchronization status
+
+Do not implement the complete PWA in Stage 06.
+
+============================================================
+59. INDEXEDDB DESIGN
+============================================================
+
+Define future local data structure for offline logbook.
+
+Potential local concepts:
+
+- pending activities
+- synchronization queue
+- synchronization attempts
+- client-generated IDs
+- last synchronization timestamp
+
+Do not create a duplicate authoritative database.
+
+Server database remains authoritative.
+
+============================================================
+60. OFFLINE CONFLICT UX
+============================================================
+
+Define what happens when synchronization fails.
+
+Possible states:
+
+Pending
+Syncing
+Synced
+Failed
+Conflict
+
+The UI must allow the user to understand what happened.
+
+Do not silently discard local work.
+
+============================================================
+61. CHARTS AND ANALYTICS UI
+============================================================
+
+Use Recharts where appropriate.
+
+Potential charts:
+
+Coordinator:
+
+- placement status
+- department placement rate
+- organization distribution
+- supervisor workload
+
+HOD:
+
+- department placement statistics
+- completion
+- grades
+
+Do not create charts merely for visual decoration.
+
+============================================================
+62. DASHBOARD RESPONSIVENESS
+============================================================
+
+Dashboards must adapt to screen size.
+
+Desktop:
+
+cards + charts + tables
+
+Mobile:
+
+cards + compact lists + collapsible sections
+
+Do not make complex desktop charts unusable on mobile.
+
+============================================================
+63. DOCUMENT VIEWING/DOWNLOAD
+============================================================
+
+Define secure document interaction.
+
+UI must distinguish:
+
+- view
+- download
+- upload
+- pending review
+- approved
+- rejected
+
+The frontend must never assume that a document URL is publicly accessible.
+
+Backend authorization remains authoritative.
+
+============================================================
+64. CONFIRMATION DIALOGS
+============================================================
+
+Use confirmation dialogs for destructive or important actions.
+
+Examples:
+
+- reject placement request
+- deactivate supervisor
+- submit evaluation
+- submit final report
+- approve final result
+
+Do not use confirmations for harmless navigation.
+
+============================================================
+65. UNSAVED CHANGES
+============================================================
+
+For important forms such as:
+
+- final report
+- evaluation
+- long logbook entries
+
+Define behavior for accidental navigation with unsaved data.
+
+============================================================
+66. FRONTEND SECURITY
+============================================================
+
+Document frontend security principles:
+
+- never trust frontend authorization
+- do not store sensitive secrets in source code
+- sanitize/display user content safely
+- avoid dangerous HTML rendering
+- protect sensitive routes
+- handle expired authentication
+- avoid exposing tokens unnecessarily
+- use HTTPS in production
+
+Backend remains the security authority.
+
+============================================================
+67. FRONTEND PERFORMANCE
+============================================================
+
+Define:
+
+- code splitting
+- lazy routes
+- pagination
+- image optimization
+- caching
+- avoiding unnecessary rerenders
+- debounced searches
+- efficient charts
+- offline caching
+
+Do not prematurely optimize every component.
+
+============================================================
+68. COMPONENT DESIGN SYSTEM
+============================================================
+
+Define reusable components such as:
+
+Button
+Input
+Select
+Textarea
+Modal
+Dialog
+Badge
+Card
+Table
+Pagination
+SearchBar
+FilterPanel
+DatePicker
+FileUpload
+EmptyState
+ErrorState
+LoadingState
+Skeleton
+Timeline
+ProgressBar
+StatCard
+ChartCard
+NotificationItem
+
+Components should be reusable and role-independent where possible.
+
+============================================================
+69. FRONTEND FEATURE MODULES
+============================================================
+
+Each major feature should define:
+
+- pages
+- components
+- hooks
+- API service
+- validation schema
+- state where needed
+- types
+
+Example:
+
+features/placements/
+
+  pages/
+  components/
+  hooks/
+  placementApi.js
+  placementSchemas.js
+  types.js
+
+Keep feature logic close to its feature.
+
+============================================================
+70. TYPES AND API CONTRACT
+============================================================
+
+Define how frontend types correspond to API responses.
+
+The frontend must not invent fields.
+
+When API changes:
+
+API contract
+    ↓
+frontend types
+    ↓
+UI
+
+Do not silently guess missing fields.
+
+============================================================
+71. ROLE-SPECIFIC NAVIGATION MATRIX
+============================================================
+
+Create a matrix showing:
+
+Feature | Student | Company Supervisor | Academic Supervisor |
+Coordinator | HOD
+
+For each feature indicate:
+
+VIEW
+CREATE
+UPDATE
+APPROVE
+REJECT
+NONE
+
+The matrix must follow Stage 05 authorization documentation.
+
+============================================================
+72. PAGE/ROUTE CATALOG
+============================================================
+
+Create a complete route catalog.
+
+For every route document:
+
+PATH
+ROLE
+PURPOSE
+MAIN COMPONENT
+API DEPENDENCIES
+PERMISSIONS
+RESPONSIVE CONSIDERATIONS
+
+============================================================
+73. UI/UX DESIGN PRINCIPLES
+============================================================
+
+UIMMS should feel:
+
+- professional
+- academic
+- trustworthy
+- simple
+- modern
+- responsive
+- practical
+
+Avoid:
+
+- excessive animations
+- unnecessary gradients
+- dashboard clutter
+- tiny text
+- overly complex navigation
+- decorative charts with no value
+
+The system should prioritize usability over visual effects.
+
+============================================================
+74. DATA VISUALIZATION RULES
+============================================================
+
+Charts must:
+
+- have meaningful labels
+- display useful units
+- have accessible alternatives
+- support responsive layouts
+- avoid unnecessary visual complexity
+
+Every important chart should have a textual summary where appropriate.
+
+============================================================
+75. FRONTEND DOCUMENTATION
+============================================================
+
+Create/update:
+
+docs/frontend/README.md
+docs/frontend/routes.md
+docs/frontend/components.md
+docs/frontend/state-management.md
+docs/frontend/api-integration.md
+docs/frontend/pwa.md
+docs/frontend/ui-ux.md
+docs/frontend/role-navigation.md
+
+Update any relevant architecture documentation.
+
+============================================================
+76. FRONTEND ARCHITECTURE DECISIONS
+============================================================
+
+Create/update ADRs using:
+
+ADR-FE-01
+ADR-FE-02
+ADR-FE-03
+...
+
+Document important decisions such as:
+
+- feature-oriented React structure
+- Zustand usage
+- Axios service layer
+- route protection
+- server state vs global state
+- PWA/offline architecture
+- IndexedDB strategy
+- responsive design
+- reusable component system
+
+Do not create ADRs for trivial CSS decisions.
+
+============================================================
+77. API CONSISTENCY CHECK
+============================================================
+
+Cross-check frontend routes against:
+
+docs/api/endpoints.md
+
+Every API call referenced by the frontend architecture must correspond
+to an existing Stage 05 API contract.
+
+Do not invent endpoints.
+
+============================================================
+78. DATABASE CONSISTENCY CHECK
+============================================================
+
+Cross-check important frontend entities against:
+
+server/prisma/schema.prisma
+
+Do not create frontend entities that have no backend/data-model basis.
+
+============================================================
+79. BUSINESS-RULE CONSISTENCY CHECK
+============================================================
+
+Cross-check:
+
+- placement statuses
+- request statuses
+- evaluation states
+- final report states
+- defense states
+- final result states
+- supervisor assignment states
+
+against the API and Prisma schema.
+
+Do not introduce conflicting frontend states.
+
+============================================================
+80. DO NOT IMPLEMENT
+============================================================
+
+DO NOT implement:
+
+- complete React pages
+- complete API integration
+- authentication
+- JWT handling
+- complete Zustand stores
+- IndexedDB implementation
+- service worker implementation
+- complete PWA
+- complete dashboards
+- evaluation workflow implementation
+- defense implementation
+- grade implementation
+
+Stage 06 is architecture and UI/UX specification.
+
+============================================================
+81. VALIDATION
+============================================================
+
+Verify that Stage 01–05 remain intact.
+
+Run appropriate existing checks:
+
+- npm/package validation
+- Prisma validation
+- existing tests
+- existing health endpoint where practical
+
+Do not modify backend business logic.
+
+============================================================
+82. STAGE 06 COMPLETION CRITERIA
+============================================================
+
+[ ] Stage 01 reviewed.
+
+[ ] Stage 02 reviewed.
+
+[ ] Stage 03 reviewed.
+
+[ ] Stage 04 reviewed.
+
+[ ] Stage 05 reviewed.
+
+[ ] React architecture defined.
+
+[ ] Feature-oriented structure defined.
+
+[ ] Routing defined.
+
+[ ] Authentication UI defined.
+
+[ ] Role routing defined.
+
+[ ] Student UI defined.
+
+[ ] Company Supervisor UI defined.
+
+[ ] Academic Supervisor UI defined.
+
+[ ] Coordinator UI defined.
+
+[ ] HOD UI defined.
+
+[ ] Organization UI defined.
+
+[ ] Placement request UI defined.
+
+[ ] Placement UI defined.
+
+[ ] Support letter UI defined.
+
+[ ] Logbook UI defined.
+
+[ ] Offline UX defined.
+
+[ ] Weekly report UI defined.
+
+[ ] Attendance UI defined.
+
+[ ] Document UI defined.
+
+[ ] Final report UI defined.
+
+[ ] Company evaluation UI defined.
+
+[ ] Academic evaluation UI defined.
+
+[ ] Defense UI defined.
+
+[ ] Final result UI defined.
+
+[ ] Notifications UI defined.
+
+[ ] Dashboard architecture defined.
+
+[ ] Analytics architecture defined.
+
+[ ] Responsive design defined.
+
+[ ] Accessibility defined.
+
+[ ] State management defined.
+
+[ ] API service layer defined.
+
+[ ] PWA architecture defined.
+
+[ ] IndexedDB architecture defined.
+
+[ ] Component system defined.
+
+[ ] Role-navigation matrix created.
+
+[ ] Route catalog created.
+
+[ ] Frontend documentation created.
+
+[ ] Frontend ADRs created.
+
+[ ] API consistency checked.
+
+[ ] Database consistency checked.
+
+[ ] No Stage 07+ implementation performed.
+
+============================================================
+83. FINAL REPORT
+============================================================
+
+When complete, report:
+
+1. Overall frontend architecture result.
+2. React architecture.
+3. Folder structure.
+4. Route catalog.
+5. Role-navigation matrix.
+6. Student interface.
+7. Company supervisor interface.
+8. Academic supervisor interface.
+9. Coordinator interface.
+10. HOD interface.
+11. State-management design.
+12. API integration design.
+13. PWA architecture.
+14. IndexedDB/offline design.
+15. Component design system.
+16. Responsive design.
+17. Accessibility design.
+18. Dashboard/analytics design.
+19. Files created/modified.
+20. Validation results.
+21. Unresolved questions.
+
+Then STOP.
+
+DO NOT CONTINUE TO STAGE 07.
+
+Wait for review.
+
+============================================================
+END OF STAGE 06
+============================================================

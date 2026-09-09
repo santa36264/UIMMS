@@ -1,0 +1,1862 @@
+============================================================
+STAGE 03 — SYSTEM ARCHITECTURE & TECHNICAL DESIGN
+============================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+============================================================
+1. PURPOSE
+============================================================
+
+The purpose of Stage 03 is to define the complete technical
+architecture of UIMMS before API and frontend feature implementation.
+
+Stage 02 established the relational database foundation.
+
+Stage 03 now defines:
+
+- Overall system architecture
+- Frontend architecture
+- Backend architecture
+- API architecture principles
+- Authentication architecture
+- Authorization architecture
+- Request/response flow
+- Validation strategy
+- Error handling
+- File/document architecture
+- QR verification architecture
+- Notification architecture
+- Offline/PWA architecture
+- Evaluation architecture
+- Logging/auditing architecture
+- Security architecture
+- Environment configuration
+- Development architecture
+- Deployment architecture
+- Module boundaries
+- Data flow
+- Architectural decisions
+
+IMPORTANT:
+
+Do not implement the complete application in this stage.
+
+Do not implement all business APIs.
+
+Do not implement all frontend pages.
+
+Do not implement complete authentication.
+
+Do not implement the complete PWA.
+
+Do not implement complete QR verification.
+
+Do not implement notification delivery.
+
+Do not implement evaluation workflows.
+
+Those will be handled in later stages.
+
+============================================================
+2. EXISTING TECHNOLOGY STACK
+============================================================
+
+The project uses:
+
+Frontend:
+- React
+- React Router
+- Zustand
+- Axios
+- Tailwind CSS
+- PWA support
+- IndexedDB for offline data
+
+Backend:
+- Node.js
+- Express
+- JavaScript or TypeScript according to the existing Stage 01 setup
+
+Database:
+- MySQL
+
+ORM:
+- Prisma
+
+Validation:
+- Zod
+
+Authentication:
+- JWT-based authentication
+
+File handling:
+- Multer
+
+PDF generation:
+- PDFKit or Puppeteer depending on document requirements
+
+QR:
+- QR code generation/verification library
+
+Email:
+- Nodemailer
+
+API documentation:
+- Swagger/OpenAPI
+
+Charts:
+- Recharts
+
+Do not replace the existing stack unless there is a strong technical
+reason and the change is documented as an architectural decision.
+
+============================================================
+3. SYSTEM ARCHITECTURE
+============================================================
+
+UIMMS should use a layered client-server architecture.
+
+High-level architecture:
+
+React PWA
+    │
+    │ HTTPS / REST API
+    ▼
+Node.js + Express API
+    │
+    ├── Authentication
+    ├── Authorization
+    ├── Validation
+    ├── Business Logic
+    ├── Document Management
+    ├── Notification Services
+    ├── QR Verification
+    ├── Evaluation Services
+    ├── Reporting Services
+    └── Audit Logging
+    │
+    ▼
+Prisma ORM
+    │
+    ▼
+MySQL Database
+
+External services:
+
+Node/Express
+    ├── Email provider
+    ├── SMS provider (if configured)
+    └── File storage
+
+Company Supervisor external access:
+
+Company Supervisor
+    │
+    ▼
+React/Web interface or secure evaluation link
+    │
+    ▼
+UIMMS API
+    │
+    ▼
+Authorization
+    │
+    ▼
+Company evaluation
+
+============================================================
+4. ARCHITECTURAL STYLE
+============================================================
+
+Use a modular layered architecture.
+
+Backend conceptual layers:
+
+Routes
+    ↓
+Controllers
+    ↓
+Services
+    ↓
+Repositories/Data Access
+    ↓
+Prisma
+    ↓
+MySQL
+
+Supporting layers:
+
+Middleware
+Validation
+Authentication
+Authorization
+Error handling
+Logging
+Audit
+
+Do not place business logic directly inside Express route handlers.
+
+Controllers should remain thin.
+
+Services should contain business rules.
+
+Database access should be isolated appropriately.
+
+============================================================
+5. BACKEND MODULE BOUNDARIES
+============================================================
+
+Organize backend functionality around business domains.
+
+Recommended modules:
+
+auth
+users
+roles
+departments
+academic-years
+semesters
+students
+organizations
+company-supervisors
+academic-supervisors
+opportunities
+placement-requests
+placements
+supervisor-assignments
+logbook
+weekly-reports
+attendance
+documents
+support-letters
+evaluations
+defense
+final-results
+notifications
+audit
+dashboard
+analytics
+
+Do not create one enormous controller/service.
+
+Each domain should have a clear responsibility.
+
+============================================================
+6. BACKEND REQUEST FLOW
+============================================================
+
+Normal authenticated request:
+
+Client
+  ↓
+Express
+  ↓
+Request ID / logging middleware
+  ↓
+CORS/security middleware
+  ↓
+JWT authentication middleware
+  ↓
+Role/permission authorization
+  ↓
+Zod validation
+  ↓
+Controller
+  ↓
+Service
+  ↓
+Prisma
+  ↓
+MySQL
+  ↓
+Service
+  ↓
+Controller
+  ↓
+Standard response
+  ↓
+React client
+
+Public request example:
+
+QR verification:
+
+Browser
+  ↓
+Public verification endpoint
+  ↓
+Validation
+  ↓
+Verification service
+  ↓
+Database
+  ↓
+Verification result
+
+No authenticated university user should be required merely to
+verify a valid public support letter QR code.
+
+============================================================
+7. FRONTEND ARCHITECTURE
+============================================================
+
+Use React as the presentation/application layer.
+
+Recommended structure:
+
+client/
+  src/
+    app/
+    assets/
+    components/
+    features/
+    layouts/
+    pages/
+    routes/
+    services/
+    stores/
+    hooks/
+    utils/
+    types/
+    lib/
+
+Feature-oriented organization is preferred.
+
+Example:
+
+features/
+  auth/
+  students/
+  organizations/
+  placements/
+  logbook/
+  evaluations/
+  defense/
+  documents/
+  notifications/
+  dashboard/
+
+Do not place all application code in one components directory.
+
+============================================================
+8. FRONTEND DATA FLOW
+============================================================
+
+React component
+    ↓
+Feature hook/store
+    ↓
+Axios service
+    ↓
+REST API
+    ↓
+Express backend
+    ↓
+JSON response
+    ↓
+Zustand/local state
+    ↓
+React UI
+
+Server state should not unnecessarily be duplicated in many
+independent components.
+
+============================================================
+9. ZUSTAND RESPONSIBILITY
+============================================================
+
+Use Zustand for client-side application state such as:
+
+- authenticated user
+- role information
+- UI state
+- selected filters
+- notification state
+- offline synchronization state
+- relevant cached application state
+
+Do not put every API response into one giant Zustand store.
+
+Organize stores by domain where appropriate.
+
+============================================================
+10. AXIOS ARCHITECTURE
+============================================================
+
+Create a centralized Axios client.
+
+It should eventually support:
+
+- API base URL
+- JWT handling
+- common headers
+- request ID if required
+- response handling
+- standardized error handling
+- authentication expiration handling
+
+Do not scatter raw Axios configuration throughout components.
+
+Create domain-specific API service modules.
+
+Example:
+
+services/
+  authApi.js
+  placementApi.js
+  organizationApi.js
+  logbookApi.js
+  evaluationApi.js
+  documentApi.js
+
+Exact filenames may follow the existing project conventions.
+
+============================================================
+11. API VERSIONING
+============================================================
+
+Use:
+
+/api/v1
+
+Example:
+
+/api/v1/auth/login
+
+/api/v1/students/me
+
+/api/v1/placements
+
+/api/v1/organizations
+
+/api/v1/evaluations
+
+Do not expose unversioned business APIs.
+
+============================================================
+12. STANDARD API RESPONSE
+============================================================
+
+The backend should use a consistent JSON response structure.
+
+Success example:
+
+{
+  "success": true,
+  "message": "Operation successful",
+  "data": {}
+}
+
+Error example:
+
+{
+  "success": false,
+  "message": "Validation failed",
+  "errors": {}
+}
+
+The exact implementation will be defined during Stage 05.
+
+============================================================
+13. AUTHENTICATION ARCHITECTURE
+============================================================
+
+UIMMS requires authenticated accounts for:
+
+- Student
+- Academic Supervisor
+- Coordinator
+- HOD
+- Registered Company Supervisor
+
+Authentication should use:
+
+JWT
+
+The architecture must support:
+
+- Login
+- Logout
+- Token expiration
+- Refresh strategy if required
+- Password hashing
+- Account activation/deactivation
+- Password reset
+- Role-aware access
+
+Passwords must NEVER be stored in plaintext.
+
+Use a strong password hashing algorithm such as bcrypt or Argon2
+according to the existing project dependencies and security policy.
+
+Authentication implementation belongs to a later stage.
+
+============================================================
+14. COMPANY SUPERVISOR ACCESS
+============================================================
+
+Company supervisors are external organizational users.
+
+Important business rule:
+
+A company supervisor may supervise many UIMMS students.
+
+Example:
+
+ABD Software
+    ↓
+Ahmed
+    ├── IT student
+    ├── CS student
+    ├── IS student
+    └── Software Engineering student
+
+The same supervisor account may remain active across multiple
+academic years.
+
+The system must NOT create a new account for each student.
+
+The system must NOT create a new company record for each year.
+
+If the supervisor leaves the company:
+
+- deactivate the account
+- preserve historical records
+- preserve previous evaluations
+- preserve previous placements
+
+Do not physically delete historical supervision records.
+
+============================================================
+15. COMPANY SUPERVISOR AUTHORIZATION
+============================================================
+
+A company supervisor must only access UIMMS students that the
+supervisor is authorized to supervise.
+
+The authorization chain should conceptually be:
+
+Authenticated company supervisor
+    ↓
+Company supervisor profile
+    ↓
+Organization
+    ↓
+Authorized placement/student
+    ↓
+Requested resource
+
+Do not authorize company supervisors merely because they know
+a student's ID.
+
+Ownership/organization checks must happen server-side.
+
+The frontend must never be trusted for authorization.
+
+============================================================
+16. ACADEMIC SUPERVISOR AUTHORIZATION
+============================================================
+
+Academic supervisors should only access students/placements
+they are assigned to supervise, subject to later institutional
+administrative rules.
+
+The backend must verify assignment before allowing access to:
+
+- student internship information
+- logbook
+- weekly reports
+- supervision records
+- academic evaluation
+- relevant documents
+
+============================================================
+17. COORDINATOR AUTHORIZATION
+============================================================
+
+The Internship Coordinator is the operational manager.
+
+Coordinator capabilities will eventually include:
+
+- student internship registration
+- organization management
+- placement requests
+- support letters
+- placement approval
+- supervisor assignment proposals
+- monitoring
+- documents
+- reports
+- defense scheduling
+- notifications
+- operational analytics
+
+Exact permissions will be finalized in Stage 07.
+
+============================================================
+18. HOD AUTHORIZATION
+============================================================
+
+HOD provides departmental oversight and approval.
+
+HOD capabilities will eventually include:
+
+- reviewing supervisor assignments
+- approving/adjusting assignments
+- departmental monitoring
+- reviewing final results
+- approving final results where institutional policy requires it
+- departmental analytics
+
+Do not assume that HOD performs every Coordinator task.
+
+============================================================
+19. STUDENT AUTHORIZATION
+============================================================
+
+Students should only access their own internship information.
+
+Student resources include:
+
+- own profile
+- own placement requests
+- own placement
+- own support letter
+- own logbook
+- own weekly reports
+- own attendance information
+- own documents
+- own evaluation/result information where permitted
+
+Students must not be able to access another student's records.
+
+============================================================
+20. ORGANIZATION ARCHITECTURE
+============================================================
+
+Organizations are persistent real-world entities.
+
+Example:
+
+ABD Software
+
+The same organization may host:
+
+2025:
+- IT students
+- CS students
+
+2026:
+- IS students
+- Software Engineering students
+
+The system must maintain one organization record.
+
+Academic-year-specific information belongs in appropriate related
+records such as:
+
+- opportunities
+- placements
+- agreements
+- historical records
+
+Do not duplicate organizations by academic year.
+
+============================================================
+21. PLACEMENT ARCHITECTURE
+============================================================
+
+Placement is the central internship lifecycle entity.
+
+A placement connects:
+
+Student
+    ↓
+Organization
+    ↓
+Academic Year
+    ↓
+Internship period
+    ↓
+Company supervision
+    ↓
+Academic supervision
+    ↓
+Documents
+    ↓
+Monitoring
+    ↓
+Evaluation
+    ↓
+Defense
+    ↓
+Final Result
+
+Each student has an independent placement record.
+
+Different students may have:
+
+- different organizations
+- same organization
+- different start dates
+- different end dates
+- different company supervisors
+- different academic supervisors
+
+============================================================
+22. INTERNSHIP DURATION
+============================================================
+
+Do NOT hard-code one global internship duration.
+
+Different programs/departments may have different internship periods.
+
+Therefore:
+
+startDate
+expectedEndDate
+actualEndDate
+
+must be stored at the placement level.
+
+Future configuration may define standard duration by department,
+program, or academic period.
+
+============================================================
+23. PLACEMENT SOURCE
+============================================================
+
+The system supports:
+
+1. Student-found organization
+2. Published internship opportunity
+
+The architecture must support both.
+
+Student-found flow:
+
+Student
+  ↓
+Organization request
+  ↓
+Coordinator review
+  ↓
+Approval
+  ↓
+Placement
+
+Opportunity flow:
+
+Organization
+  ↓
+Published opportunity
+  ↓
+Student application/request
+  ↓
+Review
+  ↓
+Placement
+
+============================================================
+24. DOCUMENT ARCHITECTURE
+============================================================
+
+Documents should be treated as managed resources.
+
+Examples:
+
+- support letter
+- acceptance letter
+- agreement
+- logbook
+- final report
+- clearance form
+- evaluation document
+
+Database stores metadata.
+
+Actual files should be stored through a configurable storage layer.
+
+Do not tightly couple the business logic to one physical storage
+implementation.
+
+Conceptually:
+
+DocumentService
+    ↓
+StorageProvider
+    ├── Local storage
+    └── Future cloud/object storage
+
+The application should reference stored files through controlled
+paths/identifiers.
+
+Do not expose arbitrary filesystem paths directly to users.
+
+============================================================
+25. FILE SECURITY
+============================================================
+
+Future document upload implementation must validate:
+
+- file type
+- MIME type
+- extension
+- file size
+- filename
+- authorization
+
+Files must not be executable.
+
+Uploaded filenames should not be trusted.
+
+The system should generate safe internal storage names.
+
+Access to private documents must be authorized server-side.
+
+============================================================
+26. PDF ARCHITECTURE
+============================================================
+
+UIMMS will eventually generate official documents such as:
+
+- support letters
+- reports
+- official summaries
+
+PDF generation should be isolated in a service.
+
+Example:
+
+PdfService
+
+The business module provides structured data.
+
+PdfService generates the document.
+
+Do not put PDF-generation code inside controllers.
+
+============================================================
+27. QR CODE ARCHITECTURE
+============================================================
+
+Support letters may contain QR codes.
+
+Conceptual flow:
+
+Support Letter
+    ↓
+Unique verification identifier
+    ↓
+Signed/public verification URL
+    ↓
+QR Code
+    ↓
+Printed/PDF letter
+    ↓
+Scanner
+    ↓
+Public verification endpoint
+    ↓
+Database verification
+    ↓
+Authenticity/status information
+
+The QR code must NOT expose sensitive student information.
+
+The public endpoint should reveal only information necessary to
+verify document authenticity.
+
+Do not implement QR functionality completely in Stage 03.
+
+============================================================
+28. EVALUATION ARCHITECTURE
+============================================================
+
+Evaluation must be configurable.
+
+The system supports:
+
+- Company evaluation
+- Academic evaluation
+- Defense scoring
+
+Evaluation templates contain criteria.
+
+Criteria contain score limits/weights as configured.
+
+The architecture must NOT assume that the current evaluation
+rubric can never change.
+
+Final grade calculation must use configurable grading rules.
+
+Do not permanently hard-code:
+
+Company = 40%
+Academic = 20%
+Defense = 40%
+
+Those values are currently only possible configuration defaults
+and must be confirmed by the university.
+
+============================================================
+29. COMPANY EVALUATION ACCESS
+============================================================
+
+Company evaluation may eventually support two access mechanisms:
+
+1. Registered company supervisor account
+2. Secure token/magic-link evaluation
+
+The architecture should allow both mechanisms without duplicating
+the evaluation business logic.
+
+Conceptually:
+
+CompanyEvaluationService
+    ↑
+    ├── Registered Supervisor Access
+    └── Secure External Token Access
+
+Token-based access must be:
+
+- time-limited
+- securely generated
+- difficult to guess
+- scoped to the intended evaluation
+- invalidated after successful submission where appropriate
+
+Exact token policy will be finalized later.
+
+============================================================
+30. OFFLINE/PWA ARCHITECTURE
+============================================================
+
+The student logbook must eventually support unreliable internet.
+
+Expected architecture:
+
+Student React PWA
+    ↓
+Local IndexedDB
+    ↓
+Offline log entry
+    ↓
+Sync queue
+    ↓
+Internet available
+    ↓
+API synchronization
+    ↓
+Server validation
+    ↓
+Database
+
+The server remains the source of truth.
+
+Offline data must not bypass server authorization or validation.
+
+The synchronization design must support:
+
+- temporary offline creation
+- synchronization queue
+- retry
+- failure handling
+- duplicate prevention
+- synchronization status
+- conflict handling
+
+Do not implement the complete offline system in Stage 03.
+
+============================================================
+31. OFFLINE CONFLICT STRATEGY
+============================================================
+
+The architecture must consider:
+
+Student creates log entry offline
+    ↓
+Student reconnects
+    ↓
+Same entry may already exist on server
+    ↓
+System must avoid duplicate records
+
+Use stable client-generated identifiers or another reliable
+idempotency strategy.
+
+Do not simply insert every queued record blindly.
+
+Exact implementation belongs to the PWA/API implementation stage.
+
+============================================================
+32. NOTIFICATION ARCHITECTURE
+============================================================
+
+Notifications may eventually be delivered through:
+
+- In-app notifications
+- Email
+- SMS
+
+The core application should not directly contain provider-specific
+code everywhere.
+
+Use a notification service abstraction.
+
+Conceptually:
+
+NotificationService
+    ├── InAppNotificationProvider
+    ├── EmailProvider
+    └── SmsProvider
+
+Provider availability must be configurable.
+
+The system should continue functioning when optional external
+providers are unavailable.
+
+============================================================
+33. EMAIL ARCHITECTURE
+============================================================
+
+Email functionality should be isolated.
+
+Example:
+
+EmailService
+
+Possible future emails:
+
+- account invitation
+- password reset
+- placement update
+- supervisor assignment
+- missing document reminder
+- evaluation reminder
+- defense notification
+
+Do not put Nodemailer calls directly into controllers.
+
+============================================================
+34. SMS ARCHITECTURE
+============================================================
+
+SMS is optional/configurable.
+
+Do not make the entire system depend on SMS.
+
+If SMS provider configuration is unavailable:
+
+- log the notification failure
+- preserve the notification record
+- allow other channels to operate
+
+Exact SMS provider will be selected later.
+
+============================================================
+35. AUDIT ARCHITECTURE
+============================================================
+
+Important operations should eventually create audit records.
+
+Examples:
+
+- login/security events
+- placement approval
+- placement rejection
+- organization changes
+- supervisor assignment
+- document verification
+- evaluation submission
+- grade approval
+- status changes
+
+Audit records must be append-oriented.
+
+Do not allow ordinary users to modify historical audit records.
+
+============================================================
+36. ERROR HANDLING ARCHITECTURE
+============================================================
+
+Backend must have centralized error handling.
+
+Expected categories:
+
+- Validation errors
+- Authentication errors
+- Authorization errors
+- Not found
+- Conflict
+- Business rule violations
+- Database errors
+- File errors
+- External service errors
+- Unexpected server errors
+
+Use appropriate HTTP status codes.
+
+Do not expose:
+
+- stack traces
+- SQL details
+- database credentials
+- internal filesystem paths
+
+in production responses.
+
+============================================================
+37. VALIDATION ARCHITECTURE
+============================================================
+
+Use Zod for request validation.
+
+Validate:
+
+- body
+- query parameters
+- route parameters
+- relevant headers
+
+Validation should happen before business logic.
+
+Example:
+
+HTTP Request
+    ↓
+Zod Schema
+    ↓
+Validated data
+    ↓
+Controller
+    ↓
+Service
+
+Do not rely only on frontend validation.
+
+Backend validation is authoritative.
+
+============================================================
+38. DATABASE ACCESS ARCHITECTURE
+============================================================
+
+Prisma should be the main database access layer.
+
+Use the existing centralized Prisma accessor.
+
+Avoid creating unnecessary PrismaClient instances.
+
+The application should use a controlled database connection lifecycle.
+
+Business services should not manually construct raw SQL unless
+there is a documented reason.
+
+============================================================
+39. TRANSACTION ARCHITECTURE
+============================================================
+
+Use database transactions when multiple related operations must
+succeed or fail together.
+
+Examples:
+
+Placement approval may update:
+
+- placement
+- status history
+- related records
+- audit log
+
+Another example:
+
+Evaluation submission may create/update:
+
+- evaluation
+- evaluation scores
+- status
+- audit record
+
+Do not use transactions unnecessarily for every simple query.
+
+============================================================
+40. CONCURRENCY
+============================================================
+
+The architecture must consider concurrent operations.
+
+Examples:
+
+- Two students request the final available opportunity slot.
+- Coordinator and HOD modify related placement information.
+- Two users attempt to approve the same record.
+- Offline synchronization submits an existing log entry.
+
+Database constraints and transactional logic should protect
+critical operations.
+
+============================================================
+41. SECURITY ARCHITECTURE
+============================================================
+
+Security principles:
+
+- HTTPS in production
+- Password hashing
+- JWT security
+- RBAC/permission checks
+- Server-side authorization
+- Input validation
+- Secure file uploads
+- Rate limiting where appropriate
+- Secure headers
+- CORS configuration
+- Audit logging
+- No plaintext passwords
+- No sensitive information in QR codes
+- No sensitive information in public URLs
+- No unrestricted file access
+
+Use least privilege.
+
+============================================================
+42. CORS
+============================================================
+
+CORS must be configured explicitly.
+
+Do not use unrestricted:
+
+Access-Control-Allow-Origin: *
+
+for authenticated production APIs unless there is a documented
+reason.
+
+Development origins may be configurable through environment variables.
+
+============================================================
+43. RATE LIMITING
+============================================================
+
+Rate limiting should be considered especially for:
+
+- login
+- password reset
+- token verification
+- public QR verification
+- external evaluation links
+
+Do not implement aggressive limits that break legitimate use.
+
+Exact values will be configured later.
+
+============================================================
+44. ENVIRONMENT CONFIGURATION
+============================================================
+
+Configuration must come from environment variables.
+
+Examples:
+
+NODE_ENV
+PORT
+DATABASE_URL
+JWT_SECRET
+JWT_EXPIRES_IN
+CLIENT_URL
+API_URL
+
+Email:
+
+SMTP_HOST
+SMTP_PORT
+SMTP_USER
+SMTP_PASSWORD
+EMAIL_FROM
+
+Optional SMS:
+
+SMS_PROVIDER
+SMS_API_KEY
+
+Storage:
+
+STORAGE_DRIVER
+STORAGE_PATH
+
+Do not commit secrets.
+
+Maintain:
+
+.env.example
+
+with safe placeholder values only.
+
+============================================================
+45. DEVELOPMENT ENVIRONMENT
+============================================================
+
+Development architecture:
+
+Developer
+    ↓
+React development server
+    ↓
+Node/Express development server
+    ↓
+Local MySQL/MariaDB
+    ↓
+Prisma
+
+The existing Stage 01 setup must remain functional.
+
+============================================================
+46. PRODUCTION ARCHITECTURE
+============================================================
+
+Recommended conceptual production architecture:
+
+User Browser
+    ↓
+HTTPS
+    ↓
+Reverse Proxy / Web Server
+    ↓
+React frontend
+    +
+Node/Express API
+    ↓
+Prisma
+    ↓
+MySQL
+
+External:
+
+Email provider
+SMS provider
+File storage
+
+Exact hosting provider is NOT decided at this stage.
+
+============================================================
+47. LOGGING
+============================================================
+
+Application logging should distinguish:
+
+- info
+- warning
+- error
+- security-related events
+
+Do not log:
+
+- passwords
+- JWT secrets
+- full authentication tokens
+- sensitive personal information unnecessarily
+
+Use request IDs/correlation IDs where practical.
+
+============================================================
+48. OBSERVABILITY
+============================================================
+
+The architecture should allow future monitoring of:
+
+- API errors
+- response times
+- database failures
+- notification failures
+- file upload failures
+- synchronization failures
+- authentication failures
+
+Do not build a complex monitoring platform during Stage 03.
+
+Document where observability hooks will exist.
+
+============================================================
+49. API DOCUMENTATION
+============================================================
+
+The future API should be documented using OpenAPI/Swagger.
+
+The documentation should eventually describe:
+
+- endpoints
+- authentication
+- parameters
+- request bodies
+- responses
+- errors
+- permissions
+
+Stage 05 will define the actual endpoint specification.
+
+Stage 03 only defines the architectural approach.
+
+============================================================
+50. FRONTEND ROUTING ARCHITECTURE
+============================================================
+
+React Router should separate application areas.
+
+Conceptually:
+
+/login
+
+/student/*
+/company-supervisor/*
+/academic-supervisor/*
+/coordinator/*
+/hod/*
+
+Public:
+
+/verify/*
+
+Route protection must be implemented using authentication state
+and server-side authorization.
+
+Frontend route guards are for user experience.
+
+They are NOT the security boundary.
+
+============================================================
+51. ROLE-BASED UI
+============================================================
+
+The frontend should display navigation and actions according to
+the user's role.
+
+However:
+
+Hiding a button is NOT authorization.
+
+Every protected operation must also be authorized by the backend.
+
+============================================================
+52. DASHBOARD ARCHITECTURE
+============================================================
+
+Dashboards will eventually be role-specific.
+
+Student:
+- placement status
+- logbook progress
+- documents
+- upcoming deadlines
+- evaluation/result status
+
+Company Supervisor:
+- current assigned interns
+- departments
+- internship dates
+- weekly progress
+- pending reviews
+- final evaluations
+
+Academic Supervisor:
+- assigned students
+- progress
+- missing reports
+- visits
+- evaluations
+
+Coordinator:
+- placement statistics
+- unplaced students
+- active internships
+- supervisor workload
+- missing documents
+- monitoring alerts
+
+HOD:
+- department statistics
+- placement rates
+- supervisor assignments
+- results
+- approval workload
+
+Dashboard implementation belongs to later stages.
+
+============================================================
+53. ANALYTICS ARCHITECTURE
+============================================================
+
+Analytics should be calculated from normalized database data.
+
+Examples:
+
+- placement rate
+- active placements
+- completed internships
+- students by organization
+- students by department
+- geographic distribution
+- supervisor workload
+- missing documentation
+- evaluation completion
+- success/failure rates
+
+Do not duplicate analytics data unnecessarily in the database
+during the initial implementation.
+
+============================================================
+54. BUSINESS RULE LOCATION
+============================================================
+
+Business rules belong primarily in backend services.
+
+Example:
+
+Student cannot have multiple conflicting active placements.
+
+The backend service should enforce this.
+
+Do not depend on:
+
+- React
+- browser validation
+- frontend route guards
+
+for critical business rules.
+
+Database constraints should also protect rules where appropriate.
+
+============================================================
+55. CONFIGURABLE RULES
+============================================================
+
+The architecture must support configurable institutional rules.
+
+Potential configurable rules:
+
+- internship duration
+- supervisor workload
+- evaluation criteria
+- evaluation weights
+- grade thresholds
+- notification deadlines
+- document requirements
+- defense rules
+
+Do not hard-code uncertain university policies.
+
+============================================================
+56. CONFIRMED VS CONFIGURABLE VS UNCONFIRMED
+============================================================
+
+CONFIRMED:
+
+- One university only
+- Organizations are persistent
+- One organization can host students from multiple departments
+- One company supervisor can supervise many students
+- Company supervisor accounts can persist across years
+- Student-found organizations are supported
+- Published opportunities are supported
+- Placement is the central internship record
+- Coordinator proposes supervisor assignments
+- HOD reviews/approves assignments
+- Historical records must be preserved
+- Internship duration varies by program/department
+
+CONFIGURABLE:
+
+- Supervisor capacity
+- Evaluation criteria
+- Grade weights
+- Notification deadlines
+- Some placement status behavior
+- Storage provider
+- Email/SMS providers
+
+NEEDS UNIVERSITY CONFIRMATION:
+
+- Exact final grading formula
+- Exact final-grade approval authority
+- Exact internship duration per department
+- Exact required documents
+- Exact evaluation rubric
+- Exact defense procedure
+
+============================================================
+57. ARCHITECTURAL DOCUMENTATION
+============================================================
+
+Create or update:
+
+docs/architecture.md
+
+It should contain:
+
+1. System overview
+2. Architecture diagram
+3. Frontend architecture
+4. Backend architecture
+5. Database architecture
+6. Authentication architecture
+7. Authorization architecture
+8. File/document architecture
+9. QR architecture
+10. Notification architecture
+11. PWA/offline architecture
+12. Evaluation architecture
+13. Audit/logging architecture
+14. Security architecture
+15. Deployment architecture
+16. Data flow
+17. Module boundaries
+
+============================================================
+58. DATA FLOW DIAGRAM
+============================================================
+
+Create:
+
+docs/data-flow.md
+
+Document major flows:
+
+1. Student placement request
+2. Company acceptance
+3. Support letter generation
+4. Academic supervisor assignment
+5. Daily logbook submission
+6. Weekly progress
+7. Company evaluation
+8. Academic evaluation
+9. Defense
+10. Final grade approval
+
+Use Mermaid diagrams where practical.
+
+The diagrams must match the actual architecture.
+
+============================================================
+59. COMPONENT DIAGRAM
+============================================================
+
+Create:
+
+docs/component-diagram.md
+
+Represent:
+
+React Client
+    ↓
+API
+    ↓
+Express modules
+    ↓
+Services
+    ↓
+Prisma
+    ↓
+MySQL
+
+Also show:
+
+Email
+SMS
+File Storage
+QR Verification
+
+as external/supporting components where appropriate.
+
+============================================================
+60. ARCHITECTURAL DECISION RECORDS
+============================================================
+
+Update:
+
+docs/decisions/README.md
+
+Add architectural decisions for:
+
+ADR-ARCH-01:
+React + Node/Express architecture
+
+ADR-ARCH-02:
+REST API with /api/v1
+
+ADR-ARCH-03:
+Layered backend architecture
+
+ADR-ARCH-04:
+Prisma as database access layer
+
+ADR-ARCH-05:
+JWT authentication
+
+ADR-ARCH-06:
+Zod validation
+
+ADR-ARCH-07:
+Persistent organization model
+
+ADR-ARCH-08:
+Persistent company supervisor model
+
+ADR-ARCH-09:
+Configurable evaluation and grading
+
+ADR-ARCH-10:
+Offline-first student logbook architecture
+
+ADR-ARCH-11:
+Abstracted notification providers
+
+ADR-ARCH-12:
+Abstracted file storage
+
+ADR-ARCH-13:
+Public QR document verification
+
+ADR-ARCH-14:
+Centralized authorization on backend
+
+Each ADR should explain:
+
+- Context
+- Decision
+- Reason
+- Consequences
+
+============================================================
+61. DO NOT IMPLEMENT FUTURE STAGES
+============================================================
+
+Do NOT implement:
+
+- Complete authentication
+- Complete login/register UI
+- Complete API endpoints
+- Complete API controllers
+- Complete placement workflow
+- Complete dashboards
+- Complete evaluation workflow
+- Complete PWA sync
+- Complete QR generation
+- Complete notifications
+- Complete defense workflow
+
+These belong to later stages.
+
+If architectural scaffolding is necessary, keep it minimal and
+do not turn Stage 03 into feature implementation.
+
+============================================================
+62. EXISTING PROJECT PROTECTION
+============================================================
+
+Before changes:
+
+1. Inspect Stage 01.
+2. Inspect Stage 02.
+3. Inspect Prisma schema.
+4. Inspect package.json.
+5. Inspect current folder structure.
+6. Inspect existing documentation.
+
+Do not destroy working code.
+
+Do not recreate the project from scratch.
+
+Do not replace working configuration without reason.
+
+============================================================
+63. STAGE 03 DELIVERABLES
+============================================================
+
+At minimum:
+
+[ ] docs/architecture.md
+
+[ ] docs/data-flow.md
+
+[ ] docs/component-diagram.md
+
+[ ] Updated docs/decisions/README.md
+
+[ ] Architectural diagrams
+
+[ ] Frontend architecture documented
+
+[ ] Backend architecture documented
+
+[ ] API architecture documented
+
+[ ] Authentication architecture documented
+
+[ ] Authorization architecture documented
+
+[ ] File storage architecture documented
+
+[ ] QR architecture documented
+
+[ ] Notification architecture documented
+
+[ ] PWA/offline architecture documented
+
+[ ] Evaluation architecture documented
+
+[ ] Security architecture documented
+
+[ ] Deployment architecture documented
+
+[ ] Important ADRs documented
+
+============================================================
+64. VALIDATION
+============================================================
+
+After completing the architecture work:
+
+1. Verify existing Stage 01 functionality.
+2. Verify Stage 02 database functionality.
+3. Run existing tests.
+4. Run type checking if configured.
+5. Run linting if configured.
+6. Ensure documentation references actual project structure.
+7. Ensure diagrams match the implemented architecture.
+
+Do not introduce unnecessary dependencies.
+
+============================================================
+65. FINAL REPORT
+============================================================
+
+When finished, return:
+
+1. Summary of Stage 03
+2. Architecture decisions
+3. Backend architecture
+4. Frontend architecture
+5. Authentication architecture
+6. Authorization architecture
+7. File architecture
+8. QR architecture
+9. PWA architecture
+10. Notification architecture
+11. Security architecture
+12. Deployment architecture
+13. Files created/modified
+14. Commands executed
+15. Tests/validation results
+16. Assumptions
+17. Unresolved questions
+
+Then STOP.
+
+DO NOT CONTINUE TO STAGE 04 OR STAGE 05.
+
+Wait for review.
+
+============================================================
+END OF STAGE 03
+============================================================

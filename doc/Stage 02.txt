@@ -1,0 +1,1748 @@
+============================================================
+STAGE 02 — DATABASE ARCHITECTURE & CORE DATA MODEL
+============================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+PURPOSE:
+Design and implement the core relational database structure for UIMMS
+using MySQL and Prisma.
+
+============================================================
+1. IMPORTANT DEVELOPMENT RULE
+============================================================
+
+This is STAGE 02 only.
+
+OpenCode MUST NOT implement the complete application.
+
+Do NOT implement:
+- Complete REST APIs
+- Frontend pages
+- Dashboards
+- Authentication flows
+- JWT login/register implementation
+- PWA/offline functionality
+- Email/SMS functionality
+- QR generation/verification
+- Evaluation UI
+- Complete business workflows
+
+The goal of this stage is to establish a clean, extensible,
+well-normalized database foundation that later stages will build upon.
+
+Before making changes:
+
+1. Inspect the existing Stage 01 project.
+2. Inspect the existing Prisma configuration.
+3. Inspect package.json files.
+4. Inspect environment configuration.
+5. Inspect existing documentation.
+6. Do not destroy working Stage 01 infrastructure.
+
+If the repository already contains database models, do not blindly
+replace them. Review them first and modify them carefully.
+
+============================================================
+2. TECHNOLOGY
+============================================================
+
+Database:
+- MySQL
+
+ORM:
+- Prisma
+
+Backend:
+- Node.js
+- Express
+- TypeScript if Stage 01 established TypeScript
+
+Architecture:
+- REST API
+- Prisma ORM
+- Relational database
+
+============================================================
+3. SYSTEM SCOPE
+============================================================
+
+UIMMS is designed for ONE UNIVERSITY.
+
+The system manages internship activities for students belonging
+to this university.
+
+The system must NOT become a multi-university platform.
+
+Students from other universities who happen to intern at the same
+company are outside the system.
+
+The database must therefore model:
+
+University
+    ↓
+Departments
+    ↓
+Students
+    ↓
+Internship Placements
+    ↓
+Organizations / Company Supervisors
+
+============================================================
+4. CORE ACTORS
+============================================================
+
+The system has five primary operational roles:
+
+1. Student
+2. Company Supervisor
+3. Academic Supervisor
+4. Internship Coordinator
+5. HOD
+
+The database must support role-based access later.
+
+Do not hard-code authorization logic into database models.
+
+============================================================
+5. DATABASE DESIGN PRINCIPLES
+============================================================
+
+Use:
+
+- Proper primary keys
+- Foreign keys
+- Unique constraints
+- Appropriate indexes
+- Created/updated timestamps
+- Explicit relationships
+- Normalized relational structure
+- Historical records instead of destructive deletion
+- Configurable institutional rules where appropriate
+
+Avoid:
+
+- Repeated data
+- Unnecessary JSON fields for relational data
+- Hard-coded academic years
+- Hard-coded internship duration
+- Hard-coded grading percentages
+- Hard-coded supervisor capacity
+- Organization records duplicated for each year
+
+Use UUIDs or the project's established ID strategy consistently.
+
+============================================================
+6. AUTHENTICATION / USER FOUNDATION
+============================================================
+
+Create the database foundation for a central user system.
+
+TABLE/MODEL:
+
+User
+
+Suggested fields:
+
+- id
+- firstName
+- lastName
+- email
+- phone
+- passwordHash
+- isActive
+- createdAt
+- updatedAt
+
+Constraints:
+
+- email must be unique
+- inactive users must remain in the database
+- historical records must not be destroyed when an account becomes inactive
+
+Roles should be modeled separately.
+
+TABLE/MODEL:
+
+Role
+
+Suggested roles:
+
+- STUDENT
+- COMPANY_SUPERVISOR
+- ACADEMIC_SUPERVISOR
+- COORDINATOR
+- HOD
+
+Use a many-to-many relationship between users and roles if the
+architecture supports users having more than one role.
+
+Do not assume every user can only ever have one role.
+
+============================================================
+7. UNIVERSITY ACADEMIC STRUCTURE
+============================================================
+
+Create:
+
+Department
+
+Suggested fields:
+
+- id
+- name
+- code
+- description
+- isActive
+- createdAt
+- updatedAt
+
+Constraints:
+
+- department code should be unique
+- department name should be appropriately indexed/unique according
+  to the project's final policy
+
+AcademicYear
+
+Suggested fields:
+
+- id
+- name
+- startDate
+- endDate
+- isActive
+- createdAt
+- updatedAt
+
+Example:
+
+2025/2026
+
+Do NOT create a separate department for each academic year.
+
+Semester
+
+Suggested fields:
+
+- id
+- name
+- academicYearId
+- startDate
+- endDate
+- isActive
+
+Relationship:
+
+AcademicYear
+    ↓
+Semesters
+
+============================================================
+8. STUDENT MODEL
+============================================================
+
+Create:
+
+StudentProfile
+
+Suggested fields:
+
+- id
+- userId
+- studentId / universityStudentNumber
+- departmentId
+- programName
+- academicLevel
+- gender (if required by institutional policy)
+- phone
+- emergencyContact (only if later confirmed necessary)
+- createdAt
+- updatedAt
+
+Relationships:
+
+User
+    1 ─── 1
+StudentProfile
+
+Department
+    1 ─── many
+StudentProfile
+
+IMPORTANT:
+
+Do not create a new student record every academic year.
+
+A student is a persistent university person.
+
+Their internship participation is represented by separate
+placement/internship records.
+
+============================================================
+9. ORGANIZATION / COMPANY MODEL
+============================================================
+
+An organization is a persistent real-world entity.
+
+Example:
+
+ABD Software
+
+There must NOT be:
+
+ABD Software 2024
+ABD Software 2025
+ABD Software 2026
+
+Instead:
+
+Organization
+    ↓
+multiple internship placements
+    ↓
+multiple academic years
+
+Create:
+
+Organization
+
+Suggested fields:
+
+- id
+- name
+- legalName (if necessary)
+- organizationType
+- industry
+- address
+- city
+- region
+- country
+- phone
+- email
+- website
+- description
+- isVerified
+- isActive
+- createdAt
+- updatedAt
+
+The organization should remain persistent across academic years.
+
+============================================================
+10. ORGANIZATION CONTACTS
+============================================================
+
+An organization may have multiple contacts.
+
+Create:
+
+OrganizationContact
+
+Suggested fields:
+
+- id
+- organizationId
+- name
+- jobTitle
+- email
+- phone
+- isPrimary
+- isActive
+- createdAt
+- updatedAt
+
+Important:
+
+Not every company contact must have a system login.
+
+A contact can simply be stored as organizational information.
+
+============================================================
+11. COMPANY SUPERVISORS
+============================================================
+
+This is an IMPORTANT business rule.
+
+A company supervisor is NOT necessarily created once per placement.
+
+Example:
+
+ABD Software
+
+2024:
+- 3 UIMMS students
+
+2025:
+- 5 UIMMS students
+
+The same company supervisor may supervise students in both years.
+
+Therefore:
+
+Company Supervisor
+    ↓
+can supervise many UIMMS students
+    ↓
+across multiple departments
+    ↓
+across multiple academic years
+
+A supervisor account should NOT be duplicated every year.
+
+A supervisor account should NOT be deleted when the supervisor leaves.
+
+Instead:
+
+isActive = false
+
+Historical evaluations and placements must remain intact.
+
+============================================================
+12. COMPANY SUPERVISOR PROFILE
+============================================================
+
+Create:
+
+CompanySupervisorProfile
+
+Suggested fields:
+
+- id
+- userId
+- organizationId
+- jobTitle
+- isPrimary
+- isActive
+- createdAt
+- updatedAt
+
+Relationships:
+
+Organization
+    1 ─── many
+CompanySupervisorProfile
+
+User
+    1 ─── 1
+CompanySupervisorProfile
+
+The database should allow an organization to have multiple
+company supervisors.
+
+One may be marked as primary.
+
+Do NOT force exactly one supervisor per organization.
+
+============================================================
+13. ACADEMIC SUPERVISOR PROFILE
+============================================================
+
+Create:
+
+AcademicSupervisorProfile
+
+Suggested fields:
+
+- id
+- userId
+- departmentId
+- specialization
+- isActive
+- createdAt
+- updatedAt
+
+An academic supervisor is a university staff member.
+
+A supervisor may supervise multiple students.
+
+Supervisor capacity must NOT be permanently hard-coded as 3 or 4.
+
+The actual assignment limit can be configured later.
+
+============================================================
+14. INTERNSHIP PLACEMENT
+============================================================
+
+Placement is one of the most important entities in UIMMS.
+
+Create:
+
+Placement
+
+Suggested fields:
+
+- id
+- studentId
+- organizationId
+- academicYearId
+- semesterId (if applicable)
+- departmentId
+- companySupervisorId (if the final architecture requires a direct
+  current supervisor reference)
+- opportunityId (OPTIONAL)
+- startDate
+- expectedEndDate
+- actualEndDate
+- status
+- placementSource
+- approvedAt
+- completedAt
+- createdAt
+- updatedAt
+
+IMPORTANT:
+
+Each student has their own placement record.
+
+Example:
+
+Student A → ABD Software → 2025
+Student B → ABD Software → 2025
+Student C → ABD Software → 2026
+
+These are separate placements.
+
+The organization remains one persistent organization.
+
+============================================================
+15. PLACEMENT SOURCE
+============================================================
+
+The system must support two major placement sources.
+
+1. University/company published opportunity
+2. Student-found organization
+
+Use an enum or equivalent:
+
+PlacementSource:
+
+- OPPORTUNITY
+- STUDENT_FOUND
+
+This prevents the system from assuming every internship comes
+from a published company slot.
+
+============================================================
+16. INTERNSHIP OPPORTUNITIES
+============================================================
+
+Create:
+
+InternshipOpportunity
+
+Suggested fields:
+
+- id
+- organizationId
+- title
+- description
+- departmentId (nullable if open to multiple departments)
+- availableSlots
+- startDate
+- endDate
+- applicationDeadline
+- status
+- createdAt
+- updatedAt
+
+This represents an opportunity/slot published by an organization.
+
+IMPORTANT:
+
+An opportunity is NOT the organization itself.
+
+Organization:
+    ABD Software
+
+Opportunity:
+    Software Development Internship
+
+============================================================
+17. PLACEMENT STATUS
+============================================================
+
+Placement needs a controlled lifecycle.
+
+Recommended statuses:
+
+- DRAFT
+- REQUESTED
+- UNDER_REVIEW
+- APPROVED
+- LETTER_GENERATED
+- COMPANY_ACCEPTED
+- ACTIVE
+- COMPLETED
+- REJECTED
+- CANCELLED
+- TRANSFERRED
+- WITHDRAWN
+- FAILED
+
+Do not assume all statuses are required to be used immediately.
+
+The database must support them without forcing every placement
+through every status.
+
+============================================================
+18. PLACEMENT STATUS HISTORY
+============================================================
+
+Create:
+
+PlacementStatusHistory
+
+Suggested fields:
+
+- id
+- placementId
+- fromStatus
+- toStatus
+- changedByUserId
+- reason
+- changedAt
+
+Every important status transition should be traceable later.
+
+Example:
+
+REQUESTED
+→ UNDER_REVIEW
+→ APPROVED
+→ LETTER_GENERATED
+→ COMPANY_ACCEPTED
+→ ACTIVE
+→ COMPLETED
+
+Do not overwrite history.
+
+============================================================
+19. STUDENT ORGANIZATION REQUESTS
+============================================================
+
+A student may search for their own organization.
+
+If a company rejects the student, the student may request another
+organization.
+
+Therefore the database must preserve the previous request.
+
+Create:
+
+PlacementRequest
+
+Suggested fields:
+
+- id
+- studentId
+- organizationId
+- academicYearId
+- requestedDepartmentId
+- reason
+- status
+- submittedAt
+- reviewedAt
+- reviewedByUserId
+- rejectionReason
+- createdAt
+- updatedAt
+
+Possible statuses:
+
+- DRAFT
+- SUBMITTED
+- UNDER_REVIEW
+- APPROVED
+- REJECTED
+- CANCELLED
+
+A student may have multiple historical requests.
+
+Do NOT delete rejected requests.
+
+============================================================
+20. ACADEMIC SUPERVISOR ASSIGNMENT
+============================================================
+
+The assignment process is:
+
+Coordinator
+    ↓
+proposes assignments
+    ↓
+HOD reviews
+    ↓
+HOD approves/adjusts
+    ↓
+final assignment
+
+Create:
+
+SupervisorAssignment
+
+Suggested fields:
+
+- id
+- placementId
+- academicSupervisorId
+- assignedByUserId
+- approvedByUserId
+- status
+- assignedAt
+- approvedAt
+- notes
+- createdAt
+- updatedAt
+
+Possible statuses:
+
+- PROPOSED
+- APPROVED
+- REJECTED
+- CANCELLED
+
+The system must support assignment based on:
+
+- specialization
+- workload
+- geographic grouping
+- department needs
+
+These factors should NOT be hard-coded into the database.
+
+============================================================
+21. COMPANY SUPERVISOR RELATIONSHIP
+============================================================
+
+IMPORTANT:
+
+Do not design the database assuming:
+
+Placement → exactly one unique company supervisor forever.
+
+Instead, the organization can have multiple supervisors.
+
+A company supervisor may supervise multiple placements.
+
+The implementation should support a supervisor relationship at
+organization level and/or placement level where necessary.
+
+If a direct Placement → CompanySupervisorProfile foreign key is used,
+it must represent the supervisor responsible for that particular
+placement, not imply that the supervisor account is unique to that
+placement.
+
+Historical supervision must remain traceable.
+
+============================================================
+22. SUPERVISION VISITS
+============================================================
+
+Create:
+
+SupervisionVisit
+
+Suggested fields:
+
+- id
+- placementId
+- academicSupervisorId
+- visitDate
+- visitType
+- location
+- summary
+- findings
+- recommendations
+- studentPresent
+- companySupervisorPresent
+- createdAt
+- updatedAt
+
+Possible visit types:
+
+- PHYSICAL
+- PHONE
+- ONLINE
+- OTHER
+
+Do not require GPS/geofencing.
+
+============================================================
+23. DAILY LOGBOOK
+============================================================
+
+Create:
+
+DailyActivity
+
+Suggested fields:
+
+- id
+- placementId
+- activityDate
+- weekNumber
+- activities
+- skillsCompetencies
+- challenges
+- studentReflection
+- status
+- submittedAt
+- reviewedAt
+- reviewedByUserId
+- createdAt
+- updatedAt
+
+Possible status:
+
+- DRAFT
+- SUBMITTED
+- REVIEWED
+- APPROVED
+- REJECTED
+
+The database must support later offline synchronization.
+
+Do not implement IndexedDB in this stage.
+
+============================================================
+24. WEEKLY REPORTS
+============================================================
+
+Create:
+
+WeeklyReport
+
+Suggested fields:
+
+- id
+- placementId
+- weekNumber
+- weekStartDate
+- weekEndDate
+- summary
+- learningOutcomes
+- challenges
+- studentReflection
+- submittedAt
+- reviewedAt
+- createdAt
+- updatedAt
+
+A weekly report should belong to a specific placement.
+
+============================================================
+25. ATTENDANCE
+============================================================
+
+Create:
+
+AttendanceRecord
+
+Suggested fields:
+
+- id
+- placementId
+- attendanceDate
+- status
+- notes
+- recordedByUserId
+- createdAt
+- updatedAt
+
+Possible status:
+
+- PRESENT
+- ABSENT
+- LATE
+- EXCUSED
+
+Do NOT implement biometric attendance,
+GPS attendance, or geofencing.
+
+============================================================
+26. DOCUMENT MANAGEMENT
+============================================================
+
+UIMMS will eventually manage:
+
+- University support/request letter
+- Company acceptance letter
+- Host agreement/attachment agreement
+- Logbook
+- Final report
+- Company evaluation
+- Clearance form
+- Other required documents
+
+Create a generalized:
+
+Document
+
+Suggested fields:
+
+- id
+- placementId
+- documentType
+- fileName
+- filePath
+- mimeType
+- fileSize
+- uploadedByUserId
+- status
+- uploadedAt
+- verifiedAt
+- verifiedByUserId
+- rejectionReason
+- createdAt
+- updatedAt
+
+Possible document statuses:
+
+- UPLOADED
+- PENDING_REVIEW
+- VERIFIED
+- REJECTED
+
+Do not store actual binary files inside MySQL unless Stage 01
+architecture explicitly requires it.
+
+Store file metadata and path/reference.
+
+============================================================
+27. SUPPORT LETTER
+============================================================
+
+Support letters should eventually have QR verification.
+
+For this stage, create only the database foundation if necessary.
+
+Recommended model:
+
+SupportLetter
+
+Suggested fields:
+
+- id
+- placementId
+- letterNumber
+- issueDate
+- generatedAt
+- generatedByUserId
+- qrToken / verificationIdentifier
+- status
+- createdAt
+- updatedAt
+
+Do not implement QR generation in Stage 02.
+
+============================================================
+28. EVALUATION TEMPLATES
+============================================================
+
+Evaluation rules may change according to university policy.
+
+Therefore DO NOT hard-code evaluation criteria directly into
+application code.
+
+Create:
+
+EvaluationTemplate
+
+Suggested fields:
+
+- id
+- name
+- description
+- evaluationType
+- totalPoints
+- isActive
+- createdAt
+- updatedAt
+
+Possible evaluation types:
+
+- COMPANY
+- ACADEMIC
+- DEFENSE
+
+============================================================
+29. EVALUATION CRITERIA
+============================================================
+
+Create:
+
+EvaluationCriterion
+
+Suggested fields:
+
+- id
+- evaluationTemplateId
+- name
+- description
+- maxScore
+- weight
+- displayOrder
+- isRequired
+- createdAt
+- updatedAt
+
+This allows criteria to change without changing database structure.
+
+============================================================
+30. COMPANY EVALUATION
+============================================================
+
+Create:
+
+CompanyEvaluation
+
+Suggested fields:
+
+- id
+- placementId
+- evaluationTemplateId
+- companySupervisorId
+- totalScore
+- comments
+- submittedAt
+- status
+- createdAt
+- updatedAt
+
+The company supervisor can evaluate many students.
+
+Each evaluation belongs to a specific placement/student.
+
+Do not create a new supervisor account for each evaluation.
+
+============================================================
+31. EVALUATION SCORES
+============================================================
+
+Create:
+
+EvaluationScore
+
+Suggested fields:
+
+- id
+- evaluationId
+- criterionId
+- score
+- comment
+- createdAt
+- updatedAt
+
+This supports configurable evaluation criteria.
+
+============================================================
+32. ACADEMIC EVALUATION
+============================================================
+
+Create:
+
+AcademicEvaluation
+
+Suggested fields:
+
+- id
+- placementId
+- academicSupervisorId
+- evaluationTemplateId
+- totalScore
+- comments
+- submittedAt
+- status
+- createdAt
+- updatedAt
+
+============================================================
+33. FINAL REPORT
+============================================================
+
+Create:
+
+FinalReport
+
+Suggested fields:
+
+- id
+- placementId
+- documentId
+- submittedAt
+- status
+- reviewedByUserId
+- reviewedAt
+- comments
+- createdAt
+- updatedAt
+
+Possible status:
+
+- DRAFT
+- SUBMITTED
+- UNDER_REVIEW
+- APPROVED
+- REVISION_REQUIRED
+- REJECTED
+
+============================================================
+34. DEFENSE
+============================================================
+
+Create:
+
+DefenseSession
+
+Suggested fields:
+
+- id
+- academicYearId
+- departmentId
+- defenseDate
+- location
+- status
+- createdAt
+- updatedAt
+
+Create:
+
+DefensePanelMember
+
+Suggested fields:
+
+- id
+- defenseSessionId
+- userId
+- role
+
+Create:
+
+DefenseScore
+
+Suggested fields:
+
+- id
+- defenseSessionId
+- placementId
+- panelMemberId
+- score
+- comments
+- createdAt
+- updatedAt
+
+The structure must support multiple panel members.
+
+============================================================
+35. FINAL RESULTS
+============================================================
+
+Create:
+
+FinalResult
+
+Suggested fields:
+
+- id
+- placementId
+- companyScore
+- academicScore
+- defenseScore
+- finalScore
+- grade
+- status
+- calculatedAt
+- approvedByAdvisorId
+- approvedByHodId
+- advisorApprovedAt
+- hodApprovedAt
+- createdAt
+- updatedAt
+
+IMPORTANT:
+
+Do NOT permanently hard-code final grading weights.
+
+For example, do not assume:
+
+Company = 40%
+Academic = 20%
+Defense = 40%
+
+Those values must remain configurable until the university's
+official policy is confirmed.
+
+============================================================
+36. GRADE CONFIGURATION
+============================================================
+
+Create a configurable structure for final grade calculation.
+
+Possible model:
+
+GradeConfiguration
+
+Fields may include:
+
+- id
+- name
+- companyWeight
+- academicWeight
+- defenseWeight
+- minimumPassScore
+- isActive
+- effectiveFrom
+- effectiveTo
+- createdAt
+- updatedAt
+
+The final implementation may refine this model during later
+requirements review.
+
+The important rule is:
+
+GRADING WEIGHTS MUST NOT BE HARD-CODED.
+
+============================================================
+37. NOTIFICATIONS
+============================================================
+
+Create:
+
+Notification
+
+Suggested fields:
+
+- id
+- userId
+- type
+- title
+- message
+- isRead
+- readAt
+- createdAt
+
+This will later support:
+
+- placement updates
+- supervisor assignment
+- missing documents
+- weekly report reminders
+- evaluation reminders
+- defense notifications
+- approval notifications
+
+Do not implement notification delivery yet.
+
+============================================================
+38. AUDIT LOG
+============================================================
+
+Create:
+
+AuditLog
+
+Suggested fields:
+
+- id
+- userId
+- action
+- entityType
+- entityId
+- oldValue
+- newValue
+- ipAddress
+- userAgent
+- createdAt
+
+The exact serialization strategy can be decided during implementation.
+
+The goal is to preserve important system actions for accountability.
+
+============================================================
+39. IMPORTANT HISTORICAL DATA RULE
+============================================================
+
+Never delete historical internship information simply because:
+
+- academic year changes
+- company supervisor leaves
+- student completes internship
+- organization becomes inactive
+- academic supervisor changes
+- company contact changes
+
+Use:
+
+- isActive
+- status
+- historical records
+- status history
+
+instead of destructive deletion.
+
+Use cascading deletes only where logically safe.
+
+============================================================
+40. INDEXING
+============================================================
+
+Add indexes to frequently queried fields such as:
+
+User.email
+
+StudentProfile.studentId
+
+StudentProfile.departmentId
+
+Organization.name
+
+Organization.city
+
+Organization.isActive
+
+Placement.studentId
+
+Placement.organizationId
+
+Placement.academicYearId
+
+Placement.status
+
+Placement.startDate
+
+Placement.endDate
+
+CompanySupervisorProfile.organizationId
+
+SupervisorAssignment.academicSupervisorId
+
+DailyActivity.placementId
+
+DailyActivity.activityDate
+
+WeeklyReport.placementId
+
+AttendanceRecord.placementId
+
+Document.placementId
+
+Evaluation records by placement
+
+Notification.userId
+
+AuditLog.userId
+
+Use composite indexes where appropriate.
+
+Do not create excessive indexes without reason.
+
+============================================================
+41. RELATIONSHIP SUMMARY
+============================================================
+
+The core conceptual relationships should resemble:
+
+User
+ ├── StudentProfile
+ ├── CompanySupervisorProfile
+ └── AcademicSupervisorProfile
+
+Role
+ └── User
+
+Department
+ ├── Students
+ ├── Academic Supervisors
+ └── Internship Opportunities
+
+AcademicYear
+ └── Semesters
+
+Organization
+ ├── OrganizationContacts
+ ├── CompanySupervisors
+ ├── InternshipOpportunities
+ └── Placements
+
+Student
+ ├── PlacementRequests
+ └── Placements
+
+Placement
+ ├── StatusHistory
+ ├── SupervisorAssignment
+ ├── DailyActivities
+ ├── WeeklyReports
+ ├── AttendanceRecords
+ ├── Documents
+ ├── SupportLetter
+ ├── CompanyEvaluation
+ ├── AcademicEvaluation
+ ├── FinalReport
+ └── FinalResult
+
+EvaluationTemplate
+ └── EvaluationCriteria
+
+Evaluation
+ └── EvaluationScores
+
+DefenseSession
+ ├── PanelMembers
+ └── DefenseScores
+
+============================================================
+42. PRISMA IMPLEMENTATION
+============================================================
+
+Implement the models in:
+
+prisma/schema.prisma
+
+Configure:
+
+- MySQL provider
+- Correct relation definitions
+- Enums where appropriate
+- Unique constraints
+- Indexes
+- Referential actions
+- Timestamp defaults
+
+Do not create unnecessary duplicate models.
+
+============================================================
+43. MIGRATION
+============================================================
+
+After reviewing the schema:
+
+1. Validate Prisma schema.
+2. Generate Prisma Client.
+3. Create the initial database migration.
+4. Run Prisma validation.
+5. Confirm migration can be applied successfully.
+
+Do not use destructive reset commands against an existing
+important database.
+
+If the database is empty/new, normal initial migration is acceptable.
+
+============================================================
+44. SEED DATA
+============================================================
+
+Create minimal development seed data only if Stage 01 already
+established a seed mechanism.
+
+Seed examples may include:
+
+Roles:
+- STUDENT
+- COMPANY_SUPERVISOR
+- ACADEMIC_SUPERVISOR
+- COORDINATOR
+- HOD
+
+Optional:
+
+- one academic year
+- one semester
+- a few departments
+- one sample organization
+
+Do NOT create large fake datasets.
+
+Do NOT create fake real-world university data.
+
+============================================================
+45. DATA VALIDATION
+============================================================
+
+Run:
+
+- Prisma format
+- Prisma validate
+- Prisma generate
+- Migration
+- TypeScript compilation if applicable
+- Existing tests
+
+Fix schema errors before completing Stage 02.
+
+============================================================
+46. DATABASE DOCUMENTATION
+============================================================
+
+Create/update:
+
+docs/database.md
+
+Document:
+
+1. Database purpose
+2. Main entities
+3. Important relationships
+4. Important business rules
+5. Status enums
+6. Major indexes
+7. Migration instructions
+8. Seed instructions
+9. Important design decisions
+
+Also create:
+
+docs/database-decisions.md
+
+Record important decisions such as:
+
+- One university only
+- Organization is persistent across academic years
+- Company supervisors can supervise many students
+- Company supervisor accounts are persistent
+- Historical records are preserved
+- Placement is the central internship record
+- Student-found organizations are supported
+- Published internship opportunities are supported
+- Supervisor assignment requires Coordinator proposal + HOD approval
+- Internship duration is not globally hard-coded
+- Final grading weights are configurable
+
+============================================================
+47. ERD
+============================================================
+
+If the project already has an ERD generation mechanism, use it.
+
+Otherwise create:
+
+docs/erd.md
+
+containing a readable Mermaid ER diagram or equivalent documentation
+based on the implemented Prisma schema.
+
+The ERD must match the actual Prisma schema.
+
+Do NOT create an ERD that differs from the implementation.
+
+============================================================
+48. DO NOT INVENT UNIVERSITY POLICY
+============================================================
+
+Some institutional rules are still not fully confirmed.
+
+Therefore distinguish between:
+
+CONFIRMED:
+- one university
+- persistent organizations
+- company supervisor can supervise many students
+- academic supervisor assignment involves Coordinator and HOD
+- students can find organizations themselves
+- rejected placement requests should remain historical
+- internship duration varies by program/department
+
+CONFIGURABLE:
+- supervisor workload limit
+- grading weights
+- evaluation criteria
+- notification deadlines
+- exact placement statuses
+
+NEEDS UNIVERSITY CONFIRMATION:
+- exact final grading formula
+- exact approval authority for final grades
+- exact internship duration for every department
+- exact document requirements
+- exact evaluation rubric
+- exact defense rules
+
+Do not silently convert uncertain policies into permanent technical rules.
+
+============================================================
+49. IMPORTANT EDGE CASES TO SUPPORT
+============================================================
+
+The database design must be able to represent:
+
+CASE 1:
+One company hosts students from IT, CS, IS, and Software Engineering.
+
+CASE 2:
+Students at the same company have different internship start dates.
+
+CASE 3:
+The same company supervisor supervises students in 2024,
+2025, and 2026.
+
+CASE 4:
+A company supervisor leaves the company.
+
+Historical evaluations must remain valid.
+
+CASE 5:
+A student is rejected by Company A and later requests Company B.
+
+Both requests remain in history.
+
+CASE 6:
+A student changes internship organization after approval.
+
+The original placement must remain traceable.
+
+CASE 7:
+A company has multiple supervisors.
+
+The system must support more than one.
+
+CASE 8:
+A student completes internship.
+
+The placement becomes COMPLETED, but all historical data remains.
+
+CASE 9:
+Academic supervisor changes.
+
+Previous supervision records must remain historical.
+
+CASE 10:
+Two departments send students to the same organization.
+
+The organization must not be duplicated.
+
+============================================================
+50. SECURITY CONSIDERATIONS
+============================================================
+
+At database design level:
+
+- Passwords must be stored as hashes only.
+- Never store plaintext passwords.
+- Use unique email constraints.
+- Preserve audit history.
+- Avoid exposing internal identifiers unnecessarily.
+- Use proper foreign-key constraints.
+- Do not store sensitive data unless required.
+- Do not store authentication tokens in ordinary business tables
+  unless specifically required by the architecture.
+
+Authentication implementation belongs to a later stage.
+
+============================================================
+51. STAGE 02 COMPLETION CRITERIA
+============================================================
+
+Stage 02 is complete only when:
+
+[ ] Existing Stage 01 structure was inspected first.
+
+[ ] Prisma schema is implemented.
+
+[ ] MySQL provider is correctly configured.
+
+[ ] Core user/role models exist.
+
+[ ] Department/academic year/semester models exist.
+
+[ ] Student profile exists.
+
+[ ] Persistent organization model exists.
+
+[ ] Organization contacts exist.
+
+[ ] Persistent company supervisor model exists.
+
+[ ] Academic supervisor model exists.
+
+[ ] Internship opportunity model exists.
+
+[ ] Placement model exists.
+
+[ ] Placement request model exists.
+
+[ ] Placement status history exists.
+
+[ ] Academic supervisor assignment exists.
+
+[ ] Supervision visit exists.
+
+[ ] Daily activity/logbook model exists.
+
+[ ] Weekly report model exists.
+
+[ ] Attendance model exists.
+
+[ ] Document model exists.
+
+[ ] Support letter model exists.
+
+[ ] Evaluation template/criteria models exist.
+
+[ ] Company evaluation exists.
+
+[ ] Academic evaluation exists.
+
+[ ] Final report exists.
+
+[ ] Defense models exist.
+
+[ ] Final result exists.
+
+[ ] Grade configuration exists.
+
+[ ] Notification model exists.
+
+[ ] Audit log exists.
+
+[ ] Proper relationships exist.
+
+[ ] Important indexes exist.
+
+[ ] Prisma schema validates successfully.
+
+[ ] Prisma Client generates successfully.
+
+[ ] Migration succeeds.
+
+[ ] Seed works if implemented.
+
+[ ] Database documentation exists.
+
+[ ] ERD/documented relationships match the actual schema.
+
+[ ] Existing Stage 01 functionality still works.
+
+============================================================
+52. FINAL REPORT TO RETURN
+============================================================
+
+When finished, report:
+
+1. Summary of what was implemented
+2. Final database models/tables
+3. Important relationships
+4. Important enums
+5. Important indexes
+6. Migration name
+7. Seed data created
+8. Files created/modified
+9. Commands executed
+10. Validation/test results
+11. Any errors encountered
+12. Any assumptions made
+13. Any unresolved design questions
+
+IMPORTANT:
+
+Do NOT continue automatically to Stage 03.
+
+Stop after Stage 02 and wait for review.
+
+============================================================
+END OF STAGE 02
+============================================================
