@@ -1,0 +1,764 @@
+import getPrisma from '../config/db.js';
+import AppError from '../utils/AppError.js';
+import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
+import { writeAuditLog, AuditAction } from './auditService.js';
+
+/**
+ * Academic Supervisor Assignment service (Stage 11 + Stage 11 FIX).
+ *
+ * Workflow: COORDINATOR proposes (PROPOSED) -> HOD reviews ->
+ * HOD approves / rejects / adjusts. Only one APPROVED assignment is active
+ * per placement. Reassignment preserves history: the previous APPROVED
+ * assignment is ended (CANCELLED) only when the new proposal is approved.
+ *
+ * Assignment statuses map onto the existing schema enum:
+ *   - PROPOSED  = created by coordinator, pending HOD review
+ *   - APPROVED  = current active assignment
+ *   - REJECTED  = HOD returned/rejected the proposal (reason in notes)
+ *   - CANCELLED = an ended/replaced assignment (kept as history)
+ *
+ * ── HOD DEPARTMENT ISOLATION (Stage 11 FIX — fully implemented) ─────────────
+ * The `HodProfile` model was added to the schema in migration
+ * 20260910120000_stage11_hod_profile. Each HOD user must have an active
+ * HodProfile record linking them to a specific department.
+ *
+ * Enforcement:
+ *   - `assertHodDepartmentScope(user, departmentId)` loads the calling user's
+ *     HodProfile and compares its departmentId against the target resource's
+ *     placement.departmentId. Mismatches → 403 FORBIDDEN.
+ *   - HOD list/detail queries are automatically filtered server-side to
+ *     the HOD's own department — a HOD never sees another department's data.
+ *   - `loadAssignmentForReview` already fetches `placement.departmentId`, so
+ *     the check is performed before any state-changing operation.
+ *   - Target departmentId is always derived from the database resource, never
+ *     from client-provided input.
+ *
+ * Security invariant:
+ *   A HOD may approve, reject, adjust, view, or otherwise manage
+ *   department-scoped supervisor assignments ONLY when the target placement
+ *   belongs to the HOD's active assigned department.
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
+const USER_BASIC_SELECT = { id: true, firstName: true, lastName: true, email: true };
+
+const ACADEMIC_SUPERVISOR_SELECT = {
+  id: true,
+  specialization: true,
+  isActive: true,
+  user: { select: { ...USER_BASIC_SELECT, isActive: true } },
+  department: { select: { id: true, name: true, code: true } },
+};
+
+const ASSIGNMENT_SELECT = {
+  id: true,
+  placementId: true,
+  academicSupervisorId: true,
+  assignedByUserId: true,
+  approvedByUserId: true,
+  status: true,
+  assignedAt: true,
+  approvedAt: true,
+  notes: true,
+  createdAt: true,
+  updatedAt: true,
+  placement: {
+    select: {
+      id: true,
+      status: true,
+      startDate: true,
+      expectedEndDate: true,
+      organization: { select: { id: true, name: true } },
+      department: { select: { id: true, name: true, code: true } },
+      academicYear: { select: { id: true, name: true } },
+      student: {
+        select: { id: true, studentId: true, programName: true, user: { select: USER_BASIC_SELECT } },
+      },
+    },
+  },
+  academicSupervisor: { select: ACADEMIC_SUPERVISOR_SELECT },
+  assignedBy: { select: USER_BASIC_SELECT },
+  approvedBy: { select: USER_BASIC_SELECT },
+};
+
+const ASSIGNMENT_FILTER_ALLOWED = ['status', 'assignedAt', 'approvedAt', 'createdAt'];
+
+function buildAuditContext(req) {
+  return { ipAddress: req?.ip, userAgent: req?.headers?.['user-agent'] };
+}
+
+async function getCurrentAcademicYear(prisma) {
+  const active = await prisma.academicYear.findFirst({
+    where: { isActive: true },
+    orderBy: { startDate: 'desc' },
+    select: { id: true, name: true },
+  });
+  if (active) return active;
+  const latest = await prisma.academicYear.findFirst({
+    orderBy: { startDate: 'desc' },
+    select: { id: true, name: true },
+  });
+  if (!latest) throw new AppError('Academic year not found', { status: 404, code: 'NOT_FOUND' });
+  return latest;
+}
+
+async function resolveAcademicYear(prisma, academicYearId) {
+  if (academicYearId) {
+    const year = await prisma.academicYear.findUnique({
+      where: { id: academicYearId },
+      select: { id: true, name: true },
+    });
+    if (!year) throw new AppError('Academic year not found', { status: 404, code: 'NOT_FOUND' });
+    return year;
+  }
+  return getCurrentAcademicYear(prisma);
+}
+
+async function loadAssignmentForReview(prisma, id) {
+  const assignment = await prisma.supervisorAssignment.findUnique({
+    where: { id },
+    include: { placement: { select: { id: true, departmentId: true } } },
+  });
+  if (!assignment) {
+    throw new AppError('Supervisor assignment not found', { status: 404, code: 'NOT_FOUND' });
+  }
+  return assignment;
+}
+
+async function getEligibleSupervisorProfile(prisma, academicSupervisorId) {
+  const profile = await prisma.academicSupervisorProfile.findUnique({
+    where: { id: academicSupervisorId },
+    include: {
+      user: { select: { id: true, isActive: true, roleAssignments: { include: { role: true } } } },
+    },
+  });
+  if (!profile || !profile.isActive || !profile.user.isActive) {
+    throw new AppError('Academic supervisor not found or inactive', { status: 404, code: 'NOT_FOUND' });
+  }
+  const hasRole = profile.user.roleAssignments.some((ra) => ra.role.role === 'ACADEMIC_SUPERVISOR');
+  if (!hasRole) {
+    throw new AppError('User is not an academic supervisor', { status: 422, code: 'UNPROCESSABLE' });
+  }
+  return profile;
+}
+
+// ============================================================
+// HOD DEPARTMENT SCOPE GUARD
+// ============================================================
+/**
+ * Asserts that a HOD user is authorised to act on the given departmentId.
+ *
+ * Loads the user's active HodProfile from the database and compares its
+ * departmentId against the target resource's departmentId. The target
+ * departmentId is always derived from the database (Placement.departmentId),
+ * never from client input.
+ *
+ * Authorization conditions (ALL must be true):
+ *   1. Authenticated user has the HOD role (enforced by route middleware)
+ *   2. An active HodProfile exists for this user
+ *   3. HodProfile.departmentId === targetDepartmentId
+ *
+ * @param {object} user           - Authenticated user (req.user)
+ * @param {string} departmentId   - Authoritative departmentId from the target Placement
+ * @throws {AppError} 403 when HodProfile is missing, inactive, or wrong department
+ */
+async function assertHodDepartmentScope(user, departmentId) {
+  const prisma = getPrisma();
+  const hodProfile = await prisma.hodProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true, departmentId: true, isActive: true },
+  });
+  if (!hodProfile || !hodProfile.isActive) {
+    throw new AppError('HOD profile not found or inactive', { status: 403, code: 'FORBIDDEN' });
+  }
+  if (hodProfile.departmentId !== departmentId) {
+    throw new AppError('Access denied: this assignment belongs to a different department', {
+      status: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+}
+
+/**
+ * Returns the HOD's active HodProfile, or throws 403.
+ * Used by list/detail queries to get the enforced departmentId filter.
+ *
+ * @param {object} user - Authenticated user (req.user)
+ * @returns {Promise<{id: string, departmentId: string}>}
+ */
+async function getHodProfile(user) {
+  const prisma = getPrisma();
+  const hodProfile = await prisma.hodProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true, departmentId: true, isActive: true },
+  });
+  if (!hodProfile || !hodProfile.isActive) {
+    throw new AppError('HOD profile not found or inactive', { status: 403, code: 'FORBIDDEN' });
+  }
+  return hodProfile;
+}
+
+// ============================================================
+// LIST / DETAIL
+// ============================================================
+
+export async function listAssignments(user, query) {
+  const prisma = getPrisma();
+  const { status, placementId, academicSupervisorId, studentId, academicYearId, departmentId } = query;
+  const { page, limit, sortBy, sortOrder } = query;
+
+  const where = {};
+  if (status) where.status = status;
+  if (placementId) where.placementId = placementId;
+  if (academicSupervisorId) where.academicSupervisorId = academicSupervisorId;
+
+  // HOD: always filter server-side to own department — never trust client-provided departmentId alone.
+  // COORDINATOR: can filter by departmentId if supplied, otherwise sees all.
+  let effectiveDepartmentId = departmentId;
+  if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+    const hodProfile = await getHodProfile(user);
+    effectiveDepartmentId = hodProfile.departmentId; // override — cannot be widened by query param
+  }
+
+  if (academicYearId || effectiveDepartmentId || studentId) {
+    where.placement = {};
+    if (academicYearId) where.placement.academicYearId = academicYearId;
+    if (effectiveDepartmentId) where.placement.departmentId = effectiveDepartmentId;
+    if (studentId) where.placement.studentId = studentId;
+  }
+
+  const [total, assignments] = await prisma.$transaction([
+    prisma.supervisorAssignment.count({ where }),
+    prisma.supervisorAssignment.findMany({
+      where,
+      select: ASSIGNMENT_SELECT,
+      orderBy: buildSortedOrder(sortBy, sortOrder, ASSIGNMENT_FILTER_ALLOWED),
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
+
+  return { items: assignments, meta: getPaginationMeta(total, page, limit) };
+}
+
+export async function getAssignment(id, user) {
+  const prisma = getPrisma();
+  const assignment = await prisma.supervisorAssignment.findUnique({
+    where: { id },
+    select: ASSIGNMENT_SELECT,
+  });
+  if (!assignment) {
+    throw new AppError('Supervisor assignment not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  // HOD: verify the assignment's placement belongs to their department.
+  if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+    await assertHodDepartmentScope(user, assignment.placement.department.id);
+  }
+
+  return assignment;
+}
+
+// ============================================================
+// ELIGIBLE SUPERVISORS + WORKLOAD
+// ============================================================
+
+export async function listEligibleSupervisors(user, query) {
+  const prisma = getPrisma();
+  const { departmentId, academicYearId, search, page, limit, sortBy, sortOrder } = query;
+
+  const year = await resolveAcademicYear(prisma, academicYearId);
+
+  const where = {
+    isActive: true,
+    user: { isActive: true, roleAssignments: { some: { role: { role: 'ACADEMIC_SUPERVISOR' } } } },
+    ...(departmentId ? { departmentId } : {}),
+  };
+  if (search) {
+    where.user.OR = [
+      { firstName: { contains: search } },
+      { lastName: { contains: search } },
+      { email: { contains: search } },
+    ];
+  }
+
+  const [total, supervisors] = await prisma.$transaction([
+    prisma.academicSupervisorProfile.count({ where }),
+    prisma.academicSupervisorProfile.findMany({
+      where,
+      select: ACADEMIC_SUPERVISOR_SELECT,
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
+
+  const loads = await prisma.supervisorAssignment.groupBy({
+    by: ['academicSupervisorId'],
+    where: { status: 'APPROVED', placement: { academicYearId: year.id } },
+    _count: { _all: true },
+  });
+  const loadMap = new Map(loads.map((l) => [l.academicSupervisorId, l._count._all]));
+
+  const items = supervisors.map((s) => ({ ...s, currentWorkload: loadMap.get(s.id) || 0 }));
+
+  items.sort((a, b) => {
+    const dir = sortOrder === 'asc' ? 1 : -1;
+    if (sortBy === 'email') return dir * a.user.email.localeCompare(b.user.email);
+    if (sortBy === 'currentLoad') return dir * (a.currentWorkload - b.currentWorkload);
+    return dir * a.user.firstName.localeCompare(b.user.firstName);
+  });
+
+  return { items, meta: getPaginationMeta(total, page, limit), academicYear: { id: year.id, name: year.name } };
+}
+
+export async function getWorkload(user, query) {
+  const prisma = getPrisma();
+  const { academicSupervisorId, academicYearId } = query;
+
+  const year = await resolveAcademicYear(prisma, academicYearId);
+
+  const where = {
+    status: 'APPROVED',
+    placement: { academicYearId: year.id },
+    ...(academicSupervisorId ? { academicSupervisorId } : {}),
+  };
+
+  const groups = await prisma.supervisorAssignment.groupBy({
+    by: ['academicSupervisorId'],
+    where,
+    _count: { _all: true },
+  });
+
+  let profiles = [];
+  if (academicSupervisorId) {
+    const profile = await prisma.academicSupervisorProfile.findUnique({
+      where: { id: academicSupervisorId },
+      select: ACADEMIC_SUPERVISOR_SELECT,
+    });
+    if (!profile) {
+      throw new AppError('Academic supervisor not found', { status: 404, code: 'NOT_FOUND' });
+    }
+    profiles = [profile];
+  } else {
+    const ids = groups.map((g) => g.academicSupervisorId);
+    if (ids.length > 0) {
+      profiles = await prisma.academicSupervisorProfile.findMany({
+        where: { id: { in: ids } },
+        select: ACADEMIC_SUPERVISOR_SELECT,
+      });
+    }
+  }
+
+  const loadMap = new Map(groups.map((g) => [g.academicSupervisorId, g._count._all]));
+
+  return {
+    academicYear: { id: year.id, name: year.name },
+    items: profiles.map((p) => ({ academicSupervisor: p, currentWorkload: loadMap.get(p.id) || 0 })),
+  };
+}
+
+// ============================================================
+// PROPOSE
+// ============================================================
+
+export async function proposeAssignment(body, user, req) {
+  const prisma = getPrisma();
+  const { placementId, academicSupervisorId, notes } = body;
+
+  const placement = await prisma.placement.findUnique({ where: { id: placementId } });
+  if (!placement) {
+    throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
+  }
+  if (placement.status !== 'ACTIVE') {
+    throw new AppError('Academic supervisor can only be assigned to an active placement', {
+      status: 422,
+      code: 'UNPROCESSABLE',
+    });
+  }
+
+  await getEligibleSupervisorProfile(prisma, academicSupervisorId);
+
+  const activeAssignment = await prisma.supervisorAssignment.findFirst({
+    where: { placementId, status: 'APPROVED' },
+    select: { id: true },
+  });
+  if (activeAssignment) {
+    throw new AppError(
+      'This placement already has an active supervisor. Use the reassignment endpoint to change it.',
+      { status: 409, code: 'CONFLICT' }
+    );
+  }
+
+  const pendingDuplicate = await prisma.supervisorAssignment.findFirst({
+    where: { placementId, status: 'PROPOSED' },
+    select: { id: true },
+  });
+  if (pendingDuplicate) {
+    throw new AppError('A proposal already exists and is pending HOD review', {
+      status: 409,
+      code: 'CONFLICT',
+    });
+  }
+
+  const assignment = await prisma.supervisorAssignment.create({
+    data: {
+      placementId,
+      academicSupervisorId,
+      assignedByUserId: user.id,
+      status: 'PROPOSED',
+      notes: notes || null,
+    },
+    select: ASSIGNMENT_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_PROPOSED,
+    entityType: 'SupervisorAssignment',
+    entityId: assignment.id,
+    newValue: { placementId, academicSupervisorId, placementDepartment: placement.departmentId },
+    ...buildAuditContext(req),
+  });
+
+  return assignment;
+}
+
+// ============================================================
+// HOD REVIEW: APPROVE
+// ============================================================
+
+export async function approveAssignment(id, user, req) {
+  const prisma = getPrisma();
+
+  const proposal = await prisma.$transaction(async (tx) => {
+    const candidate = await loadAssignmentForReview(tx, id);
+
+    // Enforce HOD department scope BEFORE any state change.
+    await assertHodDepartmentScope(user, candidate.placement.departmentId);
+
+    if (candidate.status !== 'PROPOSED') {
+      throw new AppError('Only a proposed assignment can be approved', {
+        status: 422,
+        code: 'UNPROCESSABLE',
+      });
+    }
+
+    await tx.$queryRaw`SELECT id FROM placements WHERE id = ${candidate.placementId} FOR UPDATE`;
+
+    const existingActive = await tx.supervisorAssignment.findMany({
+      where: { placementId: candidate.placementId, status: 'APPROVED', id: { not: id } },
+      select: { id: true, academicSupervisorId: true, assignedAt: true },
+    });
+
+    if (existingActive.length > 0) {
+      await tx.supervisorAssignment.updateMany({
+        where: { placementId: candidate.placementId, status: 'APPROVED', id: { not: id } },
+        data: { status: 'CANCELLED' },
+      });
+    }
+
+    const approved = await tx.supervisorAssignment.update({
+      where: { id },
+      data: { status: 'APPROVED', approvedByUserId: user.id, approvedAt: new Date() },
+      select: ASSIGNMENT_SELECT,
+    });
+
+    return { approved, ended: existingActive.map((e) => ({ ...e, status: 'CANCELLED' })) };
+  });
+
+  for (const ended of proposal.ended) {
+    await writeAuditLog({
+      userId: user.id,
+      action: AuditAction.SUPERVISOR_ASSIGNMENT_ENDED,
+      entityType: 'SupervisorAssignment',
+      entityId: ended.id,
+      newValue: { placementId: proposal.approved.placementId, replacedByAssignmentId: id },
+      ...buildAuditContext(req),
+    });
+  }
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_APPROVED,
+    entityType: 'SupervisorAssignment',
+    entityId: id,
+    newValue: { approvedByUserId: user.id, approvedAt: proposal.approved.approvedAt },
+    ...buildAuditContext(req),
+  });
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_ACTIVATED,
+    entityType: 'SupervisorAssignment',
+    entityId: id,
+    newValue: { placementId: proposal.approved.placementId },
+    ...buildAuditContext(req),
+  });
+
+  return proposal.approved;
+}
+
+// ============================================================
+// HOD REVIEW: REJECT
+// ============================================================
+
+export async function rejectAssignment(id, body, user, req) {
+  const prisma = getPrisma();
+  const reason = body.reason?.trim();
+
+  const proposal = await prisma.$transaction(async (tx) => {
+    const candidate = await loadAssignmentForReview(tx, id);
+
+    // Enforce HOD department scope BEFORE any state change.
+    await assertHodDepartmentScope(user, candidate.placement.departmentId);
+
+    if (candidate.status !== 'PROPOSED') {
+      throw new AppError('Only a proposed assignment can be rejected', {
+        status: 422,
+        code: 'UNPROCESSABLE',
+      });
+    }
+    if (!reason) {
+      throw new AppError('Rejection reason is required', { status: 422, code: 'VALIDATION_ERROR' });
+    }
+    return tx.supervisorAssignment.update({
+      where: { id },
+      data: { status: 'REJECTED', notes: reason },
+      select: ASSIGNMENT_SELECT,
+    });
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_REJECTED,
+    entityType: 'SupervisorAssignment',
+    entityId: id,
+    newValue: { reason },
+    ...buildAuditContext(req),
+  });
+
+  return proposal;
+}
+
+// ============================================================
+// HOD REVIEW: ADJUST (HOD changes the proposed supervisor)
+// ============================================================
+
+export async function adjustAssignment(id, body, user, req) {
+  const prisma = getPrisma();
+  const { academicSupervisorId, reason } = body;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const candidate = await loadAssignmentForReview(tx, id);
+
+    // Enforce HOD department scope BEFORE any state change.
+    await assertHodDepartmentScope(user, candidate.placement.departmentId);
+
+    if (candidate.status !== 'PROPOSED') {
+      throw new AppError('Only a proposed assignment can be adjusted', {
+        status: 422,
+        code: 'UNPROCESSABLE',
+      });
+    }
+    if (candidate.academicSupervisorId === academicSupervisorId) {
+      throw new AppError('The proposed supervisor is already set to this academic supervisor', {
+        status: 422,
+        code: 'UNPROCESSABLE',
+      });
+    }
+
+    await getEligibleSupervisorProfile(tx, academicSupervisorId);
+
+    await tx.$queryRaw`SELECT id FROM placements WHERE id = ${candidate.placementId} FOR UPDATE`;
+
+    await tx.supervisorAssignment.updateMany({
+      where: { placementId: candidate.placementId, status: 'APPROVED' },
+      data: { status: 'CANCELLED' },
+    });
+
+    const rejected = await tx.supervisorAssignment.update({
+      where: { id },
+      data: {
+        status: 'REJECTED',
+        notes: reason ? `Adjusted by HOD: ${reason}` : 'Adjusted by HOD',
+      },
+      select: ASSIGNMENT_SELECT,
+    });
+
+    const active = await tx.supervisorAssignment.create({
+      data: {
+        placementId: candidate.placementId,
+        academicSupervisorId,
+        assignedByUserId: user.id,
+        approvedByUserId: user.id,
+        status: 'APPROVED',
+        approvedAt: new Date(),
+        notes: reason ? `HOD-adjusted assignment: ${reason}` : 'HOD-adjusted assignment',
+      },
+      select: ASSIGNMENT_SELECT,
+    });
+
+    return { rejected, active, previousSupervisorId: candidate.academicSupervisorId };
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_ADJUSTED,
+    entityType: 'SupervisorAssignment',
+    entityId: id,
+    oldValue: { academicSupervisorId: result.previousSupervisorId },
+    newValue: { academicSupervisorId, reason },
+    ...buildAuditContext(req),
+  });
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_ACTIVATED,
+    entityType: 'SupervisorAssignment',
+    entityId: result.active.id,
+    newValue: { placementId: result.active.placementId, adjustedBy: user.id },
+    ...buildAuditContext(req),
+  });
+
+  return { approved: result.active };
+}
+
+// ============================================================
+// REASSIGN (Coordinator proposes a change while one is active)
+// ============================================================
+
+export async function reassignAssignment(id, body, user, req) {
+  const prisma = getPrisma();
+  const { academicSupervisorId, notes } = body;
+
+  const current = await loadAssignmentForReview(prisma, id);
+  if (current.status !== 'APPROVED') {
+    throw new AppError('Reassignment requires an active (APPROVED) assignment', {
+      status: 422,
+      code: 'UNPROCESSABLE',
+    });
+  }
+  if (current.academicSupervisorId === academicSupervisorId) {
+    throw new AppError('The new supervisor must be different from the current supervisor', {
+      status: 422,
+      code: 'UNPROCESSABLE',
+    });
+  }
+
+  await getEligibleSupervisorProfile(prisma, academicSupervisorId);
+
+  const existingProposal = await prisma.supervisorAssignment.findFirst({
+    where: { placementId: current.placementId, status: 'PROPOSED' },
+    select: { id: true },
+  });
+  if (existingProposal) {
+    throw new AppError('A reassignment proposal is already pending HOD review', {
+      status: 409,
+      code: 'CONFLICT',
+    });
+  }
+
+  const assignment = await prisma.supervisorAssignment.create({
+    data: {
+      placementId: current.placementId,
+      academicSupervisorId,
+      assignedByUserId: user.id,
+      status: 'PROPOSED',
+      notes: notes || 'Reassignment request',
+    },
+    select: ASSIGNMENT_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_REASSIGNED,
+    entityType: 'SupervisorAssignment',
+    entityId: assignment.id,
+    oldValue: { previousAcademicSupervisorId: current.academicSupervisorId },
+    newValue: { placementId: current.placementId, academicSupervisorId },
+    ...buildAuditContext(req),
+  });
+
+  return assignment;
+}
+
+// ============================================================
+// ACADEMIC SUPERVISOR: OWN VIEW
+// ============================================================
+
+export async function getMyAssignments(user, query) {
+  const prisma = getPrisma();
+  const profile = await prisma.academicSupervisorProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true },
+  });
+  if (!profile) {
+    throw new AppError('Academic supervisor profile not found', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const status = query.status || 'APPROVED';
+  const { page, limit, sortBy, sortOrder } = query;
+
+  const where = { academicSupervisorId: profile.id, status };
+  const [total, assignments] = await prisma.$transaction([
+    prisma.supervisorAssignment.count({ where }),
+    prisma.supervisorAssignment.findMany({
+      where,
+      select: ASSIGNMENT_SELECT,
+      orderBy: buildSortedOrder(sortBy, sortOrder, ASSIGNMENT_FILTER_ALLOWED),
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
+
+  return { items: assignments, meta: getPaginationMeta(total, page, limit) };
+}
+
+// ============================================================
+// STUDENT: OWN CURRENT ACADEMIC SUPERVISOR
+// ============================================================
+
+export async function getMyAcademicSupervisor(placementId, user) {
+  const prisma = getPrisma();
+  const student = await prisma.studentProfile.findUnique({
+    where: { userId: user.id },
+    select: { id: true },
+  });
+  if (!student) {
+    throw new AppError('Student profile not found', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const placement = await prisma.placement.findUnique({ where: { id: placementId } });
+  if (!placement) {
+    throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
+  }
+  if (placement.studentId !== student.id) {
+    throw new AppError('Access denied', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const active = await prisma.supervisorAssignment.findFirst({
+    where: { placementId, status: 'APPROVED' },
+    orderBy: { approvedAt: 'desc' },
+    select: {
+      id: true,
+      placementId: true,
+      approvedAt: true,
+      notes: true,
+      academicSupervisor: { select: ACADEMIC_SUPERVISOR_SELECT },
+    },
+  });
+
+  return active;
+}
+
+export default {
+  listAssignments,
+  getAssignment,
+  listEligibleSupervisors,
+  getWorkload,
+  proposeAssignment,
+  approveAssignment,
+  rejectAssignment,
+  adjustAssignment,
+  reassignAssignment,
+  getMyAssignments,
+  getMyAcademicSupervisor,
+};

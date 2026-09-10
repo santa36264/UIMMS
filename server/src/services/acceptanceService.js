@@ -11,7 +11,7 @@ import { writeAuditLog, AuditAction } from './auditService.js';
  *   3. Coordinator reviews the submission.
  *   4. Coordinator verifies (accepts) or rejects the acceptance.
  *   5. On verify: Placement -> COMPANY_ACCEPTED (PlacementStatusHistory created).
- *   6. Coordinator/HOD activates: Placement -> ACTIVE (controlled transition).
+ *   6. Coordinator activates: Placement -> ACTIVE (controlled transition; HOD excluded).
  *
  * Uses existing Document model (ACCEPTANCE_LETTER type) to represent
  * the acceptance document and its verification state.
@@ -689,13 +689,15 @@ export async function verifyAcceptance(placementId, user, req) {
 }
 
 // ============================================================
-// COORDINATOR/HOD: ACTIVATE PLACEMENT
+// COORDINATOR: ACTIVATE PLACEMENT
+// (HOD is deliberately NOT authorized — Stage 05/07 role matrix
+//  does not grant HOD acceptance-management/activation rights.)
 // ============================================================
 
 export async function activatePlacement(placementId, user, req) {
   const prisma = getPrisma();
 
-  if (!isManager(user)) {
+  if (!user.roles.includes('COORDINATOR')) {
     throw new AppError('Access denied', { status: 403, code: 'FORBIDDEN' });
   }
 

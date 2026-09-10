@@ -1,0 +1,870 @@
+STAGE 11 FIX — HOD DEPARTMENT ISOLATION & AUTHORIZATION
+University Internship Management and Monitoring System (UIMMS)
+
+============================================================
+1. OBJECTIVE
+============================================================
+
+Fix the critical authorization gap discovered during Stage 11.
+
+CURRENT SECURITY GAP:
+
+The HOD role currently has no database relationship to a Department.
+
+Because of this, the system cannot reliably enforce:
+
+    HOD of Department A → can manage only Department A
+    HOD of Department B → can manage only Department B
+
+At the moment, any authenticated HOD may potentially approve,
+reject, or adjust supervisor assignments belonging to another
+department.
+
+This is a REAL authorization/IDOR/security issue and MUST be fixed
+before proceeding to Stage 12.
+
+IMPORTANT:
+
+This is a targeted Stage 11 security fix.
+
+DO NOT redesign unrelated Stage 11 functionality.
+DO NOT implement Stage 12.
+DO NOT add frontend functionality.
+DO NOT change unrelated database models.
+DO NOT remove historical supervisor assignment records.
+
+============================================================
+2. SOURCE OF TRUTH
+============================================================
+
+Before modifying anything:
+
+1. Inspect the existing Prisma schema.
+2. Inspect the existing Stage 11 supervisor-assignment services,
+   controllers, routes, middleware, authorization helpers, and tests.
+3. Inspect the existing User, Role/UserRoleAssignment, Department,
+   Placement, SupervisorAssignment, and AcademicSupervisorProfile
+   models.
+4. Inspect the existing Stage 11 implementation report/docs.
+5. Preserve the existing architecture and naming conventions.
+
+Do NOT assume field names if they already exist in the repository.
+
+Use the repository's actual implementation as the source of truth.
+
+============================================================
+3. REQUIRED SECURITY MODEL
+============================================================
+
+Introduce an explicit HOD → Department ownership relationship.
+
+Recommended model:
+
+    HodProfile
+
+The purpose is to establish which department an HOD is responsible for.
+
+The relationship should be:
+
+    User
+      |
+      | 1:1
+      v
+    HodProfile
+      |
+      | many-to-one
+      v
+    Department
+
+Recommended Prisma structure, adapting names/relations to the
+existing schema:
+
+model HodProfile {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  departmentId String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([departmentId])
+  @@map("hod_profiles")
+}
+
+IMPORTANT:
+
+If the existing schema uses different ID types, relation names,
+timestamps, or conventions, adapt the model to match the existing
+schema instead of blindly copying the example above.
+
+The important requirement is:
+
+    HOD user → exactly one department ownership record
+
+and:
+
+    department ownership must be persisted in the database.
+
+============================================================
+4. HOD PROFILE CONSTRAINTS
+============================================================
+
+Implement the following rules:
+
+RULE 1:
+A HOD must have an active HodProfile to perform HOD department-scoped
+actions.
+
+RULE 2:
+The HodProfile must belong to exactly one Department.
+
+RULE 3:
+A disabled/inactive HodProfile must NOT authorize HOD department actions.
+
+RULE 4:
+The authenticated user must actually have the HOD role.
+
+Do not authorize a user merely because a HodProfile exists.
+
+Required authorization conditions:
+
+    authenticated user
+        AND
+    HOD role
+        AND
+    active HodProfile
+        AND
+    target resource belongs to HodProfile.departmentId
+
+============================================================
+5. DEPARTMENT SCOPE CHECK
+============================================================
+
+Implement a reusable authorization helper/service.
+
+Suggested concept:
+
+    assertHodDepartmentScope(userId, departmentId)
+
+The exact function name may follow the repository's existing
+authorization conventions.
+
+The helper must:
+
+1. Load the authenticated user's HOD role/profile.
+2. Verify the HodProfile exists.
+3. Verify HodProfile.isActive === true.
+4. Compare:
+
+       hodProfile.departmentId
+           ===
+       targetDepartmentId
+
+5. Reject the request if they do not match.
+
+Do NOT rely on a client-provided departmentId.
+
+The target department MUST be obtained from the server-side resource
+being accessed.
+
+For supervisor assignment operations:
+
+    SupervisorAssignment
+        → Placement
+            → departmentId
+
+must be used as the authoritative target department.
+
+============================================================
+6. PROTECTED STAGE 11 ACTIONS
+============================================================
+
+The department isolation rule MUST be enforced on ALL HOD
+write operations introduced by Stage 11.
+
+At minimum:
+
+    POST /supervisor-assignments/:id/approve
+    POST /supervisor-assignments/:id/reject
+    POST /supervisor-assignments/:id/adjust
+
+Also review every existing Stage 11 endpoint that allows an HOD to
+view or modify department-scoped supervisor assignment data.
+
+HOD list/detail endpoints must not expose assignments from unrelated
+departments unless the endpoint is explicitly intended to provide
+cross-department administrative visibility.
+
+Do not expand HOD permissions.
+
+============================================================
+7. APPROVE
+============================================================
+
+For:
+
+    POST /supervisor-assignments/:id/approve
+
+the service must:
+
+1. Load the supervisor assignment.
+2. Load its Placement.
+3. Obtain:
+
+       placement.departmentId
+
+4. Verify the authenticated HOD owns that department through
+   HodProfile.
+5. Only then perform the approval transaction.
+
+Example:
+
+    HOD A → Department A
+    Assignment → Placement → Department A
+
+    RESULT: ALLOWED
+
+Example:
+
+    HOD A → Department A
+    Assignment → Placement → Department B
+
+    RESULT: FORBIDDEN
+
+The department check MUST happen server-side before changing the
+assignment status.
+
+============================================================
+8. REJECT
+============================================================
+
+For:
+
+    POST /supervisor-assignments/:id/reject
+
+apply the same department ownership rule.
+
+The HOD may reject only assignments belonging to the HOD's department.
+
+Existing Stage 11 validation must remain intact, including:
+
+- valid assignment state
+- required rejection/return reason
+- audit logging
+- transaction handling
+- existing RBAC
+
+Do not weaken existing validation.
+
+============================================================
+9. ADJUST
+============================================================
+
+For:
+
+    POST /supervisor-assignments/:id/adjust
+
+apply the same department ownership rule.
+
+The HOD may adjust only an assignment whose placement belongs to the
+HOD's department.
+
+Preserve the existing Stage 11 behavior:
+
+    PROPOSED → REJECTED
+    with adjustment note
+
+or, where already implemented:
+
+    APPROVED → CANCELLED
+    + create new approved assignment
+
+Do not redesign the adjustment workflow.
+
+The only objective here is to guarantee that the HOD performing the
+action owns the target placement's department.
+
+============================================================
+10. HOD LIST / READ SCOPE
+============================================================
+
+Review all HOD supervisor-assignment list/detail queries.
+
+A normal HOD should only receive data belonging to their department.
+
+For example:
+
+    HOD A
+    departmentId = DEPT_A
+
+must not receive:
+
+    Placement.departmentId = DEPT_B
+
+unless the existing specification explicitly defines that endpoint as
+cross-department administrative access.
+
+Do not create broader permissions.
+
+Prefer server-side filtering such as:
+
+    placement.departmentId = hodProfile.departmentId
+
+rather than retrieving all records and filtering them in JavaScript.
+
+This protects against accidental data leakage and improves efficiency.
+
+============================================================
+11. HOD PROFILE CREATION / ASSIGNMENT
+============================================================
+
+Determine how HOD users are currently created/seeded in the project.
+
+Implement the minimum required mechanism to associate an HOD with a
+department.
+
+If there is already an admin/user-management flow that is appropriate,
+integrate HodProfile creation there.
+
+If no such flow exists, provide a safe backend mechanism consistent
+with the current architecture.
+
+DO NOT create an unrestricted public endpoint that allows a user to
+assign themselves as HOD of any department.
+
+A normal user MUST NOT be able to choose their own HOD department.
+
+HOD department assignment must be controlled by an authorized
+administrative operation or trusted seed/setup process.
+
+============================================================
+12. MULTIPLE HODS
+============================================================
+
+Do NOT invent an unnecessary restriction that prevents multiple HOD
+users from belonging to the same department unless the existing
+requirements explicitly require one HOD per department.
+
+The critical invariant is:
+
+    each HOD profile identifies its department
+
+not:
+
+    each department can have only one HOD
+
+If the existing system needs multiple HODs for the same department,
+the schema must support it.
+
+============================================================
+13. HOD PROFILE DEACTIVATION
+============================================================
+
+Preserve historical records.
+
+If:
+
+    HodProfile.isActive = false
+
+the user must no longer be authorized to perform department-scoped
+HOD actions through that profile.
+
+Do NOT delete historical HodProfile records simply to deactivate
+access.
+
+Existing audit/history data must remain intact.
+
+============================================================
+14. DATABASE MIGRATION
+============================================================
+
+Create a proper Prisma migration for the new HOD department
+relationship.
+
+DO NOT manually modify the production database without a migration.
+
+Run:
+
+    npx prisma validate
+    npx prisma generate
+
+Then create/apply the migration using the repository's normal Prisma
+workflow.
+
+Verify that the migration works against the existing development
+database.
+
+Do NOT reset the database if that would destroy existing project data
+unless absolutely necessary and explicitly justified.
+
+============================================================
+15. EXISTING STAGE 11 HELPER
+============================================================
+
+Stage 11 currently contains a partial/stub concept:
+
+    assertHodDepartmentScope
+
+Replace the incomplete/stub behavior with the real database-backed
+authorization check.
+
+Do not leave comments such as:
+
+    TODO: implement later
+    department isolation deferred
+    HOD scope deferred
+
+after this fix.
+
+The Stage 11 security blocker must be fully resolved.
+
+============================================================
+16. SECURITY REQUIREMENTS
+============================================================
+
+The following must be true after implementation:
+
+A. HOD without HodProfile:
+
+    → cannot approve
+    → cannot reject
+    → cannot adjust
+    → cannot access department-scoped HOD assignment data
+
+B. HOD with inactive HodProfile:
+
+    → cannot perform HOD department actions
+
+C. HOD Department A + Placement Department A:
+
+    → allowed
+
+D. HOD Department A + Placement Department B:
+
+    → forbidden
+
+E. Non-HOD user with HodProfile:
+
+    → must not receive HOD permissions unless the existing RBAC
+      system explicitly grants them
+
+F. Student:
+
+    → cannot use HOD endpoints
+
+G. Academic Supervisor:
+
+    → cannot use HOD endpoints
+
+H. Company Supervisor:
+
+    → cannot use HOD endpoints
+
+I. Coordinator:
+
+    → retain existing Coordinator permissions
+    → do NOT accidentally restrict Coordinator to HOD department scope
+
+============================================================
+17. IDOR TESTING
+============================================================
+
+Add explicit cross-department security tests.
+
+Create at least two departments:
+
+    Department A
+    Department B
+
+Create:
+
+    HOD A → Department A
+    HOD B → Department B
+
+Create active placements:
+
+    Placement A → Department A
+    Placement B → Department B
+
+Create supervisor assignments for both placements.
+
+TEST 1:
+
+Authenticate as HOD A.
+
+Attempt:
+
+    approve Assignment A
+
+Expected:
+
+    SUCCESS
+
+TEST 2:
+
+Authenticate as HOD A.
+
+Attempt:
+
+    reject Assignment A
+
+Expected:
+
+    SUCCESS
+
+TEST 3:
+
+Authenticate as HOD A.
+
+Attempt:
+
+    adjust Assignment A
+
+Expected:
+
+    SUCCESS
+
+TEST 4:
+
+Authenticate as HOD A.
+
+Attempt:
+
+    approve Assignment B
+
+Expected:
+
+    FORBIDDEN
+
+TEST 5:
+
+Authenticate as HOD A.
+
+Attempt:
+
+    reject Assignment B
+
+Expected:
+
+    FORBIDDEN
+
+TEST 6:
+
+Authenticate as HOD A.
+
+Attempt:
+
+    adjust Assignment B
+
+Expected:
+
+    FORBIDDEN
+
+TEST 7:
+
+Authenticate as HOD B.
+
+Attempt:
+
+    approve Assignment A
+
+Expected:
+
+    FORBIDDEN
+
+TEST 8:
+
+Authenticate as HOD B.
+
+Attempt:
+
+    reject Assignment A
+
+Expected:
+
+    FORBIDDEN
+
+TEST 9:
+
+Authenticate as HOD B.
+
+Attempt:
+
+    adjust Assignment A
+
+Expected:
+
+    FORBIDDEN
+
+TEST 10:
+
+HOD A requests HOD assignment list.
+
+Expected:
+
+    Only Department A records are visible.
+
+TEST 11:
+
+HOD B requests HOD assignment list.
+
+Expected:
+
+    Only Department B records are visible.
+
+TEST 12:
+
+Create HOD without HodProfile.
+
+Attempt a HOD action.
+
+Expected:
+
+    FORBIDDEN
+
+TEST 13:
+
+Deactivate HodProfile.
+
+Attempt a HOD action.
+
+Expected:
+
+    FORBIDDEN
+
+TEST 14:
+
+Non-HOD user attempts HOD action.
+
+Expected:
+
+    FORBIDDEN
+
+============================================================
+18. REGRESSION TESTING
+============================================================
+
+Run all existing Stage 11 tests.
+
+The fix MUST NOT break:
+
+- Coordinator proposal
+- Coordinator reassignment
+- HOD approval
+- HOD rejection
+- HOD adjustment
+- Academic supervisor own assignment view
+- Student own supervisor view
+- workload calculation
+- reassignment history
+- audit logging
+- existing Stage 08 functionality
+- existing Stage 09 functionality
+- existing Stage 10 functionality
+
+Run the existing regression suites used by the repository.
+
+If an existing test assumes that any HOD can operate on any department,
+that test is now invalid and should be corrected to reflect the new
+security requirement.
+
+Do NOT weaken the new security rule to make an old insecure test pass.
+
+============================================================
+19. AUDIT LOGGING
+============================================================
+
+Preserve all existing Stage 11 audit events.
+
+A denied cross-department attempt should not modify the target
+assignment.
+
+If the existing security/audit architecture supports logging denied
+authorization attempts, use it consistently.
+
+Do not invent a completely new audit architecture.
+
+Successful actions must continue to produce their existing audit
+records.
+
+============================================================
+20. TRANSACTION SAFETY
+============================================================
+
+Preserve the existing Stage 11 transaction behavior.
+
+The authorization check must occur before the state-changing database
+operation.
+
+For approval/adjustment/reassignment workflows:
+
+    authenticate
+        ↓
+    authorize role
+        ↓
+    load target resource
+        ↓
+    determine target department from database
+        ↓
+    verify HOD department ownership
+        ↓
+    validate workflow state
+        ↓
+    transaction
+        ↓
+    modify state
+        ↓
+    audit
+
+Do not trust departmentId sent by the frontend.
+
+============================================================
+21. API RESPONSE BEHAVIOR
+============================================================
+
+Follow the existing project's error envelope and authorization
+conventions.
+
+Do not leak another department's internal data in a forbidden
+response.
+
+For a cross-department target, use the existing authorization behavior
+used by the project.
+
+Do not return:
+
+    target department name
+    target student's identity
+    supervisor information
+    internal assignment information
+
+to an unauthorized HOD merely to explain why access was denied.
+
+============================================================
+22. NO FRONTEND
+============================================================
+
+This fix is BACKEND + DATABASE + TESTS + DOCUMENTATION only.
+
+Do NOT implement React pages.
+
+Do NOT redesign dashboards.
+
+Do NOT add HOD department dropdowns to the frontend.
+
+Do NOT start Stage 12.
+
+============================================================
+23. DOCUMENTATION
+============================================================
+
+Update the Stage 11 implementation/security documentation.
+
+Remove the previous statement that:
+
+    HOD department isolation is deferred
+
+Replace it with the implemented behavior.
+
+Document:
+
+    HOD → HodProfile → Department
+
+and explain that HOD actions are restricted to placements belonging
+to the HOD's assigned department.
+
+Document the security invariant:
+
+    A HOD may approve, reject, adjust, view, or otherwise manage
+    department-scoped supervisor assignments only when the target
+    placement belongs to the HOD's active assigned department.
+
+============================================================
+24. ACCEPTANCE CRITERIA
+============================================================
+
+This fix is COMPLETE only when ALL of the following are true:
+
+[ ] HodProfile exists in the Prisma schema.
+
+[ ] HodProfile has a persistent department relationship.
+
+[ ] HOD department ownership is database-backed.
+
+[ ] Active HOD status is checked.
+
+[ ] HOD role is checked.
+
+[ ] HOD approval is department-scoped.
+
+[ ] HOD rejection is department-scoped.
+
+[ ] HOD adjustment is department-scoped.
+
+[ ] HOD list/read scope is department-scoped.
+
+[ ] Cross-department HOD access is rejected.
+
+[ ] HOD without HodProfile cannot perform HOD actions.
+
+[ ] Inactive HodProfile cannot perform HOD actions.
+
+[ ] Client-provided departmentId cannot bypass authorization.
+
+[ ] Target department is derived from the server-side Placement.
+
+[ ] Prisma migration is created and applied successfully.
+
+[ ] Prisma validate passes.
+
+[ ] Prisma generate passes.
+
+[ ] Existing Stage 11 tests pass.
+
+[ ] New cross-department security tests pass.
+
+[ ] Stage 08 regression passes.
+
+[ ] Stage 09 regression passes.
+
+[ ] Stage 10 regression passes.
+
+[ ] No unrelated schema redesign was introduced.
+
+[ ] No frontend code was introduced.
+
+[ ] No Stage 12 work was started.
+
+[ ] Stage 11 documentation no longer lists HOD department isolation
+    as deferred.
+
+============================================================
+25. REQUIRED FINAL REPORT
+============================================================
+
+When finished, DO NOT simply say "done".
+
+Provide a concise but complete implementation report containing:
+
+1. Files changed
+2. Prisma schema changes
+3. Migration name
+4. HOD → Department authorization implementation
+5. Endpoints protected
+6. HOD list/read filtering implemented
+7. Security tests added
+8. Regression tests executed
+9. Exact test results:
+       passed / failed
+10. Any remaining limitations
+11. Confirmation that Stage 12 was NOT started
+
+If any acceptance criterion cannot be completed, STOP and clearly
+report it instead of silently bypassing the requirement.
+
+============================================================
+END OF STAGE 11 FIX
+============================================================

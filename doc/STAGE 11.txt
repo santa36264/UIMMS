@@ -1,0 +1,1042 @@
+STAGE 11 — ACADEMIC SUPERVISOR ASSIGNMENT & WORKLOAD MANAGEMENT
+================================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+STACK:
+React + Node.js/Express + MySQL + Prisma
+
+STAGE:
+11
+
+PREVIOUS STAGES:
+01–10 completed.
+
+IMPORTANT:
+Do NOT rebuild previous stages.
+Do NOT start Stage 12.
+Do NOT implement unrelated internship lifecycle modules.
+
+================================================================
+1. STAGE OBJECTIVE
+================================================================
+
+Implement the Academic Supervisor Assignment workflow.
+
+The real-world workflow is:
+
+ACTIVE PLACEMENT
+        ↓
+COORDINATOR PROPOSES ACADEMIC SUPERVISOR
+        ↓
+HOD REVIEWS PROPOSAL
+        ↓
+HOD MAY APPROVE OR ADJUST
+        ↓
+HOD APPROVES
+        ↓
+ACADEMIC SUPERVISOR ASSIGNMENT BECOMES ACTIVE
+        ↓
+ACADEMIC SUPERVISOR CAN MONITOR ASSIGNED STUDENT
+
+This stage is primarily a BACKEND/API implementation stage.
+
+Do NOT implement:
+
+- Daily logbook
+- Weekly reports
+- Attendance
+- Supervision visits
+- Company evaluation
+- Academic evaluation
+- Final grading
+- Defense
+- Dashboards
+- Analytics
+- Notifications redesign
+
+Those belong to later stages.
+
+================================================================
+2. FIRST: INSPECT THE EXISTING SYSTEM
+================================================================
+
+Before coding, inspect the actual existing implementation.
+
+Inspect:
+
+- Prisma schema
+- Placement
+- PlacementStatus
+- PlacementStatusHistory
+- StudentProfile
+- AcademicSupervisorProfile
+- SupervisorAssignment
+- User
+- UserRoleAssignment
+- Department
+- Organization
+- CompanySupervisorProfile
+- AuditLog
+- Stage 05 API specification
+- Stage 07 security/authorization implementation
+- Stage 08 organization/supervisor implementation
+- Stage 09 placement implementation
+- Stage 10 company acceptance/activation implementation
+- Existing routes/controllers/services/validators
+- Existing test structure
+
+Do NOT assume field names or relation names.
+
+Use the actual current schema.
+
+If the current schema already supports the required functionality, extend it.
+
+Do not create duplicate models.
+
+================================================================
+3. REAL-WORLD BUSINESS RULE
+================================================================
+
+Academic supervisor assignment is NOT the same as company supervision.
+
+There are two different supervision relationships:
+
+COMPANY SUPERVISOR
+- Represents the host organization.
+- Supervises the student's workplace activities.
+
+ACADEMIC SUPERVISOR
+- Represents the university.
+- Monitors the student's internship academically.
+
+Do not mix these relationships.
+
+One student/placement may have:
+
+- One current academic supervisor
+- One company supervisor through the organization
+
+while historical academic assignments must remain traceable.
+
+================================================================
+4. ELIGIBILITY FOR ASSIGNMENT
+================================================================
+
+Academic supervisor assignment should only begin for a placement that has reached the appropriate confirmed/active state.
+
+Do NOT assign an academic supervisor merely because:
+
+- Placement request was submitted
+- Placement request was approved
+- Support letter was generated
+- Company acceptance was submitted
+
+The placement must satisfy the existing Stage 10 activation workflow.
+
+Use the actual PlacementStatus values in the current schema.
+
+Do not invent new enum values.
+
+If the current state model does not provide a valid state for this prerequisite:
+
+STOP and report the blocker.
+
+================================================================
+5. COORDINATOR PROPOSAL
+================================================================
+
+The Coordinator is responsible for proposing an academic supervisor.
+
+The proposal must be associated with the appropriate:
+
+- Student
+- Placement
+- Academic supervisor
+- Department/program context where available
+
+The Coordinator should only be able to propose eligible academic supervisors.
+
+A proposal must not automatically become an approved assignment.
+
+The proposal should have a controlled lifecycle.
+
+Conceptually:
+
+PROPOSED
+    ↓
+UNDER_HOD_REVIEW
+    ↓
+APPROVED
+
+or:
+
+PROPOSED
+    ↓
+UNDER_HOD_REVIEW
+    ↓
+REJECTED / RETURNED
+
+Use existing schema/status structures where possible.
+
+Do not invent status enums if an existing structure can represent the workflow.
+
+================================================================
+6. HOD REVIEW
+================================================================
+
+The HOD is the approval authority for academic supervisor assignment.
+
+The HOD must be able to:
+
+- View pending proposals within the HOD's authorized department scope
+- Review proposed academic supervisor
+- Review relevant workload information
+- Approve the proposal
+- Reject/return the proposal
+- Adjust the proposed academic supervisor before approval where permitted
+
+Important:
+
+Coordinator proposes.
+
+HOD decides.
+
+Do not allow Coordinator to directly finalize an assignment.
+
+Do not give Coordinator HOD approval authority.
+
+================================================================
+7. HOD ADJUSTMENT
+================================================================
+
+The real workflow allows the HOD to change the proposed supervisor.
+
+Example:
+
+Coordinator proposes:
+
+Student A → Supervisor X
+
+HOD reviews workload and decides:
+
+Student A → Supervisor Y
+
+The final approved assignment must be Supervisor Y.
+
+The system should preserve the fact that Supervisor X was originally proposed where the existing schema supports historical/audit tracking.
+
+Do not silently overwrite important history.
+
+The audit log should make the decision traceable.
+
+================================================================
+8. ACADEMIC SUPERVISOR ELIGIBILITY
+================================================================
+
+An academic supervisor must be an appropriate university user/profile according to the existing AcademicSupervisorProfile model.
+
+Check the existing schema for available information such as:
+
+- Department
+- Program
+- Specialization
+- Employment/active status
+- User account status
+
+Do not invent new eligibility criteria that are not supported by the existing system.
+
+At minimum:
+
+- Inactive users must not receive new assignments.
+- A user without the required academic-supervisor role/profile must not be assigned.
+- Cross-department assignment must follow the existing university structure and authorization rules.
+
+If the current schema cannot determine some eligibility factor, do not invent it.
+
+Document the limitation.
+
+================================================================
+9. WORKLOAD MANAGEMENT
+================================================================
+
+IMPORTANT:
+
+Do NOT hard-code:
+
+- 3 students
+- 4 students
+- 3–4 students
+- Any fixed supervisor workload limit
+
+The previously discussed 3–4 students is a typical real-world workload example, NOT a universal business rule.
+
+The system should use a configurable workload mechanism if one already exists.
+
+First inspect the schema/configuration.
+
+If there is an existing configuration mechanism, use it.
+
+If there is no workload configuration mechanism:
+
+DO NOT automatically modify the Prisma schema.
+
+Instead:
+
+1. Implement safe current workload counting.
+2. Prevent obviously invalid assignments such as assigning inactive supervisors.
+3. Document that configurable workload limits require a future configuration decision/schema addition.
+
+If a current configuration field already exists, use it.
+
+================================================================
+10. WORKLOAD CALCULATION
+================================================================
+
+Workload should be based on CURRENT ACTIVE academic assignments, not historical assignments.
+
+Historical assignments must not continue increasing current workload.
+
+Example:
+
+Supervisor A has:
+
+2025/2026:
+- 4 completed students
+
+2026/2027:
+- 2 active students
+
+Current workload = 2
+
+not 6.
+
+Use the existing academic-year/semester/placement relationships appropriately.
+
+Avoid N+1 database queries when listing many supervisors.
+
+Where practical, calculate workload using database aggregation/count queries.
+
+================================================================
+11. REASSIGNMENT
+================================================================
+
+Academic supervisor reassignment must preserve history.
+
+Example:
+
+Student A
+    ↓
+Supervisor X
+    ↓
+Later reassigned
+    ↓
+Supervisor Y
+
+Do NOT delete Supervisor X's assignment record.
+
+Instead:
+
+- Preserve historical assignment
+- End/deactivate the previous assignment according to the existing schema
+- Create or activate the new assignment
+- Record the reason where the existing schema supports it
+- Create an audit event
+
+Only one academic supervisor should be CURRENT/ACTIVE for a placement at a time.
+
+If the existing SupervisorAssignment model supports this, use it.
+
+If it does not support the required historical/current distinction:
+
+STOP and report the exact schema limitation before modifying the schema.
+
+================================================================
+12. IMPORTANT SUPERVISORASSIGNMENT INSPECTION
+================================================================
+
+Stage 04 intentionally removed the unique:
+
+[placementId]
+
+constraint from SupervisorAssignment.
+
+This was done so reassignment history can exist.
+
+Do NOT reintroduce that unique constraint.
+
+Verify that the implementation still allows:
+
+Placement → multiple historical SupervisorAssignment records
+
+while enforcing:
+
+Placement → maximum one CURRENT/ACTIVE academic supervisor.
+
+Use service-level validation if necessary.
+
+================================================================
+13. ASSIGNMENT STATUS
+================================================================
+
+Inspect the actual SupervisorAssignment model.
+
+Use existing fields/statuses if available.
+
+Do not casually add new enum values.
+
+Conceptually, the lifecycle should distinguish:
+
+- Proposed
+- Pending HOD review
+- Approved/current
+- Reassigned/inactive/replaced
+
+But the implementation must follow the ACTUAL existing schema.
+
+If a status is represented differently in the existing model, follow that architecture.
+
+================================================================
+14. API DESIGN
+================================================================
+
+Follow the Stage 05 API conventions.
+
+Use:
+
+- Existing authentication middleware
+- Existing RBAC middleware
+- Existing validation
+- Existing error envelope
+- Existing pagination
+- Existing audit mechanism
+- Existing route naming conventions
+
+The functionality should include APIs equivalent to:
+
+COORDINATOR:
+
+- List eligible academic supervisors
+- View supervisor workload
+- Propose assignment
+- View assignment proposals
+- View proposal details
+
+HOD:
+
+- List pending proposals
+- View proposal details
+- Approve proposal
+- Reject/return proposal
+- Adjust proposed supervisor where permitted
+- View supervisor workload
+
+ACADEMIC SUPERVISOR:
+
+- View own active assignments
+- View own assigned students
+
+STUDENT:
+
+- View their own current academic supervisor
+
+Do not blindly create these exact routes.
+
+Inspect Stage 05 and existing route conventions first.
+
+Use the project's established URL structure.
+
+================================================================
+15. AUTHORIZATION
+================================================================
+
+COORDINATOR:
+
+Can:
+
+- View eligible supervisors
+- View workload
+- Create proposals
+- View proposals within authorized university scope
+
+Cannot:
+
+- Approve own proposal
+- Finalize HOD decision
+- Access unrelated department data if scope rules prohibit it
+
+HOD:
+
+Can:
+
+- Review proposals in authorized department scope
+- Adjust proposed supervisor
+- Approve
+- Reject/return
+
+ACADEMIC SUPERVISOR:
+
+Can:
+
+- View their own assignments
+- View students assigned to them
+
+Cannot:
+
+- Assign themselves
+- Approve their own assignment
+- Modify another supervisor's assignments
+
+STUDENT:
+
+Can:
+
+- View own current academic supervisor
+- View own assignment status
+
+Cannot:
+
+- Create academic supervisor assignments
+- Approve assignments
+- Change supervisors
+
+COMPANY SUPERVISOR:
+
+Cannot manage academic supervisor assignments.
+
+Do not give company supervisors university assignment-management permissions.
+
+================================================================
+16. DEPARTMENT SCOPE / HOD ISOLATION
+================================================================
+
+This is critical.
+
+HOD A must not be able to approve or modify proposals belonging to HOD B's department.
+
+Test IDOR by changing:
+
+- proposal ID
+- placement ID
+- student ID
+- supervisor ID
+
+Authorization must be checked server-side.
+
+Do not rely on frontend filtering.
+
+Unauthorized resources should follow the existing Stage 07 safe-response behavior.
+
+================================================================
+17. STUDENT ACCESS
+================================================================
+
+A student may only see their own assignment.
+
+Student A must not be able to access:
+
+Student B's:
+
+- placement
+- academic supervisor
+- proposal
+- workload information
+- assignment history
+
+through ID manipulation.
+
+Test this explicitly.
+
+================================================================
+18. ACADEMIC SUPERVISOR ACCESS
+================================================================
+
+Academic supervisors must only see students currently assigned to them or historically associated with them according to the existing scope model.
+
+They must not receive access to all students.
+
+Example:
+
+Supervisor A assigned to Student 1.
+
+Supervisor A requests:
+
+/students/2
+
+If Student 2 is not within their authorized scope:
+
+DENY.
+
+Do not leak private student information.
+
+================================================================
+19. TRANSACTIONS
+================================================================
+
+HOD approval must be transactional.
+
+Approval may require:
+
+1. Validate proposal
+2. Verify current placement state
+3. Verify supervisor eligibility
+4. Verify current workload
+5. End any conflicting active assignment if applicable
+6. Create/update approved assignment
+7. Update proposal state
+8. Create audit log
+
+These operations must not leave the database in a partially updated state.
+
+Use Prisma transaction support.
+
+================================================================
+20. CONCURRENCY
+================================================================
+
+Protect against two HOD/coordinator requests attempting to assign different supervisors simultaneously.
+
+Example:
+
+Two requests attempt:
+
+Student A → Supervisor X
+
+and:
+
+Student A → Supervisor Y
+
+The system must not end with two active academic supervisors.
+
+Re-check current state inside the transaction.
+
+Use the existing database capabilities and service-level safeguards.
+
+Do not rely only on frontend disabling buttons.
+
+================================================================
+21. AUDIT LOGGING
+================================================================
+
+Audit sensitive actions.
+
+At minimum:
+
+- Assignment proposal created
+- Proposal reviewed
+- Supervisor changed by HOD
+- Assignment approved
+- Assignment rejected/returned
+- Previous supervisor assignment ended
+- New supervisor assignment activated
+
+Do not log passwords, access tokens, refresh tokens, or secrets.
+
+Audit records should identify the actor and affected resource using the existing audit architecture.
+
+================================================================
+22. VALIDATION
+================================================================
+
+Use the existing Zod validation architecture.
+
+Validate:
+
+- Placement exists
+- Placement is eligible
+- Student belongs to placement
+- Academic supervisor exists
+- Academic supervisor is active
+- Academic supervisor has correct role/profile
+- Proposal is in a valid state
+- HOD has authority over the department
+- Assignment does not create duplicate active supervisor assignments
+- Reassignment is valid
+- Required rejection reason is supplied when applicable
+
+Never trust frontend validation.
+
+================================================================
+23. API ERROR HANDLING
+================================================================
+
+Use the existing Stage 05 error envelope.
+
+Do not introduce a second error format.
+
+Examples:
+
+- Unauthorized → existing 401 behavior
+- Forbidden → existing 403 behavior
+- Resource outside scope → existing safe 404 behavior
+- Invalid workflow transition → existing validation/business-rule error
+- Duplicate active assignment → existing conflict/business-rule error
+- Invalid supervisor → existing validation/business-rule error
+
+Use the project's established error codes where they already exist.
+
+================================================================
+24. DATABASE CHANGES
+================================================================
+
+DO NOT change Prisma schema unless there is a genuine blocker.
+
+First inspect whether:
+
+SupervisorAssignment
+
+already supports:
+
+- proposal/current assignment
+- historical assignment
+- supervisor relation
+- placement relation
+- timestamps/status
+
+If the current schema supports Stage 11:
+
+NO MIGRATION.
+
+If a schema change is genuinely unavoidable:
+
+STOP.
+
+Report:
+
+1. Exact schema limitation
+2. Affected model
+3. Required field/relation
+4. Why service-level logic cannot solve it
+5. Proposed migration
+
+Do not apply the migration until instructed.
+
+================================================================
+25. FRONTEND
+================================================================
+
+Do NOT implement full React pages in Stage 11.
+
+Backend/API is the primary implementation target.
+
+Do not create:
+
+- supervisor dashboard
+- HOD dashboard
+- coordinator dashboard
+- student dashboard
+
+If a minimal frontend change is absolutely required to prevent an existing flow from breaking, make only the smallest safe change and report it.
+
+================================================================
+26. TESTING
+================================================================
+
+Create a dedicated Stage 11 integration/smoke test suite.
+
+Minimum target:
+
+40 assertions.
+
+Test at least:
+
+A. Authentication
+- Unauthenticated request denied
+- Valid coordinator access
+- Valid HOD access
+- Valid academic supervisor access
+- Valid student access
+
+B. Placement eligibility
+- Active placement eligible
+- Non-active placement rejected
+- Invalid placement rejected
+
+C. Supervisor eligibility
+- Active academic supervisor accepted
+- Inactive supervisor rejected
+- Non-academic-supervisor rejected
+- Invalid supervisor rejected
+
+D. Coordinator proposal
+- Valid proposal succeeds
+- Duplicate/current assignment prevented
+- Unauthorized role denied
+- Invalid placement denied
+
+E. HOD review
+- HOD can view authorized proposals
+- HOD cannot view another department's proposal
+- HOD can approve
+- HOD can reject/return
+- Rejection requires reason where applicable
+- HOD can adjust supervisor
+- Coordinator cannot approve
+
+F. Assignment
+- Approved assignment becomes active/current
+- Student can see own supervisor
+- Academic supervisor can see assigned student
+- Unassigned supervisor cannot see student
+- Student cannot access another student's assignment
+
+G. Workload
+- Current workload calculated correctly
+- Historical assignments do not count as current workload
+- Inactive supervisor cannot receive assignment
+- Multiple students can be assigned appropriately
+
+H. Reassignment
+- Previous assignment preserved
+- New assignment created/activated
+- Only one active academic supervisor remains
+- Audit record created
+
+I. Security / IDOR
+- Fake proposal ID
+- Fake placement ID
+- Another student ID
+- Another department proposal
+- Another supervisor's assignment
+
+J. Regression
+- Stage 08 tests pass
+- Stage 09 tests pass
+- Stage 10 tests pass
+
+================================================================
+27. REGRESSION REQUIREMENT
+================================================================
+
+Do not break Stages 01–10.
+
+Run:
+
+- Prisma validation
+- Prisma generate
+- Node syntax checks
+- Existing test suite
+- Stage 08 tests
+- Stage 09 tests
+- Stage 10 tests
+- Stage 11 tests
+
+If an old test fails:
+
+1. Determine whether Stage 11 caused it.
+2. Fix Stage 11 regression if appropriate.
+3. Do not disable or delete old tests.
+
+If an old test has a known pre-existing problem, document it clearly.
+
+================================================================
+28. WORKLOAD LIMIT POLICY
+================================================================
+
+IMPORTANT:
+
+Do not invent a fixed workload number.
+
+Do not write:
+
+MAX_STUDENTS = 4
+
+or:
+
+MAX_STUDENTS = 3
+
+unless such a value already exists in the project's confirmed configuration.
+
+The university has not confirmed a universal fixed maximum.
+
+The system should therefore support workload visibility without pretending that an unconfirmed number is university policy.
+
+If an existing configurable limit exists, use it.
+
+Otherwise document:
+
+"Supervisor workload limit remains configurable/deferred pending university policy confirmation."
+
+================================================================
+29. ACADEMIC YEAR
+================================================================
+
+Supervisor assignments must preserve academic-year context where supported by the existing schema.
+
+Do not mix historical assignments from different academic years when determining current workload.
+
+Example:
+
+Academic Year 2025/2026:
+Supervisor A → 5 students
+
+Academic Year 2026/2027:
+Supervisor A → 2 students
+
+Current workload for 2026/2027 = 2 active students.
+
+Historical workload may still be displayed separately if useful.
+
+================================================================
+30. DOCUMENTATION
+================================================================
+
+Create:
+
+docs/implementation/stage-11.md
+
+Document:
+
+- Objective
+- Workflow
+- Roles
+- Authorization
+- Eligibility rules
+- Workload calculation
+- Proposal lifecycle
+- HOD approval
+- HOD adjustment
+- Reassignment
+- Historical assignment handling
+- API endpoints
+- Validation
+- Security/IDOR protection
+- Transactions
+- Concurrency
+- Audit logging
+- Tests
+- Regression results
+- Known limitations
+- Deferred university policy decisions
+
+Clearly distinguish:
+
+CONFIRMED SYSTEM RULES
+
+from:
+
+CONFIGURABLE / NOT YET CONFIRMED UNIVERSITY POLICIES.
+
+================================================================
+31. DO NOT IMPLEMENT
+================================================================
+
+Do NOT implement:
+
+- Daily logbook
+- Weekly reports
+- Attendance
+- Academic supervision visits
+- Company evaluation
+- Academic evaluation
+- Grade calculation
+- Defense
+- Final result
+- Dashboards
+- Analytics
+- Full frontend assignment UI
+- Notification redesign
+
+STOP at Stage 11.
+
+================================================================
+32. FINAL VERIFICATION CHECKLIST
+================================================================
+
+Before declaring Stage 11 complete:
+
+[ ] Existing schema inspected
+[ ] SupervisorAssignment inspected
+[ ] Stage 04 historical-assignment decision preserved
+[ ] Active placement prerequisite enforced
+[ ] Coordinator proposal implemented
+[ ] HOD review implemented
+[ ] HOD adjustment supported where schema permits
+[ ] Coordinator cannot approve
+[ ] HOD department scope enforced
+[ ] Student scope enforced
+[ ] Academic supervisor scope enforced
+[ ] Company supervisor cannot manage academic assignments
+[ ] Inactive supervisors cannot receive assignments
+[ ] Current workload calculated correctly
+[ ] No hard-coded 3/4 student limit
+[ ] Academic-year context respected
+[ ] Reassignment preserves history
+[ ] Only one current academic supervisor per placement
+[ ] Audit logging implemented
+[ ] Transactions used for approval/reassignment
+[ ] Concurrency protections implemented
+[ ] IDOR tests pass
+[ ] At least 40 Stage 11 assertions executed
+[ ] Stage 08 regression passes
+[ ] Stage 09 regression passes
+[ ] Stage 10 regression passes
+[ ] Prisma validation passes
+[ ] Prisma generate passes
+[ ] Node syntax checks pass
+[ ] docs/implementation/stage-11.md created
+[ ] No unrelated features implemented
+[ ] Stage 12 NOT started
+
+================================================================
+33. STOP CONDITION
+================================================================
+
+If you discover a conflict between:
+
+- Current Prisma schema
+- Stage 05 API contract
+- Stage 07 security rules
+- Stage 08 implementation
+- Stage 09 implementation
+- Stage 10 implementation
+- This Stage 11 specification
+
+DO NOT silently choose a solution.
+
+STOP and report:
+
+1. The conflict
+2. Affected files/models
+3. Why it matters
+4. Safest proposed solution
+
+If a Prisma schema change is required, STOP before migration.
+
+================================================================
+34. FINAL REPORT
+================================================================
+
+When finished, provide:
+
+STAGE 11 — FINAL REPORT
+
+1. Implementation Summary
+2. Academic Supervisor Assignment Workflow
+3. Coordinator Proposal Workflow
+4. HOD Review/Adjustment/Approval
+5. Assignment State Management
+6. Workload Calculation
+7. Reassignment & History
+8. API Endpoints Added/Changed
+9. Authorization Rules
+10. Database Changes
+11. Validation Rules
+12. Security / IDOR Protection
+13. Transactions & Concurrency
+14. Audit Logging
+15. Tests Executed
+16. Test Results
+17. Regression Results
+18. Prisma/Build/Runtime Results
+19. Documentation Created
+20. Known Limitations
+21. Deferred University Policy Decisions
+22. Files Created/Modified
+
+Then:
+
+STOP.
+
+DO NOT START STAGE 12.

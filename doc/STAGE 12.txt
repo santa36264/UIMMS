@@ -1,0 +1,1553 @@
+STAGE 12 — INTERNSHIP PROGRESS MONITORING, DIGITAL LOGBOOK & ACADEMIC SUPERVISION
+University Internship Management and Monitoring System (UIMMS)
+
+============================================================
+1. OBJECTIVE
+============================================================
+
+Implement the backend/API workflow for monitoring an ACTIVE internship
+after academic supervisor assignment.
+
+This stage covers:
+
+1. Daily internship activity logging
+2. Weekly report creation and submission
+3. Company supervisor weekly review/approval
+4. Academic supervisor monitoring
+5. Academic supervision visits
+6. Attendance recording
+7. Progress/status visibility
+8. Appropriate audit logging
+9. Strict role/resource authorization
+10. Security and IDOR protection
+
+The workflow should support the real-world internship process where:
+
+    Student
+       ↓
+    records daily activities
+       ↓
+    weekly report
+       ↓
+    Company Supervisor reviews/signs
+       ↓
+    Academic Supervisor monitors
+       ↓
+    Academic Supervisor records visits/monitoring
+
+============================================================
+2. IMPORTANT SCOPE RULE
+============================================================
+
+This is a BACKEND/API + DATABASE VALIDATION + TESTS stage.
+
+Do NOT implement React frontend pages.
+
+Do NOT implement final company evaluation.
+
+Do NOT implement academic/final grading.
+
+Do NOT implement defense.
+
+Do NOT implement final result calculation.
+
+Do NOT implement document generation unless an existing document
+workflow is strictly required by the already implemented architecture.
+
+Do NOT redesign authentication.
+
+Do NOT redesign RBAC.
+
+Do NOT redesign Organization, Placement, or SupervisorAssignment.
+
+Do NOT start Stage 13.
+
+============================================================
+3. SOURCE OF TRUTH
+============================================================
+
+Before modifying code:
+
+1. Inspect the existing Prisma schema.
+2. Inspect Placement and PlacementStatus.
+3. Inspect SupervisorAssignment.
+4. Inspect StudentProfile.
+5. Inspect CompanySupervisorProfile.
+6. Inspect AcademicSupervisorProfile.
+7. Inspect existing authorization/resource-scope helpers.
+8. Inspect existing audit service.
+9. Inspect existing API conventions.
+10. Inspect Stage 07 security implementation.
+11. Inspect Stage 08–11 services/routes/tests.
+12. Inspect existing models:
+       DailyActivity
+       WeeklyReport
+       AttendanceRecord
+       SupervisionVisit
+13. Inspect existing enums and relations before writing new schema.
+
+The repository is the source of truth.
+
+DO NOT invent duplicate models when an existing model already supports
+the requirement.
+
+============================================================
+4. EXISTING DATA MODELS
+============================================================
+
+The existing database already contains models for:
+
+    DailyActivity
+    WeeklyReport
+    AttendanceRecord
+    SupervisionVisit
+
+Use these existing models if their structure supports the required
+workflow.
+
+If a schema deficiency is discovered, make the smallest necessary
+schema change.
+
+Do NOT redesign unrelated tables.
+
+Do NOT create duplicate versions of these models.
+
+Before changing the schema, verify the existing fields and relations.
+
+============================================================
+5. ACTIVE PLACEMENT REQUIREMENT
+============================================================
+
+Internship progress activities belong to a Placement.
+
+Only an ACTIVE Placement may receive normal internship progress data.
+
+The server must verify:
+
+    Placement exists
+    AND
+    Placement.status = ACTIVE
+
+before allowing normal:
+
+    daily activity creation
+    weekly report creation/submission
+    attendance recording
+    academic supervision activity
+
+Do not rely on the frontend to determine whether a placement is active.
+
+Historical records must remain readable after an internship leaves
+ACTIVE status.
+
+Do not delete historical logbook, attendance, weekly report, or visit
+records when a placement changes status.
+
+============================================================
+6. ROLE MODEL
+============================================================
+
+Use the existing five roles:
+
+    STUDENT
+    COMPANY_SUPERVISOR
+    COORDINATOR
+    ACADEMIC_SUPERVISOR
+    HOD
+
+Do not invent new roles.
+
+Expected responsibilities:
+
+STUDENT:
+- create daily activities for own active placement
+- view own daily activities
+- create weekly reports for own placement
+- submit weekly reports
+- view weekly report status
+- record own attendance where permitted by the existing design
+- view own attendance
+- view academic supervision visits concerning own placement
+
+COMPANY_SUPERVISOR:
+- view only authorized UIMMS placements/students belonging to their
+  organization
+- review weekly reports for their assigned/authorized students
+- approve/sign weekly reports
+- reject/return weekly reports with a reason
+- view relevant daily activities
+- view attendance where authorized
+
+ACADEMIC_SUPERVISOR:
+- view only placements for which they have an APPROVED
+  SupervisorAssignment
+- view student progress
+- view daily activities
+- view weekly reports
+- record supervision visits
+- update supervision/monitoring information
+- view attendance
+
+COORDINATOR:
+- administrative monitoring access according to existing
+  Coordinator permissions
+- view internship progress across authorized placements
+- view weekly reports, attendance, and supervision information
+- must not automatically receive HOD-only authority
+
+HOD:
+- retain existing department-scoped access rules
+- view internship monitoring information for their department
+  where appropriate
+- do not expand HOD write permissions without explicit requirement
+
+Do not grant broader access simply because a role is an administrator.
+
+============================================================
+7. STUDENT DAILY ACTIVITY
+============================================================
+
+Implement API support for a student to create a daily activity.
+
+A daily activity should belong to:
+
+    Placement
+    Student
+
+The server must derive the authenticated student's identity from the
+authenticated session.
+
+The student must NOT be able to submit another student's ID to create
+an activity for that student.
+
+Required conceptual data:
+
+    activity date
+    description/activity details
+    optional learning/outcome information if already supported
+    placementId
+    createdAt
+    updatedAt
+
+Use the existing schema fields if already available.
+
+Do not invent unnecessary fields.
+
+============================================================
+8. DAILY ACTIVITY DATE VALIDATION
+============================================================
+
+The system must validate activity dates against the placement context.
+
+At minimum:
+
+1. The placement must exist.
+2. The student must own the placement.
+3. The placement must be ACTIVE for creating a new activity.
+4. The activity date must be a valid date.
+5. The activity date must not be arbitrarily far outside the internship
+   period if the existing Placement model provides authoritative
+   start/end dates.
+
+IMPORTANT:
+
+Do NOT hard-code a universal internship duration such as:
+
+    45 days
+
+Internship duration varies by department/program and has not been
+confirmed as a universal policy.
+
+If the Placement has configured start/end dates, use those dates.
+
+If no end date is available, do not invent one.
+
+============================================================
+9. DAILY ACTIVITY DUPLICATES
+============================================================
+
+Inspect the existing DailyActivity schema before deciding whether one
+or multiple activities may exist for the same day.
+
+Do NOT impose:
+
+    one activity per day
+
+unless the existing specification/schema explicitly requires it.
+
+Real internships may require multiple activity entries on one day.
+
+If the existing model supports multiple daily entries, preserve that
+behavior.
+
+============================================================
+10. DAILY ACTIVITY EDITING
+============================================================
+
+Students may edit their own daily activities only while they remain
+editable under the existing workflow.
+
+Do NOT allow editing another student's activity.
+
+If a daily activity has already been incorporated into a submitted or
+approved weekly report, carefully preserve historical integrity.
+
+Do not silently alter an approved historical record.
+
+If the existing schema does not contain an explicit immutable/locked
+field, use the smallest safe workflow supported by the current models.
+
+Do not invent a complex versioning system unless required.
+
+============================================================
+11. DAILY ACTIVITY DELETION
+============================================================
+
+Do not provide unrestricted deletion of historical internship
+activity.
+
+If deletion is supported, it must be limited to the student's own
+editable/unsubmitted activity.
+
+Once the activity is part of an approved weekly report, it must not be
+silently deleted.
+
+Preserve audit/history.
+
+============================================================
+12. WEEKLY REPORT
+============================================================
+
+Implement the WeeklyReport workflow using the existing model.
+
+A WeeklyReport belongs to:
+
+    Placement
+    weekNumber
+
+The existing Stage 04 database rule requires:
+
+    unique(placementId, weekNumber)
+
+Therefore there must be no duplicate weekly report for the same
+placement and week number.
+
+Use the existing unique constraint rather than creating a second
+duplicate mechanism.
+
+============================================================
+13. WEEK NUMBER
+============================================================
+
+Week numbering must be deterministic and server-validated.
+
+Do NOT allow arbitrary negative/zero/invalid week numbers.
+
+Use the placement start date if the existing schema provides it.
+
+Do NOT hard-code a maximum number of weeks because internship duration
+varies by program/department.
+
+If the placement start date is unavailable, do not invent a duration
+policy.
+
+============================================================
+14. WEEKLY REPORT CONTENT
+============================================================
+
+A weekly report should aggregate or reference the student's daily
+activities for that week.
+
+Use the existing WeeklyReport and DailyActivity relations.
+
+The system should allow the student to provide any report-level fields
+already supported by the schema.
+
+Do not invent a large new reporting structure.
+
+The important relationship is:
+
+    Placement
+       ↓
+    Week N
+       ↓
+    Daily Activities
+       ↓
+    Weekly Report
+
+============================================================
+15. WEEKLY REPORT WORKFLOW
+============================================================
+
+Implement a controlled workflow.
+
+The exact existing enum/state fields must be inspected first.
+
+Conceptually the workflow should support:
+
+    DRAFT
+      ↓
+    SUBMITTED
+      ↓
+    COMPANY_REVIEW
+      ↓
+    APPROVED
+
+and:
+
+    COMPANY_REVIEW
+      ↓
+    RETURNED/REJECTED
+      ↓
+    STUDENT RESUBMITS
+      ↓
+    COMPANY_REVIEW
+
+IMPORTANT:
+
+If the existing WeeklyReport model uses different status names,
+use those existing names.
+
+Do NOT invent duplicate enums when an existing enum can be reused.
+
+============================================================
+16. WEEKLY REPORT SUBMISSION
+============================================================
+
+Student submits their own weekly report.
+
+Before submission verify:
+
+1. authenticated user is the student owner
+2. placement belongs to the student
+3. placement is ACTIVE
+4. weekly report exists
+5. report belongs to the placement
+6. report is in a submittable state
+7. required fields are valid
+8. associated daily activities belong to the same placement/week
+
+The server must control:
+
+    student identity
+    placement relationship
+    status transition
+    timestamps
+
+Do not trust these values from the client.
+
+============================================================
+17. COMPANY SUPERVISOR AUTHORIZATION
+============================================================
+
+Company supervisors must only access students/placements they are
+authorized to supervise.
+
+Use the Stage 08 company-supervisor isolation model.
+
+Do NOT authorize based only on:
+
+    placementId
+
+The server must verify the company supervisor's organization/scope.
+
+A company supervisor from Organization A must not view or approve
+weekly reports belonging to Organization B.
+
+Also prevent access to students from other universities.
+
+============================================================
+18. COMPANY SUPERVISOR WEEKLY REVIEW
+============================================================
+
+Implement company-supervisor review of weekly reports.
+
+The company supervisor may:
+
+    approve
+    OR
+    return/reject
+
+according to the existing WeeklyReport status design.
+
+If returning/rejecting a report:
+
+    reason is required.
+
+The company supervisor must not modify the student's daily activity
+content while reviewing the report unless the existing design
+explicitly supports such editing.
+
+Review should be a controlled workflow.
+
+============================================================
+19. COMPANY APPROVAL
+============================================================
+
+When a company supervisor approves a weekly report:
+
+1. Verify authorization.
+2. Verify report state.
+3. Verify placement belongs to the supervisor's organization/scope.
+4. Perform the state change transactionally.
+5. Record reviewer identity.
+6. Record review timestamp if supported.
+7. Create the appropriate audit event.
+
+Do not allow a second approval to corrupt the state.
+
+Repeated approval should be rejected or treated idempotently according
+to existing API conventions.
+
+============================================================
+20. COMPANY REJECTION / RETURN
+============================================================
+
+When a company supervisor returns/rejects a weekly report:
+
+1. Verify authorization.
+2. Verify valid current state.
+3. Require a non-empty reason.
+4. Store the reason using an existing field if available.
+5. Record reviewer identity/timestamp where supported.
+6. Audit the action.
+
+The student must be able to see why the report was returned.
+
+The student should be able to correct and resubmit according to the
+existing workflow.
+
+Do not delete the historical submission.
+
+============================================================
+21. ACADEMIC SUPERVISOR SCOPE
+============================================================
+
+Academic supervisors must only access placements where they have an
+APPROVED SupervisorAssignment.
+
+Do NOT authorize academic supervision based only on:
+
+    department
+    user role
+    student ID
+    placement ID
+
+The authoritative relationship is:
+
+    SupervisorAssignment
+        status = APPROVED
+        +
+    academicSupervisorId = authenticated user
+
+The scope must be checked server-side.
+
+============================================================
+22. ACADEMIC SUPERVISOR PROGRESS VIEW
+============================================================
+
+Implement endpoints allowing an academic supervisor to view the
+progress of their assigned students.
+
+Progress view should include, where already supported:
+
+    student
+    placement
+    organization
+    company supervisor
+    daily activities
+    weekly reports
+    attendance
+    supervision visits
+
+Do not expose unrelated students.
+
+An academic supervisor assigned to Student A must not access Student B
+unless Student B is also covered by an APPROVED assignment for that
+academic supervisor.
+
+============================================================
+23. SUPERVISION VISITS
+============================================================
+
+Implement backend support for academic supervision visits.
+
+A visit belongs to a Placement and academic supervisor.
+
+Use the existing SupervisionVisit model.
+
+A supervision visit may represent:
+
+    physical visit
+    phone call
+    online meeting
+    other monitoring method
+
+Only use method values that already exist in the schema.
+
+Do not invent new enum values unless necessary.
+
+============================================================
+24. CREATE SUPERVISION VISIT
+============================================================
+
+An academic supervisor may create a supervision visit only for a
+placement with an APPROVED SupervisorAssignment belonging to them.
+
+Validate:
+
+    authenticated academic supervisor
+        ↓
+    approved assignment
+        ↓
+    target placement
+
+Do not accept an arbitrary supervisorId from the client.
+
+The server derives the supervisor identity.
+
+Recommended information where already supported:
+
+    visit date
+    method
+    observations/notes
+    student progress
+    challenges
+    recommendations
+    follow-up information
+
+Use existing schema fields where possible.
+
+============================================================
+25. SUPERVISION VISIT HISTORY
+============================================================
+
+Supervision visits are historical records.
+
+Do not silently delete visits.
+
+If editing is supported, restrict it to the authorized academic
+supervisor and appropriate editable states.
+
+Do not allow one academic supervisor to modify another supervisor's
+historical visit.
+
+Do not allow students or company supervisors to modify academic
+supervision visit records.
+
+============================================================
+26. ATTENDANCE
+============================================================
+
+Implement attendance recording using the existing AttendanceRecord
+model.
+
+Stage 04 already established:
+
+    unique(placementId, attendanceDate)
+
+Therefore there can be only one attendance record per placement/date.
+
+Do not create duplicate attendance records.
+
+============================================================
+27. ATTENDANCE OWNERSHIP
+============================================================
+
+Inspect the existing attendance workflow and implement the minimum
+safe ownership model.
+
+At minimum:
+
+- Student can view own attendance.
+- Student cannot create attendance for another student's placement.
+- Academic supervisor can view attendance for approved assigned
+  placements.
+- Company supervisor can view attendance for authorized placements.
+- Coordinator can access according to existing administrative scope.
+- HOD access remains department-scoped where applicable.
+
+If the current model does not identify who physically records an
+attendance record, do not invent a complicated approval workflow.
+
+============================================================
+28. ATTENDANCE DATE
+============================================================
+
+Attendance date must be valid.
+
+For creating attendance:
+
+    placement must be ACTIVE
+    placement must belong to authenticated student's placement
+
+Do not hard-code internship duration.
+
+If placement start/end dates exist, validate against those dates.
+
+If the university's exact attendance policy is not encoded in the
+current system, do not invent one.
+
+============================================================
+29. PROGRESS SUMMARY
+============================================================
+
+Implement a useful backend progress summary for authorized users.
+
+Possible information:
+
+    total daily activities
+    total weekly reports
+    submitted weekly reports
+    approved weekly reports
+    returned/rejected reports
+    attendance records
+    supervision visits
+    latest activity date
+    latest weekly report status
+
+Do not introduce a fake percentage such as:
+
+    75% internship completed
+
+unless it can be calculated from authoritative placement dates.
+
+Do not assume a fixed internship duration.
+
+If a progress percentage is not safely calculable, return counts/status
+instead.
+
+============================================================
+30. API DESIGN
+============================================================
+
+Follow the existing API conventions from Stage 05.
+
+Use the existing:
+
+    route
+    controller
+    service
+    validation
+    authorization
+    Prisma
+
+architecture.
+
+Suggested endpoint groups, adapting to existing route conventions:
+
+DAILY ACTIVITIES:
+
+    POST   /daily-activities
+    GET    /daily-activities
+    GET    /daily-activities/:id
+    PATCH  /daily-activities/:id
+    DELETE /daily-activities/:id
+
+WEEKLY REPORTS:
+
+    POST   /weekly-reports
+    GET    /weekly-reports
+    GET    /weekly-reports/:id
+    PATCH  /weekly-reports/:id
+    POST   /weekly-reports/:id/submit
+    POST   /weekly-reports/:id/approve
+    POST   /weekly-reports/:id/return
+
+SUPERVISION VISITS:
+
+    POST   /supervision-visits
+    GET    /supervision-visits
+    GET    /supervision-visits/:id
+    PATCH  /supervision-visits/:id
+
+ATTENDANCE:
+
+    POST   /attendance
+    GET    /attendance
+    GET    /attendance/:id
+    PATCH  /attendance/:id
+
+PROGRESS:
+
+    GET    /internship-progress/:placementId
+
+IMPORTANT:
+
+These are suggested endpoint concepts, NOT permission to create
+duplicate routes.
+
+Inspect the existing route structure first.
+
+If equivalent routes already exist, extend/fix them instead of
+creating duplicates.
+
+============================================================
+31. QUERY FILTERING
+============================================================
+
+Use the existing pagination/filter/sort conventions.
+
+Where appropriate support:
+
+    placementId
+    status
+    weekNumber
+    date range
+
+But every filter must be applied AFTER authorization scope.
+
+Security order:
+
+    authenticate
+        ↓
+    determine user role/scope
+        ↓
+    build mandatory resource scope
+        ↓
+    apply optional client filters
+        ↓
+    query database
+
+Never:
+
+    query all records
+        ↓
+    filter unauthorized records in frontend
+
+============================================================
+32. IDOR PROTECTION
+============================================================
+
+Test all resource IDs against unauthorized users.
+
+Examples:
+
+Student A attempts:
+
+    GET /daily-activities/student-B-activity
+
+Expected:
+
+    FORBIDDEN or NOT FOUND according to existing project convention.
+
+Student A attempts:
+
+    PATCH Student-B activity
+
+Expected:
+
+    denied
+
+Student A attempts:
+
+    POST weekly report using Student B's placementId
+
+Expected:
+
+    denied
+
+Company Supervisor A attempts:
+
+    GET WeeklyReport belonging to Organization B
+
+Expected:
+
+    denied
+
+Company Supervisor A attempts:
+
+    approve WeeklyReport belonging to Organization B
+
+Expected:
+
+    denied
+
+Academic Supervisor A attempts:
+
+    GET progress for Placement assigned to Academic Supervisor B
+
+Expected:
+
+    denied
+
+Academic Supervisor A attempts:
+
+    create supervision visit for Placement B
+
+Expected:
+
+    denied
+
+HOD A attempts to access unrelated department monitoring data.
+
+Expected:
+
+    existing HOD department isolation remains enforced.
+
+============================================================
+33. STUDENT PLACEMENT IDOR
+============================================================
+
+Do NOT trust:
+
+    studentId
+    placementId
+
+from the client when ownership can be derived from the authenticated
+user.
+
+For student operations:
+
+    authenticatedUser
+        ↓
+    StudentProfile
+        ↓
+    owned Placement
+
+must be verified.
+
+A student cannot use another student's placement ID to:
+
+    create activity
+    create weekly report
+    submit report
+    create attendance
+    view progress
+
+============================================================
+34. COMPANY SUPERVISOR IDOR
+============================================================
+
+Company supervisor access must continue using the organization scope
+implemented in Stage 08.
+
+Do not create a shortcut such as:
+
+    if role === COMPANY_SUPERVISOR then allow
+
+The organization relationship must be checked.
+
+A company supervisor may supervise many students.
+
+Do not limit a supervisor to one student.
+
+A company supervisor may also supervise students across different
+departments and academic years when those students are authorized
+through their organization/supervisor relationship.
+
+============================================================
+35. ACADEMIC SUPERVISOR IDOR
+============================================================
+
+Academic supervisor scope must use APPROVED SupervisorAssignment.
+
+Do not use:
+
+    departmentId alone
+
+as authorization.
+
+Do not use:
+
+    role === ACADEMIC_SUPERVISOR
+
+as authorization.
+
+Do not allow:
+
+    supervisorId from request body
+
+to grant access.
+
+The server must determine the authenticated academic supervisor and
+check the approved assignment.
+
+============================================================
+36. WEEKLY REPORT IMMUTABILITY
+============================================================
+
+Approved weekly reports represent historical supervisor-reviewed
+records.
+
+Do not allow students to silently edit approved reports.
+
+If a correction workflow is required by the existing model, implement
+only a controlled transition.
+
+Do not create a hidden overwrite mechanism.
+
+============================================================
+37. AUDIT LOGGING
+============================================================
+
+Use the existing audit service.
+
+Audit significant state-changing operations.
+
+At minimum review/add audit events for:
+
+    DAILY_ACTIVITY_CREATED
+    DAILY_ACTIVITY_UPDATED
+    DAILY_ACTIVITY_DELETED
+
+    WEEKLY_REPORT_CREATED
+    WEEKLY_REPORT_SUBMITTED
+    WEEKLY_REPORT_APPROVED
+    WEEKLY_REPORT_RETURNED
+    WEEKLY_REPORT_RESUBMITTED
+
+    SUPERVISION_VISIT_CREATED
+    SUPERVISION_VISIT_UPDATED
+
+    ATTENDANCE_CREATED
+    ATTENDANCE_UPDATED
+
+Use existing audit naming conventions if equivalent actions already
+exist.
+
+Do not duplicate audit action enums unnecessarily.
+
+============================================================
+38. TRANSACTIONS
+============================================================
+
+Use transactions for multi-step state changes.
+
+Examples:
+
+    weekly report approval
+    weekly report return
+    weekly report resubmission
+    operations requiring multiple related writes
+
+A state change and its required audit/history record should remain
+consistent.
+
+Do not create a state where the report says APPROVED but the related
+audit/history operation failed when the existing architecture expects
+transactional consistency.
+
+============================================================
+39. VALIDATION
+============================================================
+
+Use the project's existing Zod validation pattern.
+
+Validate:
+
+    dates
+    IDs
+    descriptions
+    week numbers
+    status transitions
+    required rejection reasons
+    supported supervision methods
+    supported attendance values
+
+Do not trust:
+
+    userId
+    role
+    supervisorId
+    departmentId
+    organizationId
+
+from client input for authorization.
+
+============================================================
+40. CONCURRENCY / DUPLICATES
+============================================================
+
+Protect against duplicate weekly reports.
+
+The existing database constraint:
+
+    unique(placementId, weekNumber)
+
+must remain authoritative.
+
+Protect attendance against duplicate date records using:
+
+    unique(placementId, attendanceDate)
+
+Handle Prisma unique constraint errors using the project's normal
+error format.
+
+Do not implement only application-level duplicate checks.
+
+============================================================
+41. STATUS TRANSITIONS
+============================================================
+
+Inspect existing WeeklyReport status values.
+
+Implement an explicit transition matrix.
+
+Do not allow arbitrary client-supplied status changes.
+
+For example, conceptually:
+
+    DRAFT → SUBMITTED
+    SUBMITTED → COMPANY_REVIEW
+    COMPANY_REVIEW → APPROVED
+    COMPANY_REVIEW → RETURNED
+    RETURNED → SUBMITTED
+
+But if the existing schema uses different names, use those names.
+
+The client should request an action such as:
+
+    submit
+    approve
+    return
+
+rather than directly setting:
+
+    status = APPROVED
+
+============================================================
+42. NO FINAL GRADING
+============================================================
+
+Do not implement:
+
+    company evaluation scoring
+    academic evaluation scoring
+    final grade calculation
+    grade weights
+    final result approval
+    defense scores
+
+These are later stages.
+
+Do not assume the previously seeded 40/20/40 values represent confirmed
+university policy.
+
+============================================================
+43. NO FIXED INTERNSHIP DURATION
+============================================================
+
+DO NOT hard-code:
+
+    45 days
+
+or any other universal duration.
+
+The university internship duration is not confirmed as one universal
+value.
+
+Use authoritative placement/program dates when available.
+
+If dates are not available, provide status/count information rather
+than inventing duration.
+
+============================================================
+44. DATABASE CHANGES
+============================================================
+
+Prefer NO schema change if the existing models are sufficient.
+
+If a schema change is genuinely required:
+
+1. Explain why the current model cannot support the requirement.
+2. Make the smallest change possible.
+3. Preserve existing historical records.
+4. Create a Prisma migration.
+5. Run Prisma validation.
+6. Run Prisma generation.
+7. Run relevant regression tests.
+
+Do NOT reset the database merely to make the migration work.
+
+============================================================
+45. TEST DATA
+============================================================
+
+Create realistic test data for:
+
+    Department A
+    Department B
+
+Students:
+
+    Student A
+    Student B
+
+Organizations:
+
+    Organization A
+    Organization B
+
+Company supervisors:
+
+    Company Supervisor A
+    Company Supervisor B
+
+Academic supervisors:
+
+    Academic Supervisor A
+    Academic Supervisor B
+
+Placements:
+
+    Placement A
+    Placement B
+
+Ensure:
+
+    Placement A → Student A → Organization A
+    Placement B → Student B → Organization B
+
+Academic assignments:
+
+    Academic Supervisor A → Placement A
+    Academic Supervisor B → Placement B
+
+Use APPROVED SupervisorAssignment status for academic supervisor
+security tests.
+
+============================================================
+46. REQUIRED SECURITY TESTS
+============================================================
+
+Create a dedicated Stage 12 security test suite.
+
+At minimum test:
+
+STUDENT:
+
+    S1  Student A creates activity for own placement → ALLOW
+    S2  Student A creates activity for Student B placement → DENY
+    S3  Student A views own activity → ALLOW
+    S4  Student A views Student B activity → DENY
+    S5  Student A edits own activity → ALLOW when editable
+    S6  Student A edits Student B activity → DENY
+    S7  Student A creates own weekly report → ALLOW
+    S8  Student A creates report for Student B placement → DENY
+    S9  Student A submits own report → ALLOW
+    S10 Student A submits Student B report → DENY
+
+COMPANY SUPERVISOR:
+
+    C1  Supervisor A views authorized student → ALLOW
+    C2  Supervisor A views Organization B student → DENY
+    C3  Supervisor A approves authorized weekly report → ALLOW
+    C4  Supervisor A approves Organization B report → DENY
+    C5  Supervisor A returns authorized report → ALLOW
+    C6  Supervisor A returns Organization B report → DENY
+
+ACADEMIC SUPERVISOR:
+
+    A1  Supervisor A views assigned Placement A → ALLOW
+    A2  Supervisor A views Placement B → DENY
+    A3  Supervisor A creates visit for Placement A → ALLOW
+    A4  Supervisor A creates visit for Placement B → DENY
+    A5  Supervisor A views progress for Placement A → ALLOW
+    A6  Supervisor A views progress for Placement B → DENY
+
+HOD:
+
+    H1  HOD A views Department A monitoring data → ALLOW
+    H2  HOD A views Department B monitoring data → DENY
+
+ROLE ESCALATION:
+
+    R1  Student attempts company-supervisor review → DENY
+    R2  Student attempts academic-supervisor visit creation → DENY
+    R3  Company supervisor attempts academic visit creation → DENY
+    R4  Academic supervisor attempts company report approval → DENY
+
+============================================================
+47. WORKFLOW TESTS
+============================================================
+
+Test a complete realistic workflow:
+
+1. Active student placement exists.
+2. Student creates daily activities.
+3. Student creates weekly report.
+4. Weekly report references the correct placement/week.
+5. Student submits weekly report.
+6. Company supervisor sees the report.
+7. Company supervisor approves it.
+8. Academic supervisor sees the approved report.
+9. Academic supervisor records a supervision visit.
+10. Student can see appropriate visit information.
+11. Authorized users can view progress summary.
+12. Unauthorized users cannot access the same records.
+
+Also test the return workflow:
+
+    Student submits
+        ↓
+    Company Supervisor returns
+        ↓
+    reason stored
+        ↓
+    Student sees reason
+        ↓
+    Student corrects
+        ↓
+    Student resubmits
+        ↓
+    Company Supervisor reviews again
+
+============================================================
+48. REGRESSION TESTING
+============================================================
+
+Run:
+
+    Stage 08 tests
+    Stage 09 tests
+    Stage 10 tests
+    Stage 11 tests
+    Stage 11 HOD security tests
+
+The Stage 12 implementation must not break:
+
+    organization management
+    company supervisor isolation
+    placement requests
+    support letters
+    public QR verification
+    acceptance workflow
+    placement activation
+    academic supervisor assignment
+    HOD department isolation
+
+If any regression fails:
+
+    STOP
+
+Investigate and fix the regression before declaring Stage 12 complete.
+
+============================================================
+49. CODE QUALITY
+============================================================
+
+Follow the existing architecture:
+
+    Route
+      ↓
+    Controller
+      ↓
+    Validation
+      ↓
+    Authorization
+      ↓
+    Service
+      ↓
+    Prisma
+      ↓
+    Database
+
+Controllers should remain thin.
+
+Business rules belong in services.
+
+Authorization must be explicit and server-side.
+
+Do not place security logic only in controllers if the existing project
+architecture expects service-level protection.
+
+Avoid:
+
+    duplicated authorization code
+    duplicated Prisma queries
+    unnecessary N+1 queries
+    raw SQL unless justified
+    exposing database internals
+    returning sensitive records in error messages
+
+============================================================
+50. API ERROR FORMAT
+============================================================
+
+Use the existing Stage 05 error envelope.
+
+Do not introduce a second error format.
+
+Validation errors, authorization errors, missing resources, invalid
+state transitions, and duplicate records should follow the existing
+project conventions.
+
+============================================================
+51. PERFORMANCE
+============================================================
+
+Avoid N+1 queries when listing:
+
+    daily activities
+    weekly reports
+    attendance
+    supervision visits
+    progress summaries
+
+Use Prisma includes/selects/grouping appropriately.
+
+Do not load unnecessary large fields.
+
+Apply authorization filters directly in database queries whenever
+possible.
+
+============================================================
+52. DOCUMENTATION
+============================================================
+
+Create/update:
+
+    docs/implementation/stage-12.md
+
+Document:
+
+1. Stage objective
+2. Implemented endpoints
+3. Daily activity workflow
+4. Weekly report workflow
+5. Company supervisor review
+6. Academic supervisor monitoring
+7. Supervision visits
+8. Attendance
+9. Authorization model
+10. IDOR protection
+11. Audit logging
+12. Database changes, if any
+13. Test results
+14. Known limitations
+
+Clearly state that:
+
+    final grading
+    company evaluation
+    academic evaluation
+    defense
+    final result calculation
+
+are NOT part of Stage 12.
+
+============================================================
+53. FINAL ACCEPTANCE CRITERIA
+============================================================
+
+Stage 12 is complete only when:
+
+[ ] Daily activity API is implemented.
+
+[ ] Student can create own activity.
+
+[ ] Student cannot create activity for another student.
+
+[ ] Student can view own activities.
+
+[ ] Unauthorized activity access is blocked.
+
+[ ] Weekly report API is implemented.
+
+[ ] Duplicate (placementId, weekNumber) is prevented.
+
+[ ] Student can submit own weekly report.
+
+[ ] Company supervisor can review authorized weekly reports.
+
+[ ] Company supervisor cannot review another organization's reports.
+
+[ ] Return/rejection requires a reason.
+
+[ ] Student can resubmit a returned report.
+
+[ ] Approved reports cannot be silently modified.
+
+[ ] Academic supervisor scope uses APPROVED SupervisorAssignment.
+
+[ ] Academic supervisor can view assigned student progress.
+
+[ ] Academic supervisor cannot view unrelated placement progress.
+
+[ ] Academic supervisor can create authorized supervision visits.
+
+[ ] Academic supervisor cannot create visits for unrelated placements.
+
+[ ] Attendance API is implemented using the existing model.
+
+[ ] Duplicate attendance date is prevented by existing unique constraint.
+
+[ ] Progress summary is available to authorized users.
+
+[ ] HOD department isolation remains enforced.
+
+[ ] Existing RBAC remains intact.
+
+[ ] IDOR security tests pass.
+
+[ ] Workflow tests pass.
+
+[ ] Stage 08 regression passes.
+
+[ ] Stage 09 regression passes.
+
+[ ] Stage 10 regression passes.
+
+[ ] Stage 11 regression passes.
+
+[ ] Stage 11 HOD security regression passes.
+
+[ ] Prisma validation passes.
+
+[ ] Prisma generation passes.
+
+[ ] No fixed 45-day duration is introduced.
+
+[ ] No unconfirmed grading formula is introduced.
+
+[ ] No final grading/evaluation/defense functionality is introduced.
+
+[ ] No React frontend work is introduced.
+
+[ ] Stage 13 is NOT started.
+
+============================================================
+54. REQUIRED FINAL REPORT
+============================================================
+
+When implementation is complete, provide a final report containing:
+
+1. Files changed
+2. Database/schema changes
+3. Migration name, if any
+4. New/updated endpoints
+5. Daily activity workflow
+6. Weekly report workflow
+7. Company supervisor review workflow
+8. Academic supervision implementation
+9. Attendance implementation
+10. Progress summary implementation
+11. Authorization rules
+12. IDOR protections
+13. Audit logging
+14. Security tests
+15. Workflow tests
+16. Regression tests
+17. Exact test counts:
+       passed / failed
+18. Prisma validation result
+19. Prisma generation result
+20. Known limitations
+21. Confirmation that:
+       - no fixed internship duration was added
+       - no grading formula was added
+       - no frontend was implemented
+       - Stage 13 was NOT started
+
+If any acceptance criterion cannot be completed:
+
+    STOP
+
+and clearly report the blocker.
+
+Do not silently mark incomplete functionality as complete.
+
+============================================================
+END OF STAGE 12
+============================================================

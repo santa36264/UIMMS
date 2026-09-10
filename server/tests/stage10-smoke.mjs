@@ -645,8 +645,8 @@ async function main() {
     assert('Status endpoint works for student', statusRes.status === 200);
     assert('Status endpoint shows correct placementStatus', statusRes.body?.data?.placementStatus === 'ACTIVE');
 
-    // Test HOD can activate (already tested via coordinator, but verify HOD role)
-    // First, create a new placement in COMPANY_ACCEPTED status for HOD test
+    // Stage 05/07 role matrix does not grant HOD activation rights — must be denied.
+    // Create a placement in COMPANY_ACCEPTED status and verify HOD cannot activate it.
     // (Use student3 — student1/student2 already have active placements)
     const p3 = await createPlacementWithLetter(prisma, argon2, {
       coordinator, student: student3, org, academicYear, department,
@@ -662,10 +662,12 @@ async function main() {
     await POST(`/placements/${placement3Id}/acceptance/review`, coordToken, {});
     await POST(`/placements/${placement3Id}/acceptance/verify`, coordToken, {});
 
-    // HOD can activate
+    // HOD must NOT be able to activate (not in Stage 05/07 role matrix)
     const hodActivate = await POST(`/placements/${placement3Id}/acceptance/activate`, hodToken, {});
-    assert('HOD can activate placement (200)', hodActivate.status === 200);
-    assert('Placement activated by HOD is ACTIVE', hodActivate.body?.data?.status === 'ACTIVE');
+    assert('HOD cannot activate placement (403)', hodActivate.status === 403);
+    const eligibleAfterHod = await GET(`/placements/${placement3Id}/acceptance/status`, hodToken);
+    assert('Placement3 still COMPANY_ACCEPTED after HOD attempt',
+      eligibleAfterHod.body?.data?.placementStatus === 'COMPANY_ACCEPTED');
 
     // ============================================================
     // AUDIT LOG CHECKS

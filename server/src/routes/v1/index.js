@@ -7,6 +7,13 @@ import placementRequestRoutes from './placementRequestRoutes.js';
 import placementRoutes from './placementRoutes.js';
 import supportLetterRoutes from './supportLetterRoutes.js';
 import { acceptancePlacementRouter, acceptanceListRouter } from './acceptanceRoutes.js';
+import { supervisorAssignmentRouter, studentSupervisorRouter } from './supervisorAssignmentRoutes.js';
+import hodProfileRoutes from './hodProfileRoutes.js';
+import dailyActivityRoutes from './dailyActivityRoutes.js';
+import weeklyReportRoutes from './weeklyReportRoutes.js';
+import supervisionVisitRoutes from './supervisionVisitRoutes.js';
+import attendanceRoutes from './attendanceRoutes.js';
+import internshipProgressRoutes from './internshipProgressRoutes.js';
 import publicRoutes from './publicRoutes.js';
 
 const router = Router();
@@ -34,6 +41,22 @@ router.use('/placements/:id/support-letter', supportLetterRoutes);
 
 // Stage 10 — nested acceptance routes under /placements/:id/acceptance
 router.use('/placements/:id/acceptance', acceptancePlacementRouter);
+
+// Stage 11 — Academic Supervisor Assignment & Workload Management
+// Nested student view MUST be mounted under /placements/:id AFTER the
+// placement router so /placements/:id stays the placement scope.
+router.use('/supervisor-assignments', supervisorAssignmentRouter);
+router.use('/placements/:id/supervisor-assignment', studentSupervisorRouter);
+
+// Stage 11 FIX — HOD Profile management (Coordinator-only)
+router.use('/hod-profiles', hodProfileRoutes);
+
+// Stage 12 — Internship Progress Monitoring & Digital Logbook
+router.use('/daily-activities', dailyActivityRoutes);
+router.use('/weekly-reports', weeklyReportRoutes);
+router.use('/supervision-visits', supervisionVisitRoutes);
+router.use('/attendance', attendanceRoutes);
+router.use('/internship-progress', internshipProgressRoutes);
 
 // Public endpoints — no authentication required, rate-limited
 router.use('/public', publicRoutes);

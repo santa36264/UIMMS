@@ -124,10 +124,10 @@ acceptancePlacementRouter.post(
   acceptanceController.verify
 );
 
-// ── Coordinator / HOD: activate placement ──
+// ── Coordinator: activate placement (HOD is NOT authorized — not in Stage 05/07 role matrix) ──
 acceptancePlacementRouter.post(
   '/activate',
-  requireRole('COORDINATOR', 'HOD'),
+  requireRole('COORDINATOR'),
   validate(placementIdParamsSchema, 'params'),
   validate(emptyBodySchema),
   acceptanceController.activate
