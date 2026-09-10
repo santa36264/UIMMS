@@ -4,6 +4,10 @@ import authRoutes from './authRoutes.js';
 import organizationRoutes from './organizationRoutes.js';
 import companySupervisorRoutes from './companySupervisorRoutes.js';
 import placementRequestRoutes from './placementRequestRoutes.js';
+import placementRoutes from './placementRoutes.js';
+import supportLetterRoutes from './supportLetterRoutes.js';
+import { acceptancePlacementRouter, acceptanceListRouter } from './acceptanceRoutes.js';
+import publicRoutes from './publicRoutes.js';
 
 const router = Router();
 
@@ -17,6 +21,22 @@ router.use('/auth', authRoutes);
 router.use('/organizations', organizationRoutes);
 router.use('/company-supervisors', companySupervisorRoutes);
 router.use('/placement-requests', placementRequestRoutes);
+
+// Stage 10 — Company Acceptance & Placement Activation
+// acceptanceListRouter MUST be mounted before /placements/:id so that
+// '/placements/acceptance-submissions' is not captured by placement GET /:id.
+router.use('/placements/acceptance-submissions', acceptanceListRouter);
+
+// Stage 09 — Placement Lifecycle & Support Letters
+router.use('/placements', placementRoutes);
+// Support-letter sub-routes nested under /placements/:id/support-letter
+router.use('/placements/:id/support-letter', supportLetterRoutes);
+
+// Stage 10 — nested acceptance routes under /placements/:id/acceptance
+router.use('/placements/:id/acceptance', acceptancePlacementRouter);
+
+// Public endpoints — no authentication required, rate-limited
+router.use('/public', publicRoutes);
 
 // Future modules will be mounted here as they are implemented:
 // router.use('/users', userRoutes);

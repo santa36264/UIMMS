@@ -1,0 +1,874 @@
+STAGE 09 — PLACEMENT CONFIRMATION & SUPPORT LETTERS
+
+PROJECT:
+University Internship Management & Monitoring System (UIMMS)
+
+IMPORTANT:
+Stages 01–08 are complete and are the source of truth.
+
+Before coding, inspect:
+
+- server/prisma/schema.prisma
+- docs/api/endpoints.md
+- docs/api/workflows.md
+- docs/api/authorization.md
+- docs/api/errors.md
+- docs/architecture.md
+- docs/security/authorization.md
+- docs/security/data-scope.md
+- docs/security/business-rules.md
+- docs/frontend/routes.md
+- docs/frontend/role-navigation.md
+- docs/implementation/stage-08.md
+- existing Stage 07 authentication/security code
+- existing Stage 08 organization/placement-request code
+
+Do NOT redesign previous stages.
+
+Do NOT invent Prisma fields.
+
+Do NOT modify existing migrations.
+
+Do NOT create duplicate organizations.
+
+Do NOT bypass Stage 07 authentication or authorization.
+
+Use:
+Routes → Controllers → Services → Prisma
+
+Backend implementation only.
+
+Do NOT implement React pages in this stage.
+
+STOP after Stage 09.
+
+==================================================
+1. STAGE 09 OBJECTIVE
+==================================================
+
+Implement the next part of the real internship lifecycle:
+
+APPROVED PLACEMENT REQUEST
+        ↓
+Coordinator confirms/creates PLACEMENT
+        ↓
+Placement has its own lifecycle/status/history
+        ↓
+Coordinator generates SUPPORT LETTER
+        ↓
+Support letter contains secure QR verification
+        ↓
+Public verifier can verify authenticity/status
+        ↓
+Student can access/download their support letter
+
+The distinction between PlacementRequest and Placement MUST remain.
+
+PlacementRequest:
+Student's request/proposal for an organization.
+
+Placement:
+The actual confirmed internship relationship.
+
+Example:
+
+Student A
+    ↓
+Placement Request
+    ↓
+ABD Software
+    ↓
+APPROVED
+    ↓
+Placement created
+    ↓
+Support Letter generated
+
+Do NOT create a Placement for rejected requests.
+
+Do NOT create a Placement for arbitrary DRAFT/SUBMITTED requests.
+
+Only an appropriate approved request may create the placement.
+
+==================================================
+2. PLACEMENT CREATION
+==================================================
+
+Use the existing Placement Prisma model.
+
+Implement the API contract already defined in Stage 05.
+
+Coordinator should be able to convert an APPROVED placement request into an actual Placement.
+
+The service MUST:
+
+1. Authenticate the coordinator.
+2. Load the placement request from the database.
+3. Verify the request exists.
+4. Verify the request belongs to an APPROVED state.
+5. Verify the request has a valid student.
+6. Verify the organization still exists and is usable.
+7. Verify the student does not already have another active placement where the business rules prohibit it.
+8. Create the Placement using server-controlled values.
+9. Preserve the source relationship to the request if supported by the existing schema.
+10. Create the initial PlacementStatusHistory record.
+11. Write the appropriate audit event.
+12. Use a Prisma transaction for the multi-step operation.
+
+Do NOT trust from the request body:
+
+- studentId
+- organizationId
+- request status
+- createdBy
+- placement status
+- timestamps
+
+These must come from authenticated identity and existing database records.
+
+==================================================
+3. PLACEMENT SOURCE
+==================================================
+
+The existing schema contains PlacementSource.
+
+Preserve the distinction between:
+
+- UNIVERSITY_LISTED
+- STUDENT_FOUND
+
+or the exact enum values already present in Prisma.
+
+The source must be derived from the approved PlacementRequest/opportunity relationship where possible.
+
+Do not invent another source enum.
+
+Do not allow clients to arbitrarily change the source.
+
+==================================================
+4. ONE ACTIVE PLACEMENT RULE
+==================================================
+
+Respect the business rule documented by earlier stages:
+
+A student should not have multiple simultaneous active internships unless the existing documentation/schema explicitly allows it.
+
+Before creating a placement:
+
+- query existing placements for the student
+- determine whether an active placement already exists
+- reject conflicting creation with 409
+
+Do not delete the old placement.
+
+Historical completed placements must remain.
+
+The system must support a student's internship history across academic years.
+
+Example:
+
+2025:
+Student → Company A → COMPLETED
+
+2026:
+Student → Company B → ACTIVE
+
+Both records remain historical.
+
+==================================================
+5. PLACEMENT STATUS
+==================================================
+
+Use ONLY the existing PlacementStatus enum.
+
+Do not invent statuses.
+
+Read the exact enum from:
+
+server/prisma/schema.prisma
+
+Use controlled service actions for state transitions.
+
+Do NOT expose an unrestricted PATCH that allows:
+
+{
+  "status": "anything"
+}
+
+The server must validate:
+
+- current status
+- requested transition
+- actor permission
+- required data
+
+Every valid transition must create a PlacementStatusHistory record.
+
+The status history must preserve:
+
+- previous/current status where supported by schema
+- actor
+- timestamp
+- reason/notes where supported
+
+Do not rewrite historical status records.
+
+==================================================
+6. PLACEMENT LIST / DETAIL
+==================================================
+
+Implement the documented placement endpoints.
+
+Follow Stage 05 API contract exactly.
+
+Required capabilities:
+
+COORDINATOR:
+- list placements
+- filter placements
+- search where documented
+- view placement details
+- view placement status history
+- perform permitted lifecycle actions
+
+STUDENT:
+- view only own placement(s)
+- view own placement history
+- cannot modify placement status
+
+COMPANY SUPERVISOR:
+- should NOT automatically receive full placement-management authority.
+- Their organization-scoped access belongs to later company-supervision modules.
+
+ACADEMIC SUPERVISOR:
+- placement visibility should respect assignment/scope rules.
+- Do not invent assignment relationships that do not yet exist.
+
+HOD:
+- follow existing documented permissions.
+- Do not automatically inherit Coordinator authority.
+
+==================================================
+7. SUPPORT LETTER
+==================================================
+
+Implement support-letter generation using the existing SupportLetter Prisma model.
+
+The support letter is an official university placement-support document.
+
+The implementation must use the existing schema.
+
+Do NOT invent database fields.
+
+The generated support letter should represent the actual placement:
+
+- student
+- organization
+- relevant department
+- placement information
+- official letter number where supported
+- generation date
+- QR verification token
+- status
+
+Only include fields that actually exist in the schema/API contract.
+
+==================================================
+8. LETTER GENERATION RULE
+==================================================
+
+IMPORTANT:
+
+Do NOT silently regenerate an existing support letter.
+
+If a placement already has a support letter and the API contract specifies one-to-one behavior:
+
+- return the appropriate 409 conflict
+- do not create another support letter
+
+The existing Stage 05 API decision explicitly says:
+
+NO SILENT LETTER REGENERATION.
+
+If regeneration/replacement is not yet supported by the contract:
+
+- do not implement it
+- return the documented conflict/error
+
+Historical letters must not be silently overwritten.
+
+==================================================
+9. LETTER NUMBER
+==================================================
+
+Use the existing SupportLetter letter-number field and uniqueness constraint.
+
+Letter numbers must:
+
+- be unique
+- be generated safely
+- never be client-controlled
+- not be predictable from malicious client input if the existing architecture specifies otherwise
+
+Do not invent a new numbering table.
+
+If the current implementation needs a numbering strategy, inspect the existing schema and documentation first.
+
+Use a transaction if necessary to prevent duplicate letter numbers under concurrency.
+
+If a collision occurs, handle it safely rather than returning raw Prisma errors.
+
+==================================================
+10. QR CODE
+==================================================
+
+Implement secure QR support according to the architecture already documented.
+
+The QR code MUST NOT contain private student information.
+
+Use the existing opaque qrToken design.
+
+QR verification should conceptually resolve to a public verification endpoint such as the exact route documented in Stage 05.
+
+The QR should point to a public verification URL containing the opaque token.
+
+Example concept only:
+
+/verify/support-letter/<opaque-token>
+
+Do NOT assume this exact path if docs/api/endpoints.md specifies another path.
+
+The token must be:
+
+- cryptographically random
+- sufficiently long
+- opaque
+- stored securely according to the existing security architecture
+- not based on student ID
+- not based on organization ID
+- not based on predictable letter number
+
+If the existing SupportLetter schema stores the token directly and Stage 05 already specifies this, follow the schema/contract rather than inventing a new field.
+
+==================================================
+11. PUBLIC QR VERIFICATION
+==================================================
+
+Implement the public support-letter verification endpoint defined in Stage 05.
+
+This endpoint does NOT require login.
+
+It must:
+
+1. Accept only the opaque QR token.
+2. Find the corresponding support letter.
+3. Verify that it exists.
+4. Return only public authenticity/status information.
+5. Never expose private student information unnecessarily.
+6. Never expose passwords, tokens, internal IDs, audit data, or security metadata.
+7. Respect the public rate limiter from Stage 07.
+8. Return a safe not-found response for invalid tokens.
+
+The public response should communicate whether the document is authentic/valid and its official public verification information according to the API contract.
+
+Do NOT expose the full student profile.
+
+Do NOT expose internal database structure.
+
+==================================================
+12. QR TOKEN SECURITY
+==================================================
+
+Follow Stage 07 security principles.
+
+Do not log the raw QR token unnecessarily.
+
+Do not put sensitive information inside the QR token.
+
+Do not use sequential IDs as the verification token.
+
+Do not make the token reversible.
+
+If the contract requires hashed token persistence, follow that requirement.
+
+Do not invent a second token-storage mechanism if the existing schema already defines the required field.
+
+==================================================
+13. PDF GENERATION
+==================================================
+
+Implement support-letter PDF generation using the project's documented PDF technology.
+
+Before adding dependencies, inspect package.json.
+
+Use the technology already selected by the project architecture.
+
+The PDF should be professionally structured and suitable for university use.
+
+At minimum, where supported by the existing data/schema:
+
+- university/document heading
+- official support-letter title
+- student information
+- department
+- host organization
+- placement information
+- official letter number
+- issue date
+- QR code
+- verification instruction
+- official status/signature area if represented by the current requirements
+
+IMPORTANT:
+
+Do not invent real university logos, signatures, stamps, names, phone numbers, or addresses.
+
+If branding information is not available, use a clearly documented placeholder or neutral university heading only where appropriate.
+
+Do not fake official signatures/stamps.
+
+==================================================
+14. FILE STORAGE
+==================================================
+
+Follow the existing file-storage architecture from Stage 03/05.
+
+Do not expose arbitrary filesystem paths.
+
+Generated files must use safe generated names.
+
+Prevent path traversal.
+
+Do not let the client choose an arbitrary server path.
+
+If persistent storage abstraction is already present, use it.
+
+If the storage implementation is not yet available and the API contract only specifies the abstraction, implement the minimum required storage layer for support letters without redesigning the architecture.
+
+Document any limitation.
+
+==================================================
+15. STUDENT ACCESS
+==================================================
+
+Students must be able to retrieve their own support letter through the documented endpoint.
+
+Authorization must be based on the authenticated student identity.
+
+A student must never be able to access another student's letter by changing:
+
+- placementId
+- supportLetterId
+- studentId
+
+Use server-side resource authorization.
+
+Unauthorized resource existence should be hidden according to Stage 07 rules.
+
+==================================================
+16. COORDINATOR ACCESS
+==================================================
+
+Coordinator may:
+
+- generate support letter for a valid placement
+- view support letter
+- retrieve/download generated PDF
+- inspect verification status
+- access operational placement data according to scope
+
+Every sensitive administrative action must use audit logging.
+
+==================================================
+17. HOD ACCESS
+==================================================
+
+Do NOT give HOD unrestricted Coordinator privileges.
+
+Follow the existing permission matrix.
+
+If HOD has read access to placement/support-letter information according to the API contract, enforce that.
+
+Do not invent approval requirements.
+
+The exact final-result approval authority remains unresolved and is NOT part of this stage.
+
+==================================================
+18. DOCUMENT STATUS
+==================================================
+
+Use the existing SupportLetter.status field.
+
+It is currently a string according to Stage 04 findings.
+
+Do NOT convert it to an enum.
+
+Do NOT invent status values without documentation.
+
+Use only values already established by the API/business documentation.
+
+==================================================
+19. AUDIT LOGGING
+==================================================
+
+Use the existing auditService.
+
+Audit important actions such as:
+
+- placement creation
+- placement status transition
+- support letter generation
+- support letter access/download where policy requires
+- relevant administrative actions
+
+Never log:
+
+- passwords
+- JWTs
+- refresh tokens
+- QR raw secrets unnecessarily
+- private authentication secrets
+
+==================================================
+20. VALIDATION
+==================================================
+
+Use Stage 07 Zod validation.
+
+Validate:
+
+- route parameters
+- query parameters
+- request body
+- action-specific input
+
+Do not accept server-controlled fields.
+
+Strictly reject unknown fields.
+
+Use existing error envelope:
+
+{
+  success,
+  message,
+  code,
+  errors
+}
+
+Use:
+
+401 unauthenticated
+403 unauthorized role/action
+404 missing/hidden resource
+409 conflict/state violation
+422 validation/business input error
+429 rate limited
+500 unexpected server error
+
+Never expose raw Prisma errors.
+
+==================================================
+21. CONCURRENCY / TRANSACTIONS
+==================================================
+
+Placement creation is a multi-step operation.
+
+Use Prisma transactions where required.
+
+Examples:
+
+Placement creation:
+request validation
+→ placement insert
+→ initial status history
+→ audit
+
+Support letter:
+letter number/token generation
+→ SupportLetter insert
+→ generated file persistence
+→ audit
+
+Do not leave partial records if a transactionally-required operation fails.
+
+Handle unique constraint races safely.
+
+==================================================
+22. API CONTRACT CONSISTENCY
+==================================================
+
+Before implementing every endpoint:
+
+Check docs/api/endpoints.md.
+
+The implementation MUST match:
+
+- HTTP method
+- path
+- authorization
+- parameters
+- request body
+- response shape
+- status codes
+- errors
+
+If Stage 05 documentation and Prisma schema conflict:
+
+STOP.
+
+Do not silently invent a solution.
+
+Report the conflict.
+
+The Prisma schema remains the database source of truth.
+
+The Stage 05 API contract remains the API source of truth.
+
+==================================================
+23. FRONTEND
+==================================================
+
+Do NOT implement full React pages.
+
+Do not create:
+
+- Student placement dashboard
+- Coordinator dashboard
+- Support-letter UI
+- QR verification UI
+
+Those belong to the frontend implementation stage.
+
+Only ensure the existing client build remains functional.
+
+==================================================
+24. TESTING
+==================================================
+
+Create a repeatable integration/smoke test harness.
+
+Use disposable test data and clean it afterward.
+
+At minimum verify:
+
+PLACEMENT
+
+1. Approved request can create a placement.
+2. Rejected request cannot create a placement.
+3. Draft request cannot create a placement.
+4. Submitted request cannot create a placement.
+5. Student cannot create placement for another student.
+6. Coordinator can create valid placement.
+7. Non-coordinator cannot perform coordinator placement creation.
+8. Duplicate active placement is rejected with 409.
+9. Initial placement status history is created.
+10. Placement status transition is controlled.
+11. Invalid transition returns 409.
+12. Status history remains preserved.
+13. Different students can have placements at the same organization.
+14. Different departments can have placements at the same organization.
+15. Historical completed placement remains preserved.
+
+SUPPORT LETTER
+
+16. Valid placement can receive a support letter.
+17. Invalid/nonexistent placement cannot receive one.
+18. Student can access own support letter.
+19. Student cannot access another student's support letter.
+20. Duplicate support-letter generation returns 409.
+21. Letter number uniqueness is preserved.
+22. QR token is opaque/non-predictable.
+23. QR verification works without authentication.
+24. Invalid QR token returns safe not-found response.
+25. Public verification does not expose private data.
+26. Public verification is rate limited.
+27. Generated PDF exists and is retrievable through authorized access.
+28. Arbitrary filesystem paths are rejected/not accepted.
+29. Sensitive values are not exposed in responses.
+30. Audit events are generated for required sensitive actions.
+
+Run the tests for real.
+
+Do not claim PASS unless actually executed.
+
+==================================================
+25. DOCUMENTATION
+==================================================
+
+Create:
+
+docs/implementation/stage-09.md
+
+Document:
+
+- placement creation workflow
+- placement lifecycle implemented
+- support-letter workflow
+- QR verification workflow
+- authorization
+- storage
+- PDF generation
+- tests
+- files changed
+- limitations
+- deferred functionality
+
+Update existing API documentation only if implementation requires a correction.
+
+Do not silently rewrite Stage 05 decisions.
+
+==================================================
+26. FILES / CODE ORGANIZATION
+==================================================
+
+Follow existing project conventions.
+
+Potential modules:
+
+server/src/routes/v1/placementRoutes.js
+server/src/controllers/placementController.js
+server/src/services/placementService.js
+server/src/validators/placementValidators.js
+
+server/src/routes/v1/supportLetterRoutes.js
+server/src/controllers/supportLetterController.js
+server/src/services/supportLetterService.js
+server/src/validators/supportLetterValidators.js
+
+Potential PDF/storage utilities may be added only if actually needed.
+
+Do not duplicate:
+
+- authentication
+- authorization
+- audit
+- error handling
+- Prisma client
+- pagination utilities
+
+Reuse existing Stage 07/08 infrastructure.
+
+==================================================
+27. DATABASE RULE
+==================================================
+
+DO NOT change Prisma schema unless a genuine implementation blocker is discovered.
+
+If a schema change appears necessary:
+
+STOP before making it.
+
+Report:
+
+- exact missing field/constraint
+- why it is necessary
+- what existing requirement requires it
+- whether it conflicts with previous stages
+
+Do not automatically create a migration.
+
+==================================================
+28. NO UNRELATED FEATURES
+==================================================
+
+Do NOT implement:
+
+- company acceptance
+- company supervisor evaluation
+- academic supervisor assignment
+- daily logbook
+- weekly reports
+- attendance
+- document management beyond support letters
+- final report
+- defense
+- grading
+- dashboards
+- analytics
+- notifications beyond the minimum required by existing support-letter contract
+- React feature pages
+
+These belong to later stages.
+
+==================================================
+29. FINAL VALIDATION
+==================================================
+
+Before finishing:
+
+- npm run verify
+- npx prisma validate
+- npx prisma generate if needed
+- prisma migration status
+- node syntax checks
+- server startup/import check
+- authentication smoke check
+- Stage 08 smoke tests/regression
+- Stage 09 placement tests
+- Stage 09 support-letter tests
+- client build if client files were touched
+
+Verify:
+
+- Stage 07 auth still works
+- Stage 08 organization APIs still work
+- Stage 08 placement-request APIs still work
+- no security regression
+- no raw Prisma errors
+- no unauthorized access
+- no duplicate support letters
+- no duplicate active placements
+- status history is preserved
+
+==================================================
+30. STAGE BOUNDARY
+==================================================
+
+STOP after Stage 09.
+
+Do NOT start Stage 10.
+
+Do NOT implement company acceptance.
+
+Do NOT implement supervisor assignment.
+
+Do NOT implement logbook.
+
+Do NOT implement evaluation.
+
+Do NOT implement grading.
+
+Do NOT implement React feature pages.
+
+==================================================
+31. FINAL REPORT
+==================================================
+
+Return:
+
+STAGE 09 FINAL REPORT
+
+1. Summary
+2. Placement functionality implemented
+3. Placement lifecycle/status transitions implemented
+4. Support-letter functionality implemented
+5. QR verification implemented
+6. PDF generation/storage implemented
+7. Exact endpoints implemented
+8. Authorization rules enforced
+9. Security protections
+10. Database/schema changes
+11. Files created
+12. Files modified
+13. Tests executed with actual results
+14. Validation commands with actual results
+15. Errors encountered and fixes
+16. Assumptions
+17. Known limitations/deferred features
+18. Confirmation Stage 10 was NOT started
+
+Be precise.
+
+Do not claim functionality that was not actually implemented.
+
+STOP AFTER THE REPORT.

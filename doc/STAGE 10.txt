@@ -1,0 +1,768 @@
+STAGE 10 — COMPANY ACCEPTANCE & PLACEMENT ACTIVATION
+======================================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+STACK:
+React + Node.js/Express + MySQL + Prisma
+
+IMPORTANT:
+This is Stage 10 of an incremental implementation.
+Stages 01–09 have already been completed.
+
+DO NOT REBUILD OR REWRITE PREVIOUS STAGES.
+
+======================================================
+1. STAGE OBJECTIVE
+======================================================
+
+Implement the Company Acceptance and Placement Activation lifecycle.
+
+The purpose of this stage is to model the real-world situation where:
+
+1. A student submits a placement request.
+2. Coordinator reviews and approves the request.
+3. Stage 09 creates the Placement and Support Letter.
+4. Student approaches/contact the organization using the university support letter.
+5. The organization/company supervisor provides acceptance information.
+6. The Coordinator verifies the acceptance.
+7. The placement becomes officially ACTIVE/confirmed for the internship lifecycle.
+
+This stage must NOT implement:
+
+- Academic supervisor assignment
+- Daily logbook
+- Weekly reports
+- Attendance
+- Company evaluation
+- Academic evaluation
+- Final grading
+- Defense
+- Dashboards
+- Notifications beyond what is strictly required for acceptance
+- New unrelated modules
+
+Those belong to later stages.
+
+======================================================
+2. FIRST: INSPECT THE EXISTING SYSTEM
+======================================================
+
+Before writing code, inspect the existing implementation.
+
+Specifically inspect:
+
+- Prisma schema
+- Placement model
+- PlacementRequest model
+- PlacementStatus enum
+- PlacementStatusHistory
+- Organization model
+- OrganizationContact
+- CompanySupervisorProfile
+- SupportLetter
+- User/RBAC implementation
+- AuditLog
+- Stage 08 organization/supervisor/placement-request services/controllers/routes
+- Stage 09 placement/support-letter implementation
+- API contract documentation from Stage 05
+- Architecture documentation
+- Security documentation
+
+Do NOT assume field names.
+
+Use the actual existing schema and implementation.
+
+If something already exists that satisfies this stage, extend it rather than creating a duplicate implementation.
+
+======================================================
+3. IMPORTANT REAL-WORLD RULE
+======================================================
+
+A university support letter is NOT proof that the organization accepted the student.
+
+Do not treat:
+
+Support Letter Generated
+        =
+Company Accepted
+
+They are different events.
+
+The support letter allows/supports the student's request to the organization.
+
+The organization must separately provide acceptance information.
+
+Therefore, the system must preserve this distinction.
+
+======================================================
+4. COMPANY ACCEPTANCE MODEL
+======================================================
+
+Use the existing database model if it already supports company acceptance.
+
+If the existing schema does NOT support the required acceptance data, STOP before modifying the Prisma schema and report the exact blocker.
+
+Do not automatically create new tables or fields without checking the existing architecture first.
+
+The acceptance record should be able to represent, where supported by the existing schema:
+
+- Placement
+- Organization
+- Company supervisor/contact
+- Acceptance date
+- Internship start date
+- Internship end date if available/confirmed
+- Acceptance document if provided
+- Acceptance status
+- Verification status
+- Verification timestamp
+- Verifying coordinator
+- Rejection reason if acceptance is rejected
+
+Do not invent fields if they do not exist.
+
+If the existing design intentionally stores these values elsewhere, follow that design.
+
+======================================================
+5. ACCEPTANCE WORKFLOW
+======================================================
+
+Implement a controlled workflow.
+
+Conceptually:
+
+PLACEMENT CREATED
+        ↓
+SUPPORT LETTER ISSUED
+        ↓
+WAITING FOR COMPANY ACCEPTANCE
+        ↓
+COMPANY ACCEPTANCE SUBMITTED
+        ↓
+COORDINATOR VERIFICATION
+        ↓
+ACCEPTED / VERIFIED
+        ↓
+PLACEMENT ACTIVE
+
+Possible rejection path:
+
+COMPANY ACCEPTANCE SUBMITTED
+        ↓
+COORDINATOR REVIEWS
+        ↓
+REJECTED / NEEDS CORRECTION
+        ↓
+Student/organization can correct or resubmit
+
+Do NOT allow arbitrary status changes.
+
+Every state transition must be validated server-side.
+
+======================================================
+6. WHO CAN DO WHAT
+======================================================
+
+STUDENT
+-------
+
+Can:
+
+- View their own placement
+- View whether company acceptance has been submitted
+- Submit/update acceptance information where the workflow permits
+- Upload acceptance documentation where supported
+- View acceptance status
+- View rejection/correction reason
+- Resubmit after rejection/correction if allowed
+
+Cannot:
+
+- Approve their own acceptance
+- Mark a placement ACTIVE
+- Verify company acceptance
+- Change verification timestamps
+- Change the verifying coordinator
+- Modify another student's placement
+
+--------------------------------------
+
+COMPANY SUPERVISOR
+------------------
+
+A company supervisor must only see UIMMS students/placements they are authorized to supervise according to the existing Stage 07/08 scope rules.
+
+If the existing workflow supports company-supervisor acceptance directly:
+
+- They may submit/confirm acceptance information for authorized placements.
+- They may not activate the placement.
+- They may not approve their own submission.
+
+Do not expose other students or other universities' interns.
+
+--------------------------------------
+
+COORDINATOR
+-----------
+
+Coordinator may:
+
+- View acceptance submissions
+- Review acceptance details
+- Verify/approve acceptance
+- Reject/request correction
+- Confirm placement activation
+- View acceptance documents
+- Record verification information
+
+Coordinator must not be able to bypass authorization rules.
+
+--------------------------------------
+
+HOD
+---
+
+Do not automatically give HOD Coordinator acceptance-management permissions.
+
+Follow the existing role matrix from Stage 05/07.
+
+If HOD acceptance permissions were not explicitly defined, do not invent them.
+
+======================================================
+7. PLACEMENT ACTIVATION
+======================================================
+
+A placement must not become ACTIVE merely because:
+
+- PlacementRequest was approved
+- Support Letter was generated
+- Student uploaded a document
+
+ACTIVE status must only happen through the defined acceptance/verification workflow.
+
+When acceptance is verified:
+
+1. Update placement status using the existing PlacementStatus enum.
+2. Create PlacementStatusHistory record.
+3. Record audit event.
+4. Preserve acceptance information.
+5. Preserve previous history.
+
+Do not overwrite historical records.
+
+If the existing PlacementStatus enum does not contain a suitable status for this workflow:
+
+STOP and report the blocker.
+
+Do NOT casually modify the enum.
+
+======================================================
+8. INTERNSHIP DATES
+======================================================
+
+Do not hard-code internship duration.
+
+Do NOT assume:
+
+- 45 days
+- 30 days
+- 60 days
+- Any universal duration
+
+The system must use the actual configured/confirmed dates.
+
+If an end date is calculated from a duration, only do so if the existing project specification explicitly supports that behavior.
+
+Otherwise preserve the dates supplied/confirmed by the university/company.
+
+======================================================
+9. ACCEPTANCE DOCUMENT
+======================================================
+
+If an acceptance letter/document is uploaded:
+
+Use the existing document/file-storage architecture.
+
+Requirements:
+
+- Validate file type
+- Validate file size
+- Generate safe filenames
+- Prevent path traversal
+- Store using the existing storage abstraction
+- Do not expose filesystem paths
+- Do not allow unauthorized users to download the file
+- Enforce placement ownership/scope
+
+Do not create a second independent file-storage system.
+
+Do not store unsafe user-controlled filesystem paths.
+
+======================================================
+10. DOCUMENT VERIFICATION
+======================================================
+
+The Coordinator must be able to distinguish:
+
+- Submitted
+- Under review
+- Accepted/verified
+- Rejected/correction required
+
+If a document is rejected, the reason must be recorded where the existing schema supports it.
+
+Do not silently delete the previous document or acceptance history.
+
+Historical records should remain traceable.
+
+======================================================
+11. API CONTRACT
+======================================================
+
+Follow the Stage 05 API conventions exactly.
+
+Use:
+
+- Existing route naming conventions
+- Existing authentication middleware
+- Existing RBAC middleware
+- Existing validation approach
+- Existing pagination conventions
+- Existing error envelope
+- Existing audit conventions
+
+Expected functionality should include APIs equivalent to:
+
+Student:
+- View own placement acceptance
+- Submit acceptance information
+- Update/resubmit after correction where allowed
+
+Company Supervisor:
+- View authorized placement acceptance
+- Submit/confirm acceptance where supported
+
+Coordinator:
+- List acceptance submissions
+- View acceptance detail
+- Start/review acceptance
+- Verify acceptance
+- Reject/request correction
+- Activate placement where this is a separate controlled action
+
+DO NOT blindly create these exact routes if the existing architecture uses different route structures.
+
+Inspect Stage 05 and Stage 08/09 first and maintain consistency.
+
+======================================================
+12. VALIDATION
+======================================================
+
+Use strict server-side validation.
+
+Validate:
+
+- Placement exists
+- User is authorized for the placement
+- Placement is in a valid state
+- Acceptance has not already been finalized
+- Required acceptance information exists
+- Dates are valid
+- End date is not before start date
+- Uploaded document meets existing file rules
+- Rejection reason is required when rejecting
+- Verification cannot be performed by unauthorized users
+
+Never trust frontend validation.
+
+======================================================
+13. CONCURRENCY / TRANSACTIONS
+======================================================
+
+Acceptance verification and placement activation must be safe against duplicate requests.
+
+Use database transactions where multiple records must change together.
+
+For example:
+
+Acceptance verification
++
+Placement status update
++
+PlacementStatusHistory
++
+AuditLog
+
+should remain consistent.
+
+Prevent two simultaneous requests from incorrectly activating the same placement twice.
+
+Use the existing idempotency approach where applicable.
+
+======================================================
+14. AUDIT LOGGING
+======================================================
+
+Audit all sensitive acceptance operations.
+
+At minimum consider:
+
+- Acceptance submitted
+- Acceptance updated
+- Acceptance resubmitted
+- Acceptance reviewed
+- Acceptance verified
+- Acceptance rejected
+- Placement activated
+
+Use the existing AuditLog implementation.
+
+Do not log passwords, raw authentication tokens, or sensitive secrets.
+
+======================================================
+15. SECURITY / IDOR
+======================================================
+
+This stage must preserve Stage 07 security guarantees.
+
+Test that:
+
+- Student A cannot access Student B's acceptance
+- Student A cannot activate their own placement
+- Student A cannot access another placement by changing the ID
+- Company Supervisor A cannot access Company Supervisor B's students
+- Company Supervisor cannot access students outside their authorized scope
+- Unauthorized users cannot verify acceptance
+- HOD cannot use Coordinator-only endpoints unless explicitly authorized
+- Public users cannot access private acceptance documents
+- Acceptance documents cannot be downloaded through predictable URLs
+
+Return safe authorization errors consistent with the existing system.
+
+Do not leak whether an unauthorized resource exists if Stage 07 established 404-forbidden-resource behavior.
+
+======================================================
+16. STATUS HISTORY
+======================================================
+
+Every placement status transition must be recorded.
+
+For example:
+
+PLACEMENT_CREATED
+WAITING_FOR_ACCEPTANCE
+ACCEPTANCE_SUBMITTED
+ACCEPTANCE_UNDER_REVIEW
+ACCEPTANCE_REJECTED
+PLACEMENT_ACTIVE
+
+Use ONLY statuses that actually exist in the current Prisma schema.
+
+Do not invent enum values merely to match this conceptual list.
+
+If the existing design represents acceptance separately from PlacementStatusHistory, follow the existing design.
+
+The important requirement is:
+
+No silent state transition.
+
+======================================================
+17. SUPPORT LETTER RELATIONSHIP
+======================================================
+
+The existing Stage 09 Support Letter must remain historical.
+
+Do not regenerate or replace the support letter when company acceptance occurs.
+
+The system should be able to show:
+
+Support Letter:
+- Issued
+
+Company Acceptance:
+- Not submitted / Submitted / Under review / Verified / Rejected
+
+Placement:
+- Current controlled status
+
+These are separate pieces of information.
+
+======================================================
+18. NO FALSE ACCEPTANCE
+======================================================
+
+IMPORTANT:
+
+Do NOT create language such as:
+
+"Company Approved"
+"Company Accepted"
+"Internship Confirmed by Company"
+
+unless an actual company acceptance event has occurred and has been verified according to the workflow.
+
+Likewise, generating a university support letter must never automatically mark:
+
+companyAccepted = true
+
+or equivalent.
+
+======================================================
+19. FRONTEND
+======================================================
+
+Do NOT implement the full frontend in Stage 10.
+
+Backend/API functionality is the primary objective.
+
+If a minimal frontend change is absolutely necessary to prevent an existing Stage 08/09 flow from breaking, make only the smallest safe change and report it.
+
+Do not build dashboards.
+
+Do not build complete acceptance pages.
+
+======================================================
+20. TESTING
+======================================================
+
+Create comprehensive automated/integration tests.
+
+Minimum target:
+
+35 test cases.
+
+Cover at least:
+
+A. Authentication
+- Unauthenticated access denied
+- Student authenticated access
+- Coordinator authenticated access
+- Company supervisor authenticated access
+
+B. Student authorization
+- Student sees own placement
+- Student cannot see another student's placement
+- Student cannot verify acceptance
+- Student cannot activate placement
+
+C. Company supervisor scope
+- Authorized supervisor can access authorized placement
+- Unauthorized supervisor denied
+- Cross-organization/cross-student access denied
+
+D. Acceptance submission
+- Valid submission succeeds
+- Invalid placement state rejected
+- Missing required data rejected
+- Invalid dates rejected
+- Invalid document rejected
+- Duplicate final submission prevented
+
+E. Coordinator review
+- Coordinator can list submissions
+- Coordinator can view details
+- Coordinator can verify valid acceptance
+- Coordinator can reject
+- Rejection requires reason
+- Unauthorized role cannot verify
+
+F. Activation
+- Verified acceptance activates placement
+- Invalid transition rejected
+- Duplicate activation prevented
+- PlacementStatusHistory created
+- AuditLog created
+
+G. Security
+- IDOR tests
+- Document authorization tests
+- Token/session authentication
+- Scope isolation
+
+H. Regression
+- Existing Stage 08 organization tests pass
+- Existing Stage 08 company supervisor tests pass
+- Existing Stage 08 placement request tests pass
+- Existing Stage 09 placement/support-letter tests pass
+
+======================================================
+21. REGRESSION REQUIREMENT
+======================================================
+
+Do not break previous stages.
+
+Run:
+
+- TypeScript/build checks
+- Prisma validation
+- Existing tests
+- Stage 08 tests
+- Stage 09 tests
+- Stage 10 tests
+
+If previous tests fail:
+
+1. Determine whether Stage 10 caused the regression.
+2. Fix the regression if caused by Stage 10.
+3. Do not simply disable old tests.
+
+======================================================
+22. DATABASE CHANGES
+======================================================
+
+DO NOT modify Prisma schema unless there is a genuine blocker.
+
+First determine whether the current schema already supports company acceptance.
+
+If schema changes are genuinely required:
+
+STOP before applying them.
+
+Report:
+
+- Existing schema limitation
+- Exact model affected
+- Exact field/relation required
+- Why the existing schema cannot support Stage 10
+- Proposed migration
+
+Wait for approval before changing the schema.
+
+======================================================
+23. DOCUMENTATION
+======================================================
+
+Create:
+
+docs/implementation/stage-10.md
+
+Document:
+
+- Objective
+- Existing schema used
+- Acceptance workflow
+- Placement activation workflow
+- API endpoints
+- Authorization matrix
+- Validation rules
+- State transitions
+- Document handling
+- Security/IDOR protection
+- Audit events
+- Transactions/concurrency
+- Tests
+- Regression results
+- Known limitations
+- Deferred decisions
+
+Clearly distinguish confirmed behavior from configurable/future behavior.
+
+======================================================
+24. DO NOT IMPLEMENT
+======================================================
+
+Do NOT implement:
+
+- Academic supervisor assignment
+- Supervisor workload allocation
+- Daily logbook
+- Weekly reports
+- Attendance
+- Academic supervision visits
+- Company evaluation
+- Academic evaluation
+- Final grade calculation
+- Defense
+- Final result
+- Analytics dashboards
+- Notifications system redesign
+- Student performance analytics
+
+These belong to later stages.
+
+======================================================
+25. FINAL VERIFICATION
+======================================================
+
+Before declaring Stage 10 complete, verify:
+
+[ ] Existing Prisma schema inspected
+[ ] Existing Stage 08 implementation inspected
+[ ] Existing Stage 09 implementation inspected
+[ ] Company acceptance is separate from support letter
+[ ] No false automatic company acceptance
+[ ] Controlled acceptance workflow implemented
+[ ] Placement activation is controlled
+[ ] PlacementStatusHistory preserved
+[ ] Audit logging implemented
+[ ] IDOR protection verified
+[ ] Company supervisor scope preserved
+[ ] Student scope preserved
+[ ] Coordinator authorization enforced
+[ ] HOD permissions not expanded without specification
+[ ] File security preserved
+[ ] No hard-coded internship duration
+[ ] No arbitrary status patch
+[ ] Transactions/concurrency handled
+[ ] At least 35 tests executed
+[ ] Previous Stage 08 tests pass
+[ ] Previous Stage 09 tests pass
+[ ] Build/type checks pass
+[ ] docs/implementation/stage-10.md created
+[ ] No unrelated features implemented
+
+======================================================
+26. IMPORTANT STOP CONDITION
+======================================================
+
+If you discover a conflict between:
+
+- Prisma schema
+- Stage 05 API contract
+- Stage 07 security rules
+- Stage 08 implementation
+- Stage 09 implementation
+- This Stage 10 specification
+
+DO NOT silently choose a solution.
+
+Stop and report:
+
+1. The conflict
+2. The affected files/models
+3. Why it matters
+4. The safest proposed solution
+
+Wait for further instruction.
+
+======================================================
+27. FINAL REPORT FORMAT
+======================================================
+
+When finished, provide a concise final report containing:
+
+STAGE 10 — FINAL REPORT
+
+1. Implementation Summary
+2. Acceptance Workflow Implemented
+3. Placement Activation Workflow
+4. API Endpoints Added/Changed
+5. Authorization Rules
+6. Database Changes
+7. File/Document Handling
+8. Security Measures
+9. Audit Logging
+10. Tests Executed
+11. Test Results
+12. Regression Results
+13. Build/TypeScript Results
+14. Documentation Created
+15. Known Limitations
+16. Deferred Decisions
+17. Files Created/Modified
+
+Do not start Stage 11.
+
+STOP after the Stage 10 final report.
