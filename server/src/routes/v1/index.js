@@ -14,6 +14,7 @@ import weeklyReportRoutes from './weeklyReportRoutes.js';
 import supervisionVisitRoutes from './supervisionVisitRoutes.js';
 import attendanceRoutes from './attendanceRoutes.js';
 import internshipProgressRoutes from './internshipProgressRoutes.js';
+import { templateRouter as evaluationTemplateRoutes, evaluationRouter as evaluationRoutes } from './evaluationRoutes.js';
 import publicRoutes from './publicRoutes.js';
 
 const router = Router();
@@ -57,6 +58,10 @@ router.use('/weekly-reports', weeklyReportRoutes);
 router.use('/supervision-visits', supervisionVisitRoutes);
 router.use('/attendance', attendanceRoutes);
 router.use('/internship-progress', internshipProgressRoutes);
+
+// Stage 13 — Evaluation Management & Digital Assessment
+router.use('/evaluation-templates', evaluationTemplateRoutes);
+router.use('/evaluations', evaluationRoutes);
 
 // Public endpoints — no authentication required, rate-limited
 router.use('/public', publicRoutes);

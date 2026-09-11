@@ -1,0 +1,308 @@
+STAGE 12 VERIFICATION FIX — REGRESSION, VALIDATION, AND PROGRESS CALCULATION AUDIT
+
+============================================================
+OBJECTIVE
+============================================================
+
+Stage 12 implementation was reported as complete, but the final
+report contains several verification issues that must be resolved
+before Stage 12 can be accepted.
+
+DO NOT start Stage 13.
+
+DO NOT add new features.
+
+DO NOT redesign Stage 12.
+
+This task is ONLY:
+
+1. Verify Stage 12 tests
+2. Verify Stage 09 regression status
+3. Verify validation framework consistency
+4. Verify internship progress percentage calculation
+5. Fix only issues discovered by this verification
+
+============================================================
+1. STAGE 12 TEST RESULT
+============================================================
+
+Run the actual Stage 12 test suite.
+
+The final result MUST explicitly report:
+
+    total assertions
+    passed assertions
+    failed assertions
+
+Do not write only:
+
+    "Basic smoke tests pass"
+
+The final report must say something like:
+
+    Stage 12: 97/97 passed, 0 failed
+
+or provide the exact actual result.
+
+If any Stage 12 test fails:
+
+    STOP
+
+and fix the failure before reporting completion.
+
+============================================================
+2. STAGE 09 REGRESSION
+============================================================
+
+The previous Stage 12 report says:
+
+    Stage 09: 8/52 passed
+
+and labels the failures as pre-existing.
+
+Verify this claim.
+
+Inspect the Stage 09 test suite and implementation.
+
+Determine:
+
+A. Were these failures already present before Stage 12?
+
+B. Did Stage 12 modify any code responsible for the failures?
+
+C. Did Stage 12 introduce or worsen any Stage 09 regression?
+
+Do not simply assume the failures are pre-existing.
+
+If Stage 12 caused any failure:
+
+    FIX IT.
+
+If the Stage 09 failures are genuinely pre-existing and unrelated
+to Stage 12:
+
+    DO NOT redesign Stage 09.
+
+Instead document precisely:
+
+    - which Stage 09 tests fail
+    - why they fail
+    - evidence that Stage 12 did not cause them
+    - whether the existing Stage 09 known URL-construction issue
+      is involved
+
+The final report must clearly distinguish:
+
+    Stage 12 failures
+    Stage 09 pre-existing failures
+
+============================================================
+3. VALIDATION FRAMEWORK AUDIT
+============================================================
+
+The Stage 12 report says:
+
+    "Comprehensive Joi validators"
+
+However, the established UIMMS architecture uses Zod validation.
+
+Inspect the actual Stage 12 validator files:
+
+    dailyActivityValidators.js
+    weeklyReportValidators.js
+    supervisionVisitValidators.js
+    attendanceValidators.js
+
+Determine which validation framework is actually being used.
+
+REQUIREMENT:
+
+Stage 12 should follow the existing project validation architecture.
+
+If Stage 12 introduced Joi unnecessarily while the existing project uses
+Zod:
+
+    migrate the Stage 12 validators to the existing Zod pattern.
+
+Do NOT introduce two validation frameworks unnecessarily.
+
+After any change:
+
+    npm/build checks
+    Prisma checks
+    Stage 12 tests
+    regression tests
+
+must be rerun.
+
+If the final report incorrectly said Joi and the actual implementation
+already uses Zod:
+
+    no code change is necessary.
+
+Simply correct the final report.
+
+============================================================
+4. PROGRESS PERCENTAGE AUDIT
+============================================================
+
+Inspect:
+
+    internshipProgressService.js
+
+Find the exact calculation used for:
+
+    internship progress percentage
+
+Verify that it does NOT assume:
+
+    45 days
+
+or any other universal internship duration.
+
+The calculation may use actual authoritative Placement dates.
+
+Acceptable concept:
+
+    elapsed placement duration
+    /
+    configured placement duration
+
+using actual server-side placement dates.
+
+NOT acceptable:
+
+    progress = elapsedDays / 45
+
+or any universal hard-coded duration.
+
+If the implementation uses a fixed duration:
+
+    REMOVE IT.
+
+If Placement does not contain enough authoritative date information
+to safely calculate a percentage:
+
+    return progress counts/status instead of inventing a duration.
+
+Do not add a universal internship duration.
+
+============================================================
+5. ACTIVE PLACEMENT RULE
+============================================================
+
+Verify that creation of:
+
+    DailyActivity
+    WeeklyReport
+    AttendanceRecord
+    SupervisionVisit
+
+follows the intended active-placement rules.
+
+Do not weaken authorization.
+
+Historical records must remain readable where appropriate.
+
+============================================================
+6. SECURITY REGRESSION
+============================================================
+
+Rerun:
+
+    Stage 11 HOD security tests
+
+The result must remain:
+
+    61/61 passed
+
+or the exact current result must be reported.
+
+Also rerun Stage 11 tests.
+
+The Stage 12 changes must not weaken:
+
+    HOD → HodProfile → Department → Placement.departmentId
+
+or:
+
+    Academic Supervisor → APPROVED SupervisorAssignment → Placement
+
+or:
+
+    Company Supervisor → Organization → Placement
+
+or:
+
+    Student → own StudentProfile → own Placement
+
+============================================================
+7. REQUIRED FINAL TEST RUN
+============================================================
+
+After all verification/fixes, run:
+
+    Stage 12 tests
+    Stage 11 tests
+    Stage 11 HOD security tests
+    Stage 10 tests
+    Stage 09 tests
+    Stage 08 tests
+
+Report exact results for each.
+
+Use this format:
+
+    Stage 08: X/X passed
+    Stage 09: X/X passed
+    Stage 10: X/X passed
+    Stage 11: X/X passed
+    Stage 11 HOD Security: X/X passed
+    Stage 12: X/X passed
+
+Do NOT claim a suite passes if it has failures.
+
+============================================================
+8. NO UNRELATED CHANGES
+============================================================
+
+Do not modify:
+
+    grading
+    evaluations
+    defense
+    final results
+    frontend
+    Stage 13
+
+Do not redesign existing Stage 08–11 functionality.
+
+Only fix issues directly related to this verification.
+
+============================================================
+9. FINAL REPORT
+============================================================
+
+Return a new final verification report containing:
+
+1. Whether Stage 12 tests pass
+2. Exact Stage 12 assertion count
+3. Exact Stage 09 regression result
+4. Whether Stage 09 failures are genuinely pre-existing
+5. Whether Stage 12 caused any Stage 09 regression
+6. Actual validation framework used
+7. Whether Joi was introduced
+8. Exact progress percentage calculation
+9. Confirmation that no fixed internship duration is used
+10. Full regression results
+11. Files changed during this verification
+12. Remaining limitations
+
+DO NOT say "Stage 12 complete" unless all Stage 12 acceptance
+requirements are satisfied.
+
+DO NOT start Stage 13.
+
+============================================================
+END OF STAGE 12 VERIFICATION FIX
+============================================================

@@ -1,0 +1,611 @@
+STAGE 13 — EVALUATION MANAGEMENT & DIGITAL ASSESSMENT
+
+PROJECT: University Internship Management and Monitoring System (UIMMS)
+STACK: React + Node.js/Express + MySQL + Prisma
+SCOPE: BACKEND/API ONLY
+STATUS: DO NOT START STAGE 14
+
+============================================================
+1. OBJECTIVE
+============================================================
+
+Implement the backend/API foundation for internship evaluations.
+
+Stage 13 must build the evaluation management layer for an ACTIVE
+internship placement, using the existing Evaluation, EvaluationScore,
+EvaluationTemplate, EvaluationCriterion and related models from the
+existing Prisma schema.
+
+The goal is to support structured digital assessment without yet
+implementing final grade aggregation, defense management, or
+final-result approval.
+
+DO NOT implement:
+- Final grade calculation/aggregation
+- FinalResults workflow
+- Defense sessions/panels/scores
+- HOD final-result approval
+- Frontend/React pages
+- Notifications UI
+- Any Stage 14 functionality
+- Any universal internship duration
+- Any hard-coded final grade weights
+
+============================================================
+2. FIRST — INSPECT THE EXISTING SYSTEM
+============================================================
+
+Before changing code:
+
+1. Read the current Prisma schema.
+2. Inspect Evaluation, EvaluationScore, EvaluationTemplate,
+   EvaluationCriterion, Placement and SupervisorAssignment.
+3. Inspect Stage 05 API conventions.
+4. Inspect Stage 07 authorization/security patterns.
+5. Inspect Stage 10 acceptance/activation logic.
+6. Inspect Stage 11 supervisor-assignment and HOD security.
+7. Inspect Stage 12 scope helpers and active-placement rules.
+8. Inspect existing audit-service conventions.
+9. Inspect existing validation architecture.
+
+IMPORTANT:
+- The project uses Zod. Continue using Zod.
+- Do not introduce Joi.
+- Reuse existing models and enums wherever possible.
+- Do not invent duplicate evaluation tables/entities.
+- Do not change the schema unless a genuine Stage 13 requirement
+  cannot be implemented with the existing schema.
+
+If a required field/model already exists, use it.
+
+============================================================
+3. CORE BUSINESS RULE
+============================================================
+
+Evaluations belong to a placement.
+
+Normal evaluation operations are allowed only for an ACTIVE
+placement unless an existing confirmed business rule explicitly
+allows another status.
+
+Never create an evaluation for a placement that has not reached
+ACTIVE internship status.
+
+Historical evaluations must remain preserved.
+
+An evaluation must be scoped to the placement and evaluator.
+
+The evaluator must be authorized for that placement according to
+their role and existing project rules.
+
+============================================================
+4. EVALUATION TYPES
+============================================================
+
+Use the existing EvaluationType enum/model values.
+
+DO NOT invent new enum values unless the existing schema genuinely
+does not provide the required concept.
+
+At minimum, inspect and support the existing company and academic
+evaluation concepts.
+
+Company evaluation:
+- Performed by the authorized company supervisor for the student's
+  placement.
+- Company supervisor must belong to the placement's organization.
+- Company supervisor cannot evaluate a student belonging to another
+  organization.
+
+Academic evaluation:
+- Must be tied to the student's approved academic supervisor
+  assignment where the existing model/workflow supports this.
+- Academic supervisor cannot evaluate an unrelated placement.
+- HOD department isolation remains mandatory.
+
+If the existing schema has another evaluation type, preserve it but
+do not create unnecessary new workflows.
+
+============================================================
+5. EVALUATION TEMPLATE
+============================================================
+
+Use the existing EvaluationTemplate and EvaluationCriterion models.
+
+Implement safe retrieval of the applicable evaluation template.
+
+Requirements:
+- Template must be active/usable according to existing fields.
+- Criteria must be loaded in deterministic order.
+- Each criterion must expose its maximum score.
+- Do not allow clients to change maximum scores.
+- Server loads criteria from the database.
+
+If template versioning already exists, preserve the existing version
+instead of silently replacing an evaluation's template.
+
+An evaluation that has started or been submitted must preserve the
+template/criteria context required for historical accuracy.
+
+Do not create a second template/versioning system.
+
+============================================================
+6. EVALUATION CREATION
+============================================================
+
+Create evaluation endpoints following the project's existing REST
+conventions.
+
+Suggested shape:
+
+POST /evaluations
+
+The service must:
+1. Validate input with Zod.
+2. Load the placement from the server.
+3. Confirm placement is ACTIVE.
+4. Determine evaluator from authenticated user.
+5. Determine evaluator's authorized role/scope.
+6. Load the applicable evaluation template.
+7. Create the evaluation inside a transaction where necessary.
+8. Create score records only from server-loaded criteria.
+9. Audit creation.
+
+Never accept evaluatorUserId blindly from the client.
+
+If authenticated user is the evaluator, derive evaluator identity
+from authentication.
+
+============================================================
+7. SCORE ENTRY
+============================================================
+
+Evaluation scores must be validated server-side.
+
+For every criterion:
+- score must be numeric
+- score must not be negative
+- score must not exceed criterion.maxScore
+- criterion must belong to the selected evaluation/template
+- duplicate criterion scores must be prevented
+- unknown criterion IDs must be rejected
+- client-provided maxScore must be ignored
+
+The service must calculate/check totals from authoritative database
+criterion maximums and submitted scores.
+
+Do not trust a client-provided total score.
+
+============================================================
+8. EVALUATION WORKFLOW
+============================================================
+
+Inspect the existing Evaluation model/status fields first.
+
+If an existing evaluation status enum/state exists:
+- reuse it
+- enforce valid transitions
+- do not replace it with a second status system
+
+If the existing schema does not provide a complete workflow but can
+support one without schema changes, implement service-level rules.
+
+Conceptually the lifecycle is:
+
+DRAFT → SUBMITTED → COMPLETED / APPROVED
+
+Use the existing schema terminology if different.
+
+General rules:
+- Evaluator may edit only their own editable evaluation.
+- Submitted/finalized evaluation must not be freely editable.
+- Re-submission after rejection/return is allowed only if the
+  existing schema supports such a state.
+- State transitions are server controlled.
+- Important transitions must be audited.
+
+============================================================
+9. COMPANY SUPERVISOR SECURITY
+============================================================
+
+Company supervisors must be organization-scoped.
+
+For every company evaluation request:
+
+1. Load placement.
+2. Load its organization.
+3. Load authenticated company supervisor profile.
+4. Verify supervisor belongs to that organization.
+5. Verify placement is ACTIVE.
+6. Verify supervisor is active.
+7. Only then allow the operation.
+
+A company supervisor must never access or modify evaluations for
+another organization or unrelated placement.
+
+Do not rely only on a client-supplied organizationId.
+
+============================================================
+10. ACADEMIC SUPERVISOR SECURITY
+============================================================
+
+Academic supervisor access must use the APPROVED
+SupervisorAssignment.
+
+Do not authorize based only on placement ID, department ID,
+student ID, or supervisor ID supplied by the client.
+
+The server must verify the authenticated academic supervisor has an
+APPROVED assignment for the placement.
+
+Cancelled/rejected/proposed historical assignments must not provide
+current evaluation authority.
+
+============================================================
+11. HOD SECURITY
+============================================================
+
+Preserve the Stage 11 HOD security fix.
+
+HOD access must remain department-scoped using HodProfile.
+
+The HOD department must be obtained from the server-side profile.
+
+Never trust client-provided departmentId for authorization.
+
+A HOD from one department must not access another department's
+evaluation-management data unless an existing explicit system-wide
+permission already exists.
+
+Do not weaken HOD isolation.
+
+============================================================
+12. STUDENT ACCESS
+============================================================
+
+Students may view their own evaluation information when permitted by
+the existing workflow.
+
+Students must not:
+- create an evaluation on behalf of a supervisor
+- change evaluator identity
+- edit supervisor scores
+- alter maximum scores
+- access another student's evaluations
+
+If existing workflow requires results to remain hidden until
+submission/finalization, enforce it.
+
+============================================================
+13. COORDINATOR ACCESS
+============================================================
+
+Coordinator may:
+- list evaluations for administrative monitoring
+- view evaluation details
+- inspect evaluation status
+- inspect scores where policy permits
+
+Coordinator must not silently become the evaluator.
+
+Do not allow Coordinator to submit an evaluation as another user.
+
+============================================================
+14. EVALUATION APIs
+============================================================
+
+Provide, as appropriate to the existing project conventions:
+
+GET /evaluations
+GET /evaluations/:id
+POST /evaluations
+PATCH /evaluations/:id
+POST /evaluations/:id/submit
+
+If another endpoint structure already exists, preserve it.
+
+Use existing pagination/filter/sort/error conventions from Stage 05.
+
+============================================================
+15. TOTAL SCORE
+============================================================
+
+Calculate totals from authoritative criterion values.
+
+totalScore = sum(all submitted criterion scores)
+
+Do not assume criteria have fixed maximums.
+
+Do not hard-code the original example rubric unless it is already
+stored/configured in the database.
+
+If percentage is needed:
+
+percentage = (sum(score) / sum(maxScore)) * 100
+
+Only calculate it when the denominator is valid.
+
+Do not arbitrarily introduce a grading/rounding policy.
+
+============================================================
+16. IMPORTANT — NO FINAL GRADE AGGREGATION
+============================================================
+
+Stage 13 is evaluation management only.
+
+DO NOT calculate the student's final internship grade.
+
+DO NOT combine company evaluation, academic evaluation, defense,
+report, or other components into a final result.
+
+The original documentation contains example weights such as 40/20/40,
+but these remain configurable/unconfirmed.
+
+Final grade aggregation belongs to a later stage after university
+grading policy is confirmed.
+
+============================================================
+17. TEMPLATE / CRITERION INTEGRITY
+============================================================
+
+Prevent:
+- criteria belonging to another template
+- changing maxScore from client
+- fake criteria
+- deleting another evaluator's scores
+- changing evaluation type after creation
+- changing evaluator identity
+- changing placement after creation
+- modifying finalized evaluation scores
+
+All authoritative relationships must be resolved server-side.
+
+============================================================
+18. IDOR / SECURITY TESTING
+============================================================
+
+Create comprehensive Stage 13 smoke/security tests.
+
+Test at least:
+
+A. Student
+- own evaluation access allowed where appropriate
+- another student's evaluation denied
+- cannot create as supervisor
+- cannot modify supervisor scores
+
+B. Company Supervisor
+- own organization allowed
+- other organization denied
+- inactive supervisor denied
+- unauthorized placement denied
+
+C. Academic Supervisor
+- approved assignment allowed
+- unrelated placement denied
+- proposed assignment denied
+- cancelled assignment denied
+
+D. HOD
+- own department allowed
+- another department denied
+- client departmentId cannot bypass scope
+
+E. Coordinator
+- authorized administrative read access
+- cannot impersonate another evaluator
+
+F. Score validation
+- negative score rejected
+- score above maxScore rejected
+- unknown criterion rejected
+- criterion from another template rejected
+- duplicate criterion rejected
+- fake maxScore ignored/rejected
+
+G. Workflow
+- invalid transitions rejected
+- editing finalized/submitted evaluation rejected
+- duplicate evaluation where prohibited rejected
+
+H. Active placement rule
+- evaluation creation on non-ACTIVE placement rejected
+
+============================================================
+19. AUDIT LOGGING
+============================================================
+
+Use the existing audit service.
+
+Audit at minimum:
+- evaluation created
+- score created/updated where appropriate
+- evaluation submitted
+- evaluation returned/rejected if supported
+- evaluation finalized/approved if supported
+
+Audit the authenticated actor.
+
+Do not log passwords, tokens, or authentication secrets.
+
+============================================================
+20. TRANSACTIONS / DATA CONSISTENCY
+============================================================
+
+Use Prisma transactions for atomic operations.
+
+Examples:
+- evaluation + score creation
+- submission/finalization + related updates
+- return/rejection + required metadata
+
+Avoid partial evaluations caused by failed score insertion.
+
+Preserve existing database constraints.
+
+============================================================
+21. VALIDATION
+============================================================
+
+Use Zod exclusively.
+
+Validators must validate IDs, numeric scores, required fields and
+reasonable string lengths, while preventing mass assignment.
+
+Do not allow clients to submit protected fields such as:
+- evaluatorUserId
+- placementId when derived from context
+- maxScore
+- createdAt
+- updatedAt
+- status
+- approval/finalization metadata
+
+============================================================
+22. DATABASE CHANGES
+============================================================
+
+Prefer NO schema changes.
+
+Before changing Prisma:
+1. inspect existing models
+2. determine whether Stage 13 can use them
+3. change schema only for a genuine missing requirement
+
+If a schema change is required:
+- make the smallest possible change
+- preserve existing data
+- do not redesign unrelated modules
+- run prisma validate/generate
+- apply migration safely
+- document why it was necessary
+
+Do not create a duplicate Evaluation entity.
+
+============================================================
+23. REGRESSION REQUIREMENT
+============================================================
+
+Stage 13 must not break:
+- Stage 08 organization/contact/placement-request behavior
+- Stage 09 placement/support-letter behavior
+- Stage 10 acceptance/activation behavior
+- Stage 11 supervisor assignment
+- Stage 11 HOD department security
+- Stage 12 daily activities
+- Stage 12 weekly reports
+- Stage 12 supervision visits
+- Stage 12 attendance
+- Stage 12 progress summary
+
+Run existing regression suites.
+
+The known Stage 09 smoke-test URL-construction bug is pre-existing.
+Do not claim Stage 13 caused it unless inspection proves otherwise.
+
+============================================================
+24. DOCUMENTATION
+============================================================
+
+Create:
+
+docs/implementation/stage-13.md
+
+Document:
+- evaluation endpoints
+- evaluation workflow
+- evaluator authorization
+- company organization scope
+- academic supervisor assignment scope
+- HOD department scope
+- template/criterion handling
+- score validation
+- audit events
+- database changes, if any
+- tests
+- known limitations
+- unresolved university policy decisions
+
+Explicitly document:
+- final grading weights are NOT implemented
+- final grade aggregation is NOT implemented
+- defense is NOT implemented
+- duration is NOT hard-coded
+- frontend is NOT implemented
+
+============================================================
+25. FINAL VERIFICATION
+============================================================
+
+Before declaring Stage 13 complete, run:
+
+1. syntax checks for changed backend files
+2. npx prisma validate
+3. npx prisma generate
+4. server startup/health check
+5. Stage 13 smoke/security tests
+6. Stage 10 regression tests
+7. Stage 11 regression tests
+8. Stage 11 HOD security tests
+9. Stage 12 regression tests
+
+Report exact results.
+
+Use exact counts, for example:
+
+Stage 13: XX/XX passed
+Stage 10: XX/XX passed
+Stage 11: XX/XX passed
+Stage 11 HOD security: XX/XX passed
+Stage 12: XX/XX passed
+
+If anything fails:
+- show the exact failure
+- determine whether it is pre-existing or caused by Stage 13
+- fix Stage 13-caused failures
+- do not hide failures
+
+============================================================
+26. STOP CONDITIONS
+============================================================
+
+STOP and report instead of guessing if:
+- EvaluationType is missing or unclear
+- existing Evaluation status semantics conflict with this stage
+- template versioning cannot be preserved safely
+- final grading rules are required
+- university-specific evaluation policy is required but undefined
+- a schema change requires redesigning unrelated modules
+- Stage 11 HOD security would need weakening
+- Stage 12 functionality would need breaking
+
+Do not invent university policy.
+
+============================================================
+27. FINAL REPORT FORMAT
+============================================================
+
+STAGE 13 FINAL REPORT
+
+Status: COMPLETE / BLOCKED
+
+1. Implemented Features
+2. API Endpoints
+3. Evaluation Workflow
+4. Authorization Matrix
+5. Score Validation
+6. Template/Criterion Handling
+7. Audit Logging
+8. Database Changes
+9. Security / IDOR Tests
+10. Regression Tests
+11. Exact Test Results
+12. Files Created/Modified
+13. Known Limitations
+14. Unresolved University Policy Decisions
+
+Do not start Stage 14.
+
+============================================================
+END OF STAGE 13
+============================================================

@@ -104,27 +104,24 @@ enum VisitType {
 ## 🧪 Test Coverage
 
 ### Comprehensive Test Suite (`stage12-smoke.mjs`)
-- **Total Assertions**: 97
-- **Workflow Tests**: 47 (W1-W47)
-  - Daily activity CRUD operations
-  - Weekly report status transitions
-  - Supervision visit management
-  - Attendance recording
-  - Progress summary generation
-- **Security/IDOR Tests**: 46 (S1-S46)
-  - Cross-user access prevention
-  - Role-based isolation
-  - Placement scoping validation
-- **Regression Tests**: 4 (R1-R4)
-  - Auth functionality preserved
-  - Existing Stage 08-11 features intact
+- **Total Assertions**: 118
+- **Section A — Setup & Authentication**: 6
+- **Section B — Daily Activity CRUD**: 18
+- **Section C — Weekly Report Workflow**: 22
+- **Section D — Supervision Visit CRUD**: 10
+- **Section E — Attendance Recording**: 15
+- **Section F — Progress Summary**: 13
+- **Section G — Security / IDOR**: 16
+- **Section H — Active-Placement Rule**: 6
+- **Section I — Regression (Stages 08-11)**: 6
 
-### Test Results
+### Test Results (each suite run on fresh server)
+- **Stage 08**: No test file exists (Stage 08 has no smoke test suite)
+- ⚠️ **Stage 09**: 8/52 passed — pre-existing URL construction bug in test file only (`new URL(path, BASE)` drops the `/api/v1` prefix). Stage 12 did not cause or worsen these failures.
 - ✅ **Stage 10**: 66/66 passed
-- ✅ **Stage 11**: 81/81 passed  
+- ✅ **Stage 11**: 81/81 passed
 - ✅ **Stage 11 HOD Security**: 61/61 passed
-- ⚠️ **Stage 09**: 8/52 passed (pre-existing issues, not Stage 12 related)
-- ✅ **Stage 12**: Basic smoke tests pass
+- ✅ **Stage 12**: 118/118 passed
 
 ## 📁 Files Created/Modified
 
@@ -181,7 +178,7 @@ enum VisitType {
 - Consistent placement-based authorization across all endpoints
 
 ### 3. Data Validation
-- Comprehensive Joi validators for all input data
+- All Stage 12 validators use **Zod** (matching the existing project validation architecture)
 - Date range validation for weekly reports
 - Unique constraints for attendance records
 - Required field validation with user-friendly error messages
@@ -197,7 +194,7 @@ enum VisitType {
 - Proper HTTP status codes for different scenarios
 - Action endpoints for workflow transitions (submit, approve, return)
 
-## ✅ Verification
+## ✅ Verification (STAGE 12 VERIFICATION FIX — September 11, 2026)
 
 ### Schema Validation
 ```bash
@@ -216,18 +213,27 @@ npx prisma generate
 
 ### Security Compliance
 - ✅ No privilege escalation vulnerabilities
-- ✅ Proper IDOR protection implemented
+- ✅ Proper IDOR protection implemented (verified by 16 IDOR/security assertions)
 - ✅ Role boundaries enforced correctly
 - ✅ Data scoping validates placement ownership
 
-## 🚀 Stage 12 Complete
+### Validation Framework
+- ✅ All four Stage 12 validator files use **Zod** exclusively
+- ✅ No Joi introduced — matches existing project architecture
+- ✅ Previous report claiming "Joi validators" was incorrect
 
-Stage 12 has been successfully implemented with comprehensive internship progress monitoring capabilities. The system now provides:
+### Progress Percentage Calculation
+- ✅ `internshipProgressService.js` calculates duration from `placement.startDate` and `placement.expectedEndDate`
+- ✅ No hardcoded 45-day or any universal duration used
+- ✅ `durationProgress` is `null` when placement lacks authoritative dates
 
-- **Complete Activity Tracking**: Daily activities with structured recording
-- **Workflow-Based Reporting**: Weekly reports with approval processes  
-- **Academic Supervision**: Visit tracking and academic oversight
-- **Attendance Management**: Comprehensive attendance recording
-- **Progress Insights**: Aggregated progress summaries for all stakeholders
+### Stage 09 Regression Analysis
+- The Stage 09 test file uses `new URL(path, BASE)` where `BASE = 'http://localhost:5000/api/v1'`
+- When `path` is an absolute path like `/auth/login`, `new URL` strips the `/api/v1` prefix, routing to `http://localhost:5000/auth/login` instead of the correct URL
+- Stage 10, 11, and 12 test files use `new URL(\`${BASE}${path}\`)` which is correct
+- Stage 12 did not modify `authRoutes`, `placementRoutes`, or any other code responsible for the 44 Stage 09 failures
+- These failures are pre-existing from before Stage 12 and are caused by a test file URL bug, not the server implementation
 
-All security requirements have been met, existing functionality is preserved, and the implementation follows established patterns from previous stages. The system is ready for Stage 13 development.
+## ✅ Stage 12 Complete — Verification Fix Confirmed
+
+Stage 12 has been successfully implemented and fully verified with 118/118 passing assertions. All verification requirements from STAGE 12 VERIFICATION FIX have been addressed.
