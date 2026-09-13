@@ -1,60 +1,80 @@
 import { useState } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useAuthStore } from '../stores/authStore';
+import Button from '../components/ui/Button';
+import { Input } from '../components/ui/Form';
+import { getErrorMessage } from '../services/api';
 
-/**
- * Placeholder login page.
- * Renders the form UI only. Authentication is implemented in a later stage.
- */
 export default function LoginPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const login = useAuthStore((s) => s.login);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    // Authentication logic is implemented in a later stage.
+  const from = location.state?.from?.pathname || '/';
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await login(email, password);
+      navigate(from, { replace: true });
+    } catch (err) {
+      setError(getErrorMessage(err) || 'Login failed. Check your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div>
-      <h2 className="text-xl font-semibold text-slate-900">Sign in</h2>
-      <p className="mt-1 text-sm text-slate-600">
-        Authentication is coming in a later stage. This form is a placeholder.
-      </p>
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <div>
-          <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-          />
+      <h2 className="mb-1 text-lg font-semibold text-slate-900">Sign in</h2>
+      <p className="mb-5 text-sm text-slate-500">Use your university credentials to continue.</p>
+
+      {error && (
+        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
         </div>
-        <div>
-          <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-            Password
-          </label>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-          />
-        </div>
-        <button
-          type="submit"
-          className="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-        >
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="Email address"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@university.edu"
+        />
+        <Input
+          label="Password"
+          type="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="••••••••"
+        />
+        <Button type="submit" loading={submitting} className="w-full">
           Sign in
-        </button>
+        </Button>
       </form>
+
+      <p className="mt-5 text-center text-xs text-slate-400">
+        Trouble signing in? Contact the internship coordinator.
+      </p>
+
+      <div className="mt-4 border-t border-slate-100 pt-4 text-center">
+        <Link to="/verify/placeholder" className="text-xs text-indigo-600 hover:text-indigo-700">
+          Verify a support letter
+        </Link>
+      </div>
     </div>
   );
 }

@@ -34,7 +34,7 @@ function request(method, path, { token, body } = {}) {
 
     const req = http.request(
       url,
-      { method, headers },
+      { method, headers, agent: false },
       (res) => {
         let data = '';
         res.on('data', (c) => (data += c));
@@ -45,6 +45,7 @@ function request(method, path, { token, body } = {}) {
             resolve({ status: res.statusCode, body: data });
           }
         });
+        res.on('error', (e) => resolve({ status: 0, body: `RESET: ${e.message}` }));
       }
     );
     req.on('error', reject);

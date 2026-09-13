@@ -1,0 +1,1938 @@
+STAGE 17 — FRONTEND IMPLEMENTATION & COMPLETE UI/UX
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+ROLE:
+You are implementing Stage 17 of UIMMS.
+
+The backend/API implementation for Stages 07–16 has already been completed and tested.
+
+Your task is now to implement the complete React frontend and connect it to the existing backend.
+
+IMPORTANT:
+This is a FRONTEND implementation stage.
+
+Do not redesign the backend.
+Do not invent business rules.
+Do not invent APIs.
+Do not invent permissions.
+Do not hard-code unresolved university policies.
+
+The existing backend remains the source of truth.
+
+==================================================
+1. FIRST: INSPECT THE PROJECT
+==================================================
+
+Before writing code, inspect the repository thoroughly.
+
+Read and understand:
+
+- README.md
+- docs/
+- docs/architecture.md
+- docs/data-flow.md
+- docs/component-diagram.md
+- docs/architecture-decisions.md
+- docs/api/
+- docs/implementation/
+- all Stage 06 frontend architecture documentation
+- Stage 07 security documentation
+- Stage 08–16 implementation documentation
+
+Also inspect the actual code.
+
+Inspect:
+
+- frontend package.json
+- backend package.json
+- frontend source structure
+- Vite configuration
+- Tailwind configuration
+- React Router setup
+- Zustand stores
+- Axios/API client
+- existing components
+- existing layouts
+- existing pages
+- existing tests
+- PWA configuration
+- backend routes
+- backend controllers
+- backend services
+- backend validators where necessary
+
+Do not assume that something exists just because documentation says it exists.
+
+Use the actual repository as the implementation source of truth.
+
+==================================================
+2. STAGE OBJECTIVE
+==================================================
+
+Transform the current frontend architecture/scaffold into a complete usable UIMMS application.
+
+The frontend must cover the five primary roles:
+
+1. Student
+2. Company Supervisor
+3. Academic Supervisor
+4. Internship Coordinator
+5. HOD
+
+The frontend must provide:
+
+- authentication
+- session handling
+- role-aware routing
+- role-aware navigation
+- dashboards
+- organizations
+- placement requests
+- support letters
+- acceptance letters
+- placement activation
+- academic supervisor assignment
+- workload visibility
+- daily logbook
+- weekly reports
+- attendance
+- supervision visits
+- progress monitoring
+- company evaluation
+- academic evaluation
+- defense management
+- defense scoring
+- final results
+- notifications
+- public QR verification
+- responsive UI
+- mobile-friendly UI
+- loading states
+- empty states
+- error states
+- accessibility basics
+- PWA functionality
+- offline-first logbook functionality
+
+The result should feel like one coherent university information system.
+
+==================================================
+3. TECHNOLOGY
+==================================================
+
+Use the existing Stage 06 frontend stack.
+
+Expected stack:
+
+- React
+- Vite
+- React Router
+- Zustand
+- Axios
+- Tailwind CSS
+- Recharts where appropriate
+- IndexedDB for offline logbook
+- PWA/service worker functionality
+
+Do not replace the stack with another framework.
+
+Reuse existing dependencies whenever possible.
+
+Do not install unnecessary packages.
+
+==================================================
+4. FRONTEND ARCHITECTURE
+==================================================
+
+Follow the feature-oriented architecture defined in Stage 06.
+
+Use an appropriate structure such as:
+
+src/
+  app/
+  components/
+  layouts/
+  features/
+    auth/
+    dashboard/
+    organizations/
+    placementRequests/
+    placements/
+    supportLetters/
+    acceptance/
+    supervisors/
+    logbook/
+    attendance/
+    supervision/
+    evaluations/
+    defense/
+    finalResults/
+    notifications/
+  pages/
+  routes/
+  services/
+  stores/
+  hooks/
+  utils/
+  offline/
+
+If the repository already has a good equivalent structure, improve and extend it instead of blindly replacing it.
+
+Do not create giant components containing the entire application.
+
+==================================================
+5. AUTHENTICATION
+==================================================
+
+Implement the complete authentication UX using the existing Stage 07 authentication system.
+
+Implement:
+
+- login
+- logout
+- session restoration
+- access token handling
+- refresh token behavior
+- expired-session handling
+- protected routes
+- authentication loading state
+- role-aware navigation
+
+If refresh tokens are HttpOnly cookies, do not put them into localStorage.
+
+Never expose:
+
+- passwords
+- refresh tokens
+- secrets
+- private credentials
+
+Do not put authentication secrets into URLs.
+
+Axios should correctly handle:
+
+401
+→ refresh session
+→ retry request when appropriate
+→ if refresh fails:
+   clear frontend session state
+   redirect to login
+
+Prevent infinite refresh loops.
+
+==================================================
+6. ROLE-BASED ROUTING
+==================================================
+
+Implement protected routes for:
+
+/student/*
+/company-supervisor/*
+/academic-supervisor/*
+/coordinator/*
+/hod/*
+
+Also implement:
+
+/login
+/verify/*
+
+Use the actual Stage 06 route catalog where available.
+
+A user must not access another role's interface simply by manually entering a URL.
+
+Implement:
+
+- 403 page
+- 404 page
+- unauthorized/session-expired handling
+
+Frontend route guards are for UX only.
+
+Backend authorization remains the real security authority.
+
+==================================================
+7. GLOBAL APPLICATION SHELL
+==================================================
+
+Create a professional application shell.
+
+Desktop:
+
+Top bar
+Sidebar
+Main content
+
+Mobile:
+
+Mobile header
+Menu/drawer
+Main content
+
+Include:
+
+- UIMMS/university branding
+- current user
+- role
+- notifications
+- logout
+- navigation
+- page title
+- breadcrumbs where useful
+- contextual actions
+
+Use a professional university information-system design.
+
+Avoid excessive decoration.
+
+==================================================
+8. REUSABLE UI COMPONENTS
+==================================================
+
+Create or improve reusable components for:
+
+- Button
+- Input
+- Select
+- Textarea
+- Checkbox
+- Radio
+- Modal
+- Drawer
+- Card
+- Badge
+- StatusBadge
+- Table
+- Pagination
+- Tabs
+- Dropdown
+- Toast
+- Alert
+- ConfirmDialog
+- Skeleton
+- Spinner
+- EmptyState
+- ErrorState
+- FileUpload
+- ProgressBar
+- StatCard
+- ChartCard
+- Timeline
+- Stepper
+
+Do not duplicate the same UI implementation throughout the application.
+
+Maintain consistency in:
+
+- spacing
+- typography
+- buttons
+- forms
+- status indicators
+- errors
+- dialogs
+
+==================================================
+9. ACCESSIBILITY
+==================================================
+
+Implement reasonable accessibility.
+
+Use:
+
+- semantic HTML
+- labels
+- visible focus states
+- keyboard-accessible controls
+- accessible dialogs
+- appropriate ARIA attributes
+- readable contrast
+- field-level validation messages
+- non-color-only status indicators
+
+==================================================
+10. STUDENT DASHBOARD
+==================================================
+
+Implement the complete student dashboard.
+
+Display API-derived information such as:
+
+- placement status
+- organization
+- company supervisor
+- academic supervisor
+- internship dates
+- progress
+- weekly report status
+- attendance
+- evaluation status
+- defense status
+- final-result status
+- notifications
+
+Do not use fake statistics.
+
+If data is unavailable, show an appropriate empty state.
+
+==================================================
+11. PLACEMENT REQUESTS
+==================================================
+
+Implement the student placement-request workflow.
+
+Support:
+
+- create request
+- save draft where supported
+- submit
+- list requests
+- request details
+- status timeline
+- rejection reason
+- cancellation where supported
+- historical requests
+- new request after rejection
+
+Statuses include the existing backend workflow:
+
+DRAFT
+SUBMITTED
+UNDER_REVIEW
+APPROVED
+REJECTED
+
+Do not overwrite rejected historical requests.
+
+Show the user what action is currently available.
+
+==================================================
+12. ORGANIZATIONS
+==================================================
+
+Implement organization discovery/selection and management according to API permissions.
+
+Support where available:
+
+- search
+- filtering
+- details
+- contacts
+- opportunities
+- organization selection
+
+Clearly distinguish:
+
+University-listed opportunity
+
+from:
+
+Student-found organization
+
+Organizations are persistent across academic years.
+
+Do not create duplicate organizations for each academic year.
+
+==================================================
+13. SUPPORT LETTERS
+==================================================
+
+Implement support-letter UI.
+
+Student should be able to:
+
+- see support-letter status
+- view/download when authorized
+- see relevant document information
+- access QR verification where appropriate
+
+Implement the public verification route:
+
+/verify/...
+
+Do not expose private student information.
+
+Use the backend's public verification response.
+
+==================================================
+14. COMPANY ACCEPTANCE
+==================================================
+
+Implement acceptance-letter workflow.
+
+Student should be able to:
+
+- upload acceptance document
+- see status
+- see pending review
+- see verified/rejected status
+- see rejection reason
+- resubmit where supported
+
+Use the existing backend document/API contracts.
+
+Do not invent a second acceptance workflow.
+
+==================================================
+15. PLACEMENT ACTIVATION
+==================================================
+
+Once the backend activates a placement, display:
+
+- active placement
+- organization
+- internship dates
+- company supervisor
+- academic supervisor
+- progress
+- current status
+
+The interface should transition naturally into the internship monitoring workflow.
+
+==================================================
+16. COMPANY SUPERVISOR DASHBOARD
+==================================================
+
+Implement the company supervisor interface.
+
+Display only authorized UIMMS students.
+
+Include:
+
+- active students
+- organization
+- department/program
+- internship dates
+- weekly reports requiring review
+- evaluations requiring completion
+- notifications
+
+Implement:
+
+- search
+- filtering
+- student details
+
+Do not expose unrelated students.
+
+==================================================
+17. WEEKLY REPORT REVIEW
+==================================================
+
+Company supervisor should be able to:
+
+- view submitted reports
+- view activities
+- view relevant attendance
+- approve
+- return
+- provide comments where supported
+
+Use existing workflow statuses:
+
+DRAFT
+SUBMITTED
+COMPANY_REVIEW
+APPROVED
+RETURNED
+
+Do not allow unauthorized access by changing URL IDs.
+
+==================================================
+18. COMPANY EVALUATION
+==================================================
+
+Implement company evaluation interface.
+
+Display:
+
+- evaluation template
+- criteria
+- maximum scores
+- score fields
+- comments where supported
+- submission state
+
+Client-side validation is for usability only.
+
+Backend remains authoritative for:
+
+- score limits
+- required criteria
+- totals
+- percentage
+- evaluator authorization
+
+Do not calculate final grades in React.
+
+==================================================
+19. ACADEMIC SUPERVISOR DASHBOARD
+==================================================
+
+Implement academic supervisor dashboard.
+
+Display:
+
+- assigned students
+- placement information
+- progress
+- weekly reports
+- supervision visits
+- attendance
+- academic evaluation
+- relevant defense/final-result information where permitted
+
+Only display backend-authorized placements.
+
+==================================================
+20. SUPERVISION VISITS
+==================================================
+
+Implement:
+
+- list visits
+- visit details
+- create visit where supported
+- observations
+- follow-up information where supported
+- visit timeline
+
+Do not invent a fixed number of required visits.
+
+==================================================
+21. ATTENDANCE
+==================================================
+
+Implement attendance views according to role permissions.
+
+Student:
+
+- own attendance
+- history
+- summary
+
+Company Supervisor:
+
+- authorized students
+
+Academic Supervisor:
+
+- assigned students
+
+Coordinator/HOD:
+
+- authorized management views
+
+Do not expose unauthorized attendance records.
+
+==================================================
+22. DAILY LOGBOOK
+==================================================
+
+Implement the student daily logbook.
+
+Student should be able to:
+
+- create daily activity
+- view previous entries
+- edit entries when permitted
+- see weekly aggregation
+- see synchronization state
+
+Use a mobile-first design.
+
+Display states such as:
+
+Saved locally
+Waiting to sync
+Syncing
+Synced
+Failed
+
+Do not silently lose data.
+
+==================================================
+23. OFFLINE-FIRST LOGBOOK
+==================================================
+
+Use IndexedDB.
+
+Online workflow:
+
+entry
+→ API
+→ success
+→ mark synced
+
+Offline workflow:
+
+entry
+→ IndexedDB
+→ mark pending
+→ reconnect
+→ sync
+→ mark synced
+
+Requirements:
+
+- no silent data loss
+- clear offline indicator
+- retry transient failures
+- do not endlessly retry permanent errors
+- preserve failed records
+- handle duplicate submissions safely
+- use backend idempotency where supported
+- do not store authentication secrets in IndexedDB
+
+Distinguish:
+
+Network failure
+from
+Validation/security failure.
+
+For example:
+
+Network error:
+keep pending
+
+422:
+mark failed and show reason
+
+401:
+handle authentication
+
+403:
+do not endlessly retry
+
+==================================================
+24. WEEKLY REPORTS
+==================================================
+
+Implement weekly report UI.
+
+Show:
+
+- week
+- date range
+- aggregated activities
+- attendance summary
+- status
+- submit action
+- company review state
+- return comments/reason where available
+
+Do not hard-code internship duration.
+
+Do not hard-code a fixed number of weeks.
+
+==================================================
+25. COORDINATOR DASHBOARD
+==================================================
+
+Implement coordinator dashboard.
+
+Use real API data for useful metrics such as:
+
+- placement requests
+- pending reviews
+- approved placements
+- active internships
+- acceptance documents
+- supervisor assignments
+- weekly reports
+- evaluations
+- defense sessions
+- final results
+- notifications
+
+Use charts only when they provide useful information.
+
+Never fabricate chart data.
+
+==================================================
+26. COORDINATOR ORGANIZATION MANAGEMENT
+==================================================
+
+Implement organization management according to backend permissions.
+
+Support:
+
+- organizations
+- contacts
+- company supervisors
+- supervisor activation/deactivation
+- opportunities where available
+
+Include:
+
+- search
+- filtering
+- pagination
+- details
+- forms
+- status
+
+Organizations remain persistent across years.
+
+==================================================
+27. SUPERVISOR ASSIGNMENT
+==================================================
+
+Implement coordinator interface for:
+
+- eligible placements
+- supervisor proposals
+- workload visibility
+- assignment
+- reassignment
+- assignment history
+
+Workload is information.
+
+Do not hard-code:
+
+"maximum 4 students"
+
+or any other fixed workload unless returned by the backend configuration.
+
+==================================================
+28. HOD DASHBOARD
+==================================================
+
+Implement HOD dashboard.
+
+Display department-scoped:
+
+- students
+- placements
+- placement requests where permitted
+- supervisor assignments
+- workload
+- evaluations
+- defenses
+- final results
+- notifications
+
+Backend department isolation is authoritative.
+
+Never trust a frontend departmentId for security.
+
+==================================================
+29. HOD ASSIGNMENT APPROVAL
+==================================================
+
+Implement:
+
+- proposed assignment
+- current supervisor
+- workload
+- approve
+- reject
+- adjust/reassign where supported
+- assignment history
+
+Use existing API permissions.
+
+==================================================
+30. ACADEMIC EVALUATION
+==================================================
+
+Implement academic evaluation interface.
+
+Display:
+
+- evaluation template
+- criteria
+- max scores
+- score inputs
+- comments
+- status
+- submission state
+
+Backend remains authoritative.
+
+==================================================
+31. EVALUATION MANAGEMENT
+==================================================
+
+Implement evaluation status and management screens.
+
+Support existing workflow:
+
+DRAFT
+SUBMITTED
+REVIEWED
+PUBLISHED
+
+Where authorized, provide appropriate actions.
+
+Do not invent evaluation actions that the API does not provide.
+
+==================================================
+32. DEFENSE MANAGEMENT
+==================================================
+
+Implement:
+
+- defense session list
+- schedule/details
+- status
+- panel members
+- scoring
+- totals
+- percentage
+
+Existing defense statuses:
+
+SCHEDULED
+IN_PROGRESS
+COMPLETED
+CANCELLED
+
+Do not hard-code defense maximum scores.
+
+Use server-provided values.
+
+==================================================
+33. DEFENSE PANEL
+==================================================
+
+Implement panel management where permitted.
+
+Support:
+
+- view panel
+- add member
+- remove member
+- view scores
+- enter scores
+
+Handle backend errors such as:
+
+- already a panel member
+- not eligible
+- user not found
+- unauthorized
+
+Do not use frontend-only validation as security.
+
+==================================================
+34. FINAL RESULTS
+==================================================
+
+Implement final-results interface.
+
+Display server-provided:
+
+- company evaluation percentage
+- academic evaluation percentage
+- defense percentage
+- configured weights
+- final score
+- grade if provided
+- result status
+- calculation information
+
+Do NOT calculate the final result independently in React.
+
+Do NOT hard-code 40/20/40.
+
+Do NOT invent letter grades.
+
+If grade is null, display an appropriate state such as:
+
+"Not configured"
+
+or equivalent.
+
+==================================================
+35. FINAL RESULT CALCULATION
+==================================================
+
+For authorized users, implement the calculation workflow.
+
+Before calculation:
+
+- show available components
+- show configured weights
+- show statuses
+- confirm where appropriate
+
+After calculation:
+
+- refresh data from backend
+- display authoritative result
+
+Never trust frontend-submitted:
+
+- final score
+- grade
+- weights
+- approver
+
+==================================================
+36. NOTIFICATIONS
+==================================================
+
+Implement Stage 16 notification APIs.
+
+Create:
+
+- notification center
+- unread count
+- notification list
+- pagination
+- read/unread filter
+- type filter where supported
+- mark read
+- mark all read
+- notification detail where appropriate
+
+Use backend notification records.
+
+Do not create fake notification records locally.
+
+==================================================
+37. NOTIFICATION UX
+==================================================
+
+Add notification indicator to the global application shell.
+
+Unread count should update appropriately.
+
+Only create links to workflow resources when the backend response provides enough information to identify the resource safely.
+
+Do not guess entity IDs.
+
+==================================================
+38. FILE UPLOAD
+==================================================
+
+Create reusable file-upload UI.
+
+Support backend-defined limits and types.
+
+Display:
+
+- selected file
+- file size
+- upload state
+- success
+- validation error
+- failure
+- retry
+
+Do not assume file upload succeeded until backend confirms it.
+
+==================================================
+39. LOADING / EMPTY / ERROR STATES
+==================================================
+
+Every data-heavy page must have:
+
+Loading state
+
+Empty state
+
+Error state
+
+Retry where appropriate.
+
+Never leave blank pages when API calls fail.
+
+==================================================
+40. FORMS
+==================================================
+
+Forms must support:
+
+- client-side validation
+- backend validation errors
+- submitting state
+- duplicate-submission prevention
+- success feedback
+- clear reset behavior
+
+Map backend validation errors to fields where possible.
+
+==================================================
+41. TABLES
+==================================================
+
+Management tables should support where appropriate:
+
+- pagination
+- search
+- filters
+- sorting if supported
+- responsive layout
+- row actions
+- status badges
+
+On mobile, use responsive cards or horizontal scrolling where appropriate.
+
+Do not create unreadable mobile tables.
+
+==================================================
+42. DASHBOARD CHARTS
+==================================================
+
+Use Recharts where appropriate.
+
+Potential charts:
+
+- placements by status
+- progress
+- evaluation completion
+- supervisor workload
+- activity trends
+- organization distribution
+
+Only use actual API data.
+
+If there is insufficient data, show an empty state.
+
+Do not create fake chart values.
+
+==================================================
+43. SEARCH/FILTER
+==================================================
+
+When API supports server-side filtering, use it.
+
+Do not download the entire database and filter it in React.
+
+Preserve useful filters in URL query parameters where appropriate.
+
+==================================================
+44. PUBLIC QR VERIFICATION
+==================================================
+
+Implement public verification.
+
+Requirements:
+
+- no login
+- call public verification endpoint
+- show valid/invalid status
+- show only safe information
+- handle expired/invalid tokens
+- mobile friendly
+
+Example:
+
+Document Verified
+Document Type
+Organization
+Status
+
+Use backend response as authoritative.
+
+==================================================
+45. RESPONSIVE DESIGN
+==================================================
+
+Test and support:
+
+- desktop
+- laptop
+- tablet
+- mobile
+
+Pay special attention to:
+
+- logbook
+- attendance
+- weekly reports
+- evaluation forms
+- defense scoring
+- notifications
+- tables
+
+Mobile must be a first-class experience.
+
+==================================================
+46. PERFORMANCE
+==================================================
+
+Avoid unnecessary API requests.
+
+Use:
+
+- pagination
+- appropriate loading states
+- lazy loading where reasonable
+- request cancellation where useful
+
+Do not over-engineer.
+
+==================================================
+47. FRONTEND SECURITY
+==================================================
+
+Never:
+
+- expose secrets
+- log tokens
+- log passwords
+- trust frontend role values for authorization
+- trust route IDs for authorization
+- expose unauthorized data
+- expose private data through public QR verification
+- store authentication secrets unnecessarily
+- use dangerous HTML rendering
+
+Avoid dangerouslySetInnerHTML unless absolutely necessary and safely sanitized.
+
+Handle:
+
+401
+403
+404
+
+correctly.
+
+Clear sensitive frontend state on logout.
+
+==================================================
+48. STATE MANAGEMENT
+==================================================
+
+Use Zustand according to Stage 06.
+
+Keep separate:
+
+- authentication state
+- UI state
+- resource state
+
+Do not put the entire database into one giant global store.
+
+==================================================
+49. API SERVICE LAYER
+==================================================
+
+Centralize HTTP communication.
+
+Use the project's existing API client architecture.
+
+Do not scatter Axios logic throughout JSX.
+
+Prefer:
+
+features/.../api.js
+
+and/or
+
+services/apiClient.js
+
+Components should focus on presentation and interaction.
+
+==================================================
+50. NO BUSINESS LOGIC DUPLICATION
+==================================================
+
+Never duplicate important backend business calculations.
+
+For example, do NOT implement:
+
+companyScore * 0.4 + academicScore * 0.2 ...
+
+Instead:
+
+frontend requests final result
+→ backend calculates
+→ frontend displays result
+
+Do not duplicate authorization rules.
+
+==================================================
+51. PWA
+==================================================
+
+Implement Stage 06 PWA architecture.
+
+Where appropriate:
+
+- installable application
+- service worker
+- application-shell caching
+- offline indicator
+- offline logbook
+- safe synchronization
+
+Do not cache private API responses indiscriminately.
+
+Do not cache authentication secrets.
+
+Do not accidentally make authenticated pages publicly accessible through caching.
+
+==================================================
+52. GLOBAL ERROR BOUNDARY
+==================================================
+
+Implement a React error boundary.
+
+Unexpected errors should display:
+
+- friendly message
+- recovery/reload option
+- navigation where useful
+
+Do not expose stack traces to users.
+
+==================================================
+53. 404 / 403
+==================================================
+
+Implement professional:
+
+404 Not Found
+
+and:
+
+403 Access Denied
+
+pages.
+
+==================================================
+54. PROFILE / ACCOUNT
+==================================================
+
+If the backend supports profile/account functionality, implement it.
+
+Use only existing API capabilities.
+
+Do not invent profile-edit endpoints.
+
+If the API only supports reading profile information, keep the interface read-only.
+
+==================================================
+55. NO FAKE FUNCTIONALITY
+==================================================
+
+Do not create buttons that do nothing.
+
+Do not create fake APIs.
+
+Do not use fake production data.
+
+If a feature genuinely cannot be implemented because an API is missing:
+
+- document the issue
+- do not fake it
+- do not invent an endpoint
+
+==================================================
+56. UNIVERSITY POLICY
+==================================================
+
+Do not hard-code unresolved policies.
+
+Especially:
+
+- internship duration
+- final grade weights
+- letter-grade boundaries
+- pass/fail threshold
+- final-result approval authority
+- supervisor workload limits
+- defense scoring policy
+
+Use configured values from backend.
+
+If a value is unavailable:
+
+"Not configured"
+
+or another appropriate state.
+
+==================================================
+57. WORKFLOW UX
+==================================================
+
+Make the internship lifecycle visually understandable:
+
+Organization
+↓
+Placement Request
+↓
+Review
+↓
+Approval
+↓
+Support Letter
+↓
+Company Acceptance
+↓
+Activation
+↓
+Supervisor Assignment
+↓
+Daily Logbook
+↓
+Weekly Reports
+↓
+Academic Supervision
+↓
+Company Evaluation
+↓
+Academic Evaluation
+↓
+Defense
+↓
+Final Result
+
+Students should easily understand:
+
+- current stage
+- completed stages
+- pending stages
+- next action
+
+Use timelines/steppers where useful.
+
+==================================================
+58. CROSS-ROLE CONSISTENCY
+==================================================
+
+The same placement should be represented consistently across authorized roles.
+
+Student:
+My Internship
+
+Company Supervisor:
+Supervised Students
+
+Academic Supervisor:
+Assigned Students
+
+Coordinator:
+Placements
+
+HOD:
+Department Placements
+
+Use the same backend records while respecting authorization.
+
+==================================================
+59. AUDIT-FRIENDLY UI
+==================================================
+
+Where APIs expose history, show:
+
+- status history
+- assignment history
+- document history
+- evaluation status
+- defense history
+
+Never allow users to modify audit history.
+
+Do not fabricate audit information.
+
+==================================================
+60. TESTING
+==================================================
+
+Inspect existing frontend testing infrastructure first.
+
+Extend it rather than replacing it.
+
+Test critical workflows.
+
+AUTH:
+
+- login
+- logout
+- protected routes
+- unauthorized access
+- session restoration
+
+STUDENT:
+
+- dashboard
+- placement request
+- support letter
+- acceptance
+- logbook
+- offline logbook
+- weekly report
+- evaluations
+- defense
+- final results
+
+COMPANY SUPERVISOR:
+
+- authorized students
+- weekly report review
+- company evaluation
+
+ACADEMIC SUPERVISOR:
+
+- assigned students
+- supervision
+- academic evaluation
+
+COORDINATOR:
+
+- placement requests
+- organizations
+- supervisor assignments
+- defense
+- final result calculation
+
+HOD:
+
+- department isolation
+- assignment approval
+- department-scoped results
+
+NOTIFICATIONS:
+
+- list
+- unread
+- mark read
+- mark all read
+
+PUBLIC VERIFICATION:
+
+- valid
+- invalid/expired
+
+==================================================
+61. SECURITY TESTING
+==================================================
+
+Test attempts such as:
+
+Student opens coordinator URL
+Student opens another student's resource
+Company supervisor opens unrelated organization/student
+Academic supervisor opens unassigned placement
+HOD opens another department resource
+
+Expected result must depend on backend authorization.
+
+Possible results:
+
+403
+
+or:
+
+404
+
+according to API contract.
+
+Do not solve security by hiding links only.
+
+==================================================
+62. RESPONSIVE TESTING
+==================================================
+
+Test representative pages at:
+
+Desktop
+Tablet
+Mobile
+
+Test especially:
+
+- login
+- dashboards
+- placement request
+- logbook
+- weekly reports
+- evaluations
+- defense
+- notifications
+- tables
+
+Fix:
+
+- horizontal overflow
+- broken menus
+- clipped dialogs
+- unreadable forms
+- overlapping content
+- inaccessible buttons
+
+==================================================
+63. OFFLINE TESTING
+==================================================
+
+Test:
+
+ONLINE:
+
+Create logbook entry
+→ server
+→ synced
+
+OFFLINE:
+
+Create logbook entry
+→ IndexedDB
+→ pending
+
+Reconnect:
+
+pending
+→ synchronization
+→ server
+→ synced
+
+Also test multiple offline entries.
+
+Verify no duplicates and no data loss.
+
+Test failed synchronization.
+
+==================================================
+64. BUILD / LINT / TEST
+==================================================
+
+Inspect package.json for available scripts.
+
+Run at minimum:
+
+npm run build
+
+If available:
+
+npm run lint
+
+If available:
+
+npm test
+
+Also run the existing backend verification/regression suite.
+
+Fix real errors before declaring completion.
+
+==================================================
+65. INTEGRATION
+==================================================
+
+Run backend and frontend together.
+
+Verify:
+
+React
+↓
+Axios
+↓
+/api/v1
+↓
+Express backend
+↓
+Prisma
+↓
+MySQL
+
+Use actual backend data.
+
+Do not rely on mock data for final integrated workflows.
+
+==================================================
+66. DOCUMENTATION
+==================================================
+
+Create/update:
+
+docs/implementation/stage-17.md
+
+Include:
+
+1. Stage objective
+2. Frontend audit
+3. Architecture
+4. Authentication
+5. Role-based routing
+6. UI component system
+7. Student features
+8. Company Supervisor features
+9. Academic Supervisor features
+10. Coordinator features
+11. HOD features
+12. Logbook
+13. Offline/PWA
+14. Evaluations
+15. Defense
+16. Final results
+17. Notifications
+18. Public verification
+19. Responsive design
+20. Accessibility
+21. Security
+22. Tests
+23. Build/lint results
+24. Backend regression results
+25. Files changed
+26. Known limitations
+27. Remaining blockers
+28. Final recommendation
+
+Be honest.
+
+Do not claim complete functionality without verification.
+
+==================================================
+67. ACCEPTANCE CRITERIA
+==================================================
+
+Authentication:
+
+[ ] Login works
+[ ] Logout works
+[ ] Session restoration works
+[ ] Token refresh works
+[ ] Protected routes work
+
+Roles:
+
+[ ] Student interface
+[ ] Company Supervisor interface
+[ ] Academic Supervisor interface
+[ ] Coordinator interface
+[ ] HOD interface
+
+Core workflow:
+
+[ ] Organizations
+[ ] Placement requests
+[ ] Support letters
+[ ] Acceptance
+[ ] Placement activation
+
+Monitoring:
+
+[ ] Daily logbook
+[ ] Offline logbook
+[ ] Synchronization
+[ ] Weekly reports
+[ ] Attendance
+[ ] Supervision visits
+[ ] Progress monitoring
+
+Evaluation:
+
+[ ] Company evaluation
+[ ] Academic evaluation
+[ ] Evaluation status
+
+Defense/results:
+
+[ ] Defense sessions
+[ ] Panel management
+[ ] Defense scoring
+[ ] Final results
+
+Administration:
+
+[ ] Coordinator dashboard
+[ ] HOD dashboard
+[ ] Supervisor assignment
+[ ] Workload visibility
+[ ] Organization management
+
+Communication:
+
+[ ] Notifications
+[ ] Unread count
+[ ] Mark read
+[ ] Mark all read
+
+Public:
+
+[ ] QR verification
+
+Quality:
+
+[ ] Responsive
+[ ] Accessibility basics
+[ ] Loading states
+[ ] Empty states
+[ ] Error states
+[ ] 403
+[ ] 404
+[ ] Error boundary
+[ ] PWA
+[ ] No exposed secrets
+[ ] No fake data
+[ ] No hard-coded unresolved policies
+
+Verification:
+
+[ ] Frontend build passes
+[ ] Lint passes if available
+[ ] Frontend tests pass if available
+[ ] Backend regression tests pass
+[ ] Integrated frontend/backend smoke test passes
+
+==================================================
+68. STOP CONDITIONS
+==================================================
+
+STOP and report instead of inventing a solution if:
+
+- required API does not exist
+- API contradicts documented workflow
+- required university policy is unresolved
+- database changes are required
+- authorization changes are required
+- backend endpoint is insecure
+- API response lacks information needed for a safe UI
+- offline synchronization cannot safely prevent data loss
+
+Do not silently invent:
+
+- endpoints
+- permissions
+- roles
+- grading rules
+- approval authority
+- internship duration
+- workload limits
+- defense rules
+- grade boundaries
+
+Clearly document the blocker.
+
+==================================================
+69. IMPLEMENTATION ORDER
+==================================================
+
+Follow this order unless the repository requires a different dependency order.
+
+PHASE A:
+- audit
+- API client
+- auth
+- routing
+- layouts
+- reusable UI
+- error handling
+
+PHASE B:
+- student dashboard
+- organizations
+- placement requests
+- support letters
+- acceptance
+- placement
+
+PHASE C:
+- company supervisor
+- academic supervisor
+- logbook
+- IndexedDB
+- offline synchronization
+- weekly reports
+- attendance
+- supervision
+
+PHASE D:
+- company evaluation
+- academic evaluation
+
+PHASE E:
+- defense
+- panel
+- scoring
+- final results
+
+PHASE F:
+- coordinator
+- HOD
+- supervisor assignment
+- notifications
+
+PHASE G:
+- public verification
+- profile/account if supported
+- PWA
+- responsive polish
+- accessibility
+
+PHASE H:
+- testing
+- security testing
+- offline testing
+- integration testing
+- build
+- documentation
+
+==================================================
+70. IMPORTANT
+==================================================
+
+Do not stop after implementing only:
+
+- login
+- dashboard
+- one CRUD page
+
+Stage 17 is the complete frontend implementation stage.
+
+The goal is to connect the frontend to the already implemented Stages 07–16 backend functionality.
+
+Prioritize complete workflow coverage over decorative UI.
+
+Do not rewrite stable backend functionality.
+
+Do not invent missing business rules.
+
+==================================================
+71. FINAL REPORT
+==================================================
+
+At the end, provide exactly:
+
+STAGE 17 — FRONTEND IMPLEMENTATION & COMPLETE UI/UX
+
+STATUS:
+PASS / PARTIAL / BLOCKED
+
+1. Frontend Audit
+2. Architecture Implemented
+3. Authentication
+4. Role-Based Routing
+5. Shared UI System
+6. Student Features
+7. Company Supervisor Features
+8. Academic Supervisor Features
+9. Coordinator Features
+10. HOD Features
+11. Logbook
+12. Offline/PWA
+13. Evaluations
+14. Defense
+15. Final Results
+16. Notifications
+17. Public Verification
+18. Responsive Design
+19. Accessibility
+20. Security
+21. Tests
+22. Build/Lint
+23. Backend Regressions
+24. Files Changed
+25. Known Limitations
+26. Remaining Blockers
+27. Final Recommendation
+
+Include exact test counts.
+
+Clearly identify:
+
+- completed
+- partial
+- blocked
+- deferred
+
+Do not claim PASS without verification.
+
+STOP after the final report.

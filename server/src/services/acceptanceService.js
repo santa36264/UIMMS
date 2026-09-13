@@ -1,6 +1,12 @@
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import {
+  notifyAcceptanceSubmitted,
+  notifyAcceptanceVerified,
+  notifyAcceptanceRejected,
+  notifyPlacementActivated,
+} from './notificationService.js';
 
 /**
  * Company Acceptance & Placement Activation service (Stage 10).
@@ -306,6 +312,8 @@ export async function submitAcceptance(placementId, payload, user, req) {
     userAgent: req?.headers?.['user-agent'],
   });
 
+  await notifyAcceptanceSubmitted(placement);
+
   return toAcceptanceResponse(doc, placement);
 }
 
@@ -374,6 +382,8 @@ export async function resubmitAcceptance(placementId, payload, user, req) {
     ipAddress: req?.ip,
     userAgent: req?.headers?.['user-agent'],
   });
+
+  await notifyAcceptanceSubmitted(placement);
 
   return toAcceptanceResponse(doc, placement);
 }
@@ -596,6 +606,8 @@ export async function rejectAcceptance(placementId, rejectionReason, user, req) 
     userAgent: req?.headers?.['user-agent'],
   });
 
+  await notifyAcceptanceRejected(placement, rejectionReason.trim());
+
   return toAcceptanceResponse(updatedDoc, placement);
 }
 
@@ -685,6 +697,8 @@ export async function verifyAcceptance(placementId, user, req) {
     userAgent: req?.headers?.['user-agent'],
   });
 
+  await notifyAcceptanceVerified({ ...placement, status: 'COMPANY_ACCEPTED' });
+
   return toAcceptanceResponse(result, { ...placement, status: 'COMPANY_ACCEPTED' });
 }
 
@@ -745,6 +759,8 @@ export async function activatePlacement(placementId, user, req) {
     ipAddress: req?.ip,
     userAgent: req?.headers?.['user-agent'],
   });
+
+  await notifyPlacementActivated(placement);
 
   return { id: placementId, status: 'ACTIVE' };
 }

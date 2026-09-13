@@ -2,6 +2,11 @@ import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import {
+  notifyPlacementRequestSubmitted,
+  notifyPlacementRequestApproved,
+  notifyPlacementRequestRejected,
+} from './notificationService.js';
 
 /**
  * Placement request service (student-found + opportunity-based requests).
@@ -352,7 +357,9 @@ async function transition(resourceId, action, { studentId = null, manager = fals
 
 export async function submitRequest(id, userId, req) {
   const student = await getStudentProfile(userId);
-  return transition(id, 'SUBMIT', { studentId: student.id }, req, userId);
+  const updated = await transition(id, 'SUBMIT', { studentId: student.id }, req, userId);
+  await notifyPlacementRequestSubmitted(id);
+  return updated;
 }
 
 export async function cancelRequest(id, user, req, reason) {
@@ -386,11 +393,14 @@ export async function approveRequest(id, user, req) {
   // NOTE (Stage 08): approving an APPROVED request does NOT create a Placement.
   // Placement lifecycle creation belongs to a later stage (workflows.md §3 says
   // it "may" create one; per Stage 08 scope it is deferred).
+  await notifyPlacementRequestApproved(id);
   return updated;
 }
 
 export async function rejectRequest(id, user, req, rejectionReason) {
-  return transition(id, 'REJECT', { manager: true }, req, user.id, { rejectionReason });
+  const updated = await transition(id, 'REJECT', { manager: true }, req, user.id, { rejectionReason });
+  await notifyPlacementRequestRejected(id, rejectionReason);
+  return updated;
 }
 
 export default {

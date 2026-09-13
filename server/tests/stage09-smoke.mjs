@@ -17,13 +17,13 @@ const BASE = 'http://localhost:5000/api/v1';
 
 function request(method, path, { token, body } = {}) {
   return new Promise((resolve, reject) => {
-    const url = new URL(path, BASE);
+    const url = new URL(`${BASE}${path}`);
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const req = http.request(
       url,
-      { method, headers },
+      { method, headers, agent: false },
       (res) => {
         let data = '';
         res.on('data', (c) => (data += c));
@@ -34,6 +34,7 @@ function request(method, path, { token, body } = {}) {
             resolve({ status: res.statusCode, body: data });
           }
         });
+        res.on('error', (e) => resolve({ status: 0, body: `RESET: ${e.message}` }));
       }
     );
     req.on('error', reject);

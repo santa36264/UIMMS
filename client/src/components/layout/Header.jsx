@@ -1,31 +1,166 @@
-/**
- * Application header with mobile menu toggle.
- */
+import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useAuthStore } from '../../stores/authStore';
+import { useNotificationStore } from '../../stores/notificationStore';
+import { listNotifications, markNotificationRead } from '../../features/notifications/api';
+import { ROLE_LABELS } from '../../config/nav.jsx';
+import Dropdown, { DropdownItem } from '../ui/Dropdown';
+import { formatDateTime } from '../../utils/format';
+
+function notificationTarget(n) {
+  const parts = [];
+  if (n.placementId) parts.push(`/placements/${n.placementId}`);
+  else if (n.academicYearId) parts.push('/');
+  return parts[0];
+}
+
 export default function Header({ onMenuClick }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const unread = useNotificationStore((s) => s.unread);
+  const decrement = useNotificationStore((s) => s.decrement);
+  const setUnread = useNotificationStore((s) => s.setUnread);
+  const [notifications, setNotifications] = useState([]);
+  const [open, setOpen] = useState(false);
+  const bellRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onClick = (e) => {
+      if (bellRef.current && !bellRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [open]);
+
+  const fetchNotifications = async () => {
+    try {
+      const { items } = await listNotifications({ limit: 5 });
+      setNotifications(items || []);
+      const unreadCount = (items || []).filter((n) => !n.isRead).length;
+      setUnread(unreadCount);
+    } catch {
+      /* backdrop covers failures */
+    }
+  };
+
+  const viewNotification = async (id) => {
+    const target = notificationTarget(notifications.find((n) => n.id === id));
+    try {
+      await markNotificationRead(id);
+      decrement();
+      setNotifications((list) => list.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    } catch {
+      /* ignore */
+    }
+    setOpen(false);
+    if (target) navigate(target);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
       <button
         type="button"
         onClick={onMenuClick}
         aria-label="Toggle navigation menu"
-        className="rounded-md p-2 text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 md:hidden"
+        className="rounded-md p-2 text-slate-600 hover:bg-slate-100 md:hidden"
       >
-        <svg
-          className="h-5 w-5"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={2}
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M4 6h16M4 12h16M4 18h16"
-          />
+        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
         </svg>
       </button>
-      <span className="text-sm font-semibold text-slate-700">UIMMS</span>
+      <span className="hidden text-sm font-semibold text-slate-700 sm:block">
+        University Internship Monitoring System
+      </span>
+
+      <div className="ml-auto flex items-center gap-2">
+        <div ref={bellRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen((o) => !o);
+              if (!open) fetchNotifications();
+            }}
+            aria-label="Notifications"
+            className="relative rounded-md p-2 text-slate-600 hover:bg-slate-100"
+          >
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            {unread > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-semibold text-white">
+                {unread}
+              </span>
+            )}
+          </button>
+          {open && (
+            <div className="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg">
+              <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+                <p className="text-xs font-semibold text-slate-700">Notifications</p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/notifications')}
+                  className="text-xs text-indigo-600 hover:text-indigo-700"
+                >
+                  View all
+                </button>
+              </div>
+              <ul className="max-h-72 overflow-y-auto">
+                {notifications.length === 0 && (
+                  <li className="px-3 py-4 text-center text-xs text-slate-400">No notifications</li>
+                )}
+                {notifications.map((n) => (
+                  <li key={n.id}>
+                    <button
+                      type="button"
+                      onClick={() => viewNotification(n.id)}
+                      className={`flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-slate-50 ${n.isRead ? '' : 'bg-indigo-50/60'}`}
+                    >
+                      <span className="text-xs font-medium text-slate-800">{n.title}</span>
+                      {n.message && <span className="text-xs text-slate-500 line-clamp-2">{n.message}</span>}
+                      <span className="text-[10px] text-slate-400">{formatDateTime(n.createdAt)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <Dropdown
+          trigger={
+            <button
+              type="button"
+              className="flex items-center gap-2 rounded-md p-1.5 hover:bg-slate-100"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
+                {user ? `${user.firstName?.[0] || ''}${user.lastName?.[0] || ''}` : '?'}
+              </span>
+              <span className="hidden text-left sm:block">
+                <span className="block text-xs font-medium text-slate-800">
+                  {user ? `${user.firstName} ${user.lastName}` : ''}
+                </span>
+                <span className="block text-[10px] text-slate-500">
+                  {user?.roles?.[0] ? ROLE_LABELS[user.roles[0]] || user.roles[0] : ''}
+                </span>
+              </span>
+            </button>
+          }
+        >
+          <DropdownItem onClick={() => navigate('/profile')}>Profile</DropdownItem>
+          <DropdownItem onClick={() => navigate('/notifications')}>Notifications</DropdownItem>
+          <DropdownItem danger onClick={handleLogout}>
+            Sign out
+          </DropdownItem>
+        </Dropdown>
+      </div>
     </header>
   );
 }

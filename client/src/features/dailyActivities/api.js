@@ -1,0 +1,22 @@
+import api from '../../services/api';
+import { buildQuery } from '../../utils/query';
+
+export function listActivities(params = {}) {
+  return api.get(`/daily-activities${buildQuery(params)}`);
+}
+
+export function getActivity(id) {
+  return api.get(`/daily-activities/${id}`).then((body) => body.data);
+}
+
+export function createActivity(payload) {
+  return api.post('/daily-activities', payload).then((body) => body.data);
+}
+
+export function updateActivity(id, payload) {
+  return api.patch(`/daily-activities/${id}`, payload).then((body) => body.data);
+}
+
+export function deleteActivity(id) {
+  return api.delete(`/daily-activities/${id}`).then((body) => body.data);
+}

@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import Header from '../components/layout/Header.jsx';
 import Sidebar from '../components/layout/Sidebar.jsx';
+import ToastContainer from '../components/ui/Toast.jsx';
 import useUiStore from '../stores/uiStore.js';
 
 /**
@@ -20,6 +21,7 @@ export default function MainLayout() {
           <Outlet />
         </main>
       </div>
+      <ToastContainer />
     </div>
   );
 }

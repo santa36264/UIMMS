@@ -2,6 +2,7 @@ import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import { notifyEvaluationSubmitted, notifyEvaluationPublished } from './notificationService.js';
 import {
   getStudentProfileForUser,
   assertStudentOwnPlacement,
@@ -646,6 +647,8 @@ export async function submitEvaluation(id, body, user, req) {
     ...auditCtx(req),
   });
 
+  await notifyEvaluationSubmitted(id);
+
   return submitted;
 }
 
@@ -731,6 +734,8 @@ export async function publishEvaluation(id, user, req) {
     newValue: { status: 'PUBLISHED' },
     ...auditCtx(req),
   });
+
+  await notifyEvaluationPublished(id);
 
   return published;
 }

@@ -1,0 +1,947 @@
+STAGE 15 — FINAL GRADE AGGREGATION & FINAL RESULTS
+
+PROJECT: University Internship Management and Monitoring System (UIMMS)
+
+OBJECTIVE
+Implement the backend/API for final internship grade aggregation and final-result management using the EXISTING Prisma schema, existing evaluation/defense data, existing role/security architecture, and existing workflow conventions.
+
+This stage must produce a secure, auditable, configurable final-result workflow.
+
+IMPORTANT:
+Do NOT invent or hard-code university grading policy.
+Do NOT assume the old 40/20/40 formula is confirmed.
+Do NOT assume a specific defense weight.
+Do NOT assume a specific company-evaluation weight.
+Do NOT assume a specific academic-evaluation weight.
+Do NOT assume a specific passing mark.
+Do NOT assume who has final-result approval authority unless the existing project documentation/schema clearly establishes it.
+
+If a required grading policy is genuinely unknown, STOP that part of implementation and report exactly what is missing rather than inventing a policy.
+
+==================================================
+1. READ THE PROJECT FIRST
+==================================================
+
+Before changing code:
+
+1. Inspect the current repository.
+2. Read:
+   - docs/architecture.md
+   - docs/data-flow.md
+   - docs/component-diagram.md
+   - docs/architecture-decisions.md
+   - docs/implementation/stage-10.md
+   - docs/implementation/stage-11.md
+   - docs/implementation/stage-12.md
+   - docs/implementation/stage-13.md
+   - docs/implementation/stage-14.md
+3. Inspect the current Prisma schema.
+4. Inspect:
+   - Evaluation
+   - EvaluationTemplate
+   - EvaluationCriterion
+   - EvaluationScore
+   - DefenseSession
+   - DefensePanelMember
+   - DefenseScore
+   - FinalResult
+   - GradeConfiguration
+   - Placement
+   - SupervisorAssignment
+   - HodProfile
+   - UserRole
+   - AuditLog / auditService
+5. Inspect existing evaluation and defense services/controllers/routes.
+6. Inspect existing authorization helpers.
+7. Inspect existing test conventions.
+8. Inspect existing status enums before writing any new logic.
+
+Do not redesign existing models merely for convenience.
+
+==================================================
+2. PRIMARY RULE — NO INVENTED GRADING POLICY
+==================================================
+
+The project previously contained placeholder grading weights such as 40/20/40.
+
+Those values are NOT automatically confirmed university policy.
+
+Therefore:
+
+- Do NOT hard-code 40/20/40.
+- Do NOT silently use placeholder weights as final production policy.
+- Do NOT create a new grading formula based on assumptions.
+- Do NOT invent letter-grade boundaries.
+- Do NOT invent pass/fail thresholds.
+- Do NOT invent defense requirements.
+- Do NOT invent approval authority.
+
+Use existing GradeConfiguration data if it already represents configurable grading policy.
+
+If GradeConfiguration is insufficient to represent the required policy, inspect whether a safe minimal extension is possible.
+
+If implementing a policy would require an unknown university decision, document it as a STOP/UNRESOLVED item.
+
+==================================================
+3. FINAL RESULT DATA MODEL
+==================================================
+
+Inspect the existing FinalResult model carefully.
+
+Use the existing model whenever possible.
+
+Determine:
+
+- placement relationship
+- academic year / semester relationship
+- component score fields
+- total/final score fields
+- grade/letter fields
+- status fields
+- approved-by fields
+- timestamps
+- unique constraints
+- existing relations
+
+Do NOT invent duplicate final-result tables.
+
+If FinalResult already supports the required workflow, use it.
+
+If a schema change is genuinely required:
+- explain why
+- keep it minimal
+- create a migration
+- preserve existing data
+- run Prisma validation
+- run all relevant tests
+
+If the schema cannot safely support an unresolved policy, STOP rather than redesigning the grading architecture.
+
+==================================================
+4. GRADE CONFIGURATION
+==================================================
+
+Inspect GradeConfiguration.
+
+Determine exactly what it currently represents.
+
+The system should support configurable grading components rather than hard-coded percentages.
+
+Potential components may include existing sources such as:
+
+- COMPANY evaluation
+- ACADEMIC evaluation
+- DEFENSE assessment
+
+But only use components that are actually represented by the existing schema and confirmed architecture.
+
+For every configured component, validate:
+
+- component/type
+- weight
+- active/inactive status
+- academic-year/semester applicability if modeled
+- effective dates if modeled
+- valid weight range
+- total configured weight
+
+If the existing GradeConfiguration model cannot safely determine the grading policy, do not invent missing fields without first documenting the limitation.
+
+==================================================
+5. WEIGHT VALIDATION
+==================================================
+
+If the current schema supports weighted aggregation:
+
+Validate server-side that the active grading configuration is valid.
+
+For example, if the system expects weighted components:
+
+SUM(component weights) must equal the configured total required by the existing policy model.
+
+Do NOT assume that total must be 100 unless the existing GradeConfiguration/documentation explicitly establishes that.
+
+Do NOT allow a client request to provide arbitrary weights for final calculation.
+
+The server must retrieve the authoritative grading configuration from the database.
+
+==================================================
+6. SOURCE SCORE VALIDATION
+==================================================
+
+Final aggregation must use authoritative persisted scores.
+
+Do NOT trust client-provided:
+
+- totalScore
+- percentage
+- weightedScore
+- grade
+- letterGrade
+- component weight
+- evaluator identity
+- placement ID
+- student ID
+
+The server must derive all final-result values.
+
+Before aggregation, determine whether required component evaluations exist.
+
+Use existing Evaluation workflow rules.
+
+Do not include:
+
+- DRAFT evaluations
+- rejected/incomplete evaluations
+- unpublished evaluations
+
+unless the existing workflow explicitly defines them as valid final-result inputs.
+
+Use the existing published/reviewed state semantics.
+
+==================================================
+7. COMPANY EVALUATION
+==================================================
+
+Inspect Stage 13 implementation.
+
+Determine how company evaluation scores are represented.
+
+Use the authoritative published evaluation result.
+
+Do not recalculate criterion definitions from client input.
+
+If the evaluation already has:
+
+- totalScore
+- totalMaximumScore
+- percentage
+
+use the server-persisted authoritative values where appropriate.
+
+If aggregation requires a different value, derive it from the persisted evaluation scores and database criterion maximums.
+
+Do not allow client manipulation.
+
+==================================================
+8. ACADEMIC EVALUATION
+==================================================
+
+Inspect Stage 13 implementation.
+
+Determine how academic evaluation is represented.
+
+Use only valid published/reviewed academic evaluation data.
+
+Respect the existing Academic Supervisor → approved SupervisorAssignment scope.
+
+Do not allow a client to select another academic evaluator.
+
+Do not create an academic evaluation during final aggregation.
+
+==================================================
+9. DEFENSE RESULT
+==================================================
+
+Inspect Stage 14 implementation carefully.
+
+Determine how DefenseSession and DefenseScore currently represent the defense result.
+
+Use the existing persisted defense score.
+
+Do not invent a new DEFENSE evaluation type simply to make aggregation easier.
+
+Stage 14 explicitly left "DEFENSE_* evaluation-type bridging" unresolved.
+
+Therefore:
+
+If defense scores can already be safely and authoritatively incorporated into FinalResult using the existing schema/configuration, implement it.
+
+If the architecture requires a new mapping that represents university policy and that policy is not established:
+
+STOP that portion and document:
+
+- what data exists
+- what is missing
+- why aggregation cannot safely determine the defense component
+- what university decision is required
+
+Do not create an arbitrary bridge.
+
+==================================================
+10. FINAL AGGREGATION SERVICE
+==================================================
+
+Create/use a dedicated final-result aggregation service following the existing architecture:
+
+Route
+→ Controller
+→ Zod validation
+→ Service
+→ Prisma transaction where needed
+→ Audit
+
+The service must:
+
+1. Identify the placement securely.
+2. Verify the placement is eligible for final result processing according to existing workflow.
+3. Load authoritative grading configuration.
+4. Load required published evaluation data.
+5. Load required completed defense data if applicable.
+6. Validate that all required components exist.
+7. Calculate component percentages.
+8. Apply authoritative configured weights.
+9. Calculate final percentage/score.
+10. Determine grade/letter only if the existing GradeConfiguration/schema defines the boundaries.
+11. Persist FinalResult.
+12. Preserve an auditable calculation basis.
+
+Never accept the final calculated result from the client.
+
+==================================================
+11. DETERMINISTIC CALCULATION
+==================================================
+
+Final calculation must be deterministic.
+
+Do not use floating-point behavior carelessly.
+
+Use a consistent rounding policy if the existing project defines one.
+
+If rounding policy is not defined:
+
+- do not silently invent a university grading rule
+- use a technically safe deterministic calculation
+- document the rounding behavior as an implementation detail
+- clearly distinguish this from university grading policy
+
+Test boundary cases.
+
+Examples:
+
+- minimum score
+- maximum score
+- zero score
+- decimal score
+- weight boundary
+- total exactly at grade boundary
+- score immediately below grade boundary
+- score immediately above grade boundary
+
+Only test letter-grade boundaries if those boundaries are actually defined in the project.
+
+==================================================
+12. FINAL RESULT WORKFLOW
+==================================================
+
+Inspect the existing FinalResult status/workflow.
+
+Do not invent statuses if existing ones are sufficient.
+
+Determine whether the existing architecture supports stages such as:
+
+- CALCULATED
+- PENDING_APPROVAL
+- APPROVED
+- REJECTED
+
+or equivalent existing statuses.
+
+If approval authority is already established:
+implement it exactly.
+
+If approval authority is NOT established:
+
+DO NOT invent it.
+
+Implement calculation/persistence only where safe and document the missing approval policy.
+
+Final result approval must never be performed by:
+
+- Student
+- Company Supervisor
+- Academic Supervisor
+
+unless existing project policy explicitly says otherwise.
+
+Do not automatically grant Coordinator or HOD approval merely because they are administrative roles.
+
+==================================================
+13. HOD DEPARTMENT SECURITY
+==================================================
+
+If HOD has final-result visibility or approval:
+
+HOD access MUST be restricted by HodProfile.departmentId.
+
+Never trust:
+
+- query departmentId
+- request body departmentId
+- URL departmentId
+
+for authorization.
+
+Load the HOD's department from HodProfile on the server.
+
+Compare it with the placement.departmentId.
+
+Cross-department HOD access must fail securely.
+
+Test:
+
+HOD department A → department A placement = allowed
+HOD department A → department B placement = denied/not found according to existing security convention
+
+Do not weaken Stage 11 HOD security.
+
+==================================================
+14. COORDINATOR SECURITY
+==================================================
+
+Respect the existing Coordinator role and authorization architecture.
+
+If Coordinator is allowed to calculate/review final results according to existing project policy, implement that.
+
+Do not grant additional approval privileges merely for convenience.
+
+Use server-side role checks.
+
+==================================================
+15. STUDENT SECURITY
+==================================================
+
+Students may view only their own final result if the existing workflow allows it.
+
+Students must NOT be able to:
+
+- calculate
+- edit
+- approve
+- reject
+- change scores
+- change weights
+- change grades
+
+Student access must be based on authenticated user identity and server-side placement ownership.
+
+Cross-student access must fail securely.
+
+==================================================
+16. ACADEMIC SUPERVISOR SECURITY
+==================================================
+
+Academic supervisors may view final results only for placements where they have an APPROVED SupervisorAssignment, if that is consistent with existing policy.
+
+They must not:
+
+- alter final-result weights
+- directly change calculated scores
+- approve their own final result
+- manipulate evaluator identity
+
+If approval policy is unknown, do not invent one.
+
+==================================================
+17. COMPANY SUPERVISOR SECURITY
+==================================================
+
+Company supervisors must not manage or approve university final results.
+
+They may only have access to information already permitted by existing company-supervisor scope.
+
+Do not expose unrelated students or placements.
+
+==================================================
+18. FINAL RESULT APIs
+==================================================
+
+Inspect existing routes first.
+
+Do not create duplicate endpoints.
+
+Implement only the endpoints actually needed.
+
+Potential API shape:
+
+GET /final-results
+GET /final-results/:id
+GET /placements/:id/final-result
+POST /placements/:id/final-result/calculate
+POST /final-results/:id/approve
+POST /final-results/:id/reject
+
+BUT:
+
+These are suggestions only.
+
+Use the project's existing naming and route conventions.
+
+Do not implement approval/rejection endpoints if the approval policy is unresolved.
+
+All inputs must use Zod.
+
+==================================================
+19. FINAL RESULT DETAIL
+==================================================
+
+A final-result response should, where supported by the schema, clearly expose:
+
+- student
+- placement
+- department
+- academic year
+- semester
+- component scores
+- component percentages
+- configured weights
+- weighted component contributions
+- final score/percentage
+- grade/letter
+- result status
+- calculation timestamp
+- approval information
+
+Do not expose internal secrets or unrelated data.
+
+Do not expose evaluator information beyond what existing authorization permits.
+
+==================================================
+20. CALCULATION SNAPSHOT / AUDITABILITY
+==================================================
+
+Inspect whether FinalResult already stores enough information to reproduce the calculation.
+
+If it does not, determine whether existing audit logs are sufficient.
+
+Do NOT introduce a large new calculation-history architecture unless necessary.
+
+At minimum, audit:
+
+- final result calculation
+- final result approval, if implemented
+- final result rejection, if implemented
+- final result recalculation
+- configuration changes if existing audit architecture supports them
+
+Use auditService.
+
+If new audit action constants are required, follow the existing naming convention.
+
+Never log:
+
+- passwords
+- refresh tokens
+- magic-link secrets
+- private file contents
+
+==================================================
+21. RECALCULATION
+==================================================
+
+Determine how recalculation should work.
+
+A final result may need recalculation if:
+
+- an evaluation changes before final approval
+- defense data changes before final approval
+- grading configuration changes before final approval
+
+Do not allow arbitrary student-triggered recalculation.
+
+If final result is already approved:
+
+Do NOT silently overwrite it.
+
+If university policy for post-approval correction is unknown:
+
+STOP and document the missing policy.
+
+A safe implementation may restrict recalculation to unapproved results.
+
+==================================================
+22. IDEMPOTENCY / DUPLICATES
+==================================================
+
+Final-result calculation must not create duplicate FinalResult records if the existing schema expects one result per placement.
+
+Use:
+
+- existing unique constraints
+- transaction
+- update-or-create behavior where appropriate
+- conflict handling
+
+Do not create duplicate results through repeated POST requests.
+
+Test repeated calculation.
+
+==================================================
+23. TRANSACTION SAFETY
+==================================================
+
+Use Prisma transactions for operations that change final-result state.
+
+Do not calculate from one database snapshot and persist unrelated data outside the transaction when consistency matters.
+
+Do not introduce unsafe race conditions.
+
+Consider concurrent final-result calculation requests.
+
+==================================================
+24. VALIDATION
+==================================================
+
+Use ZOD ONLY.
+
+Do not introduce Joi.
+
+Use strict schemas where appropriate.
+
+Reject unknown/mass-assignment fields.
+
+Examples of fields that must never be client-controlled:
+
+- studentId
+- placementId when taken from URL
+- evaluatorId
+- component score totals
+- weighted score
+- final score
+- final grade
+- grading weights
+- approval user ID
+- departmentId for authorization
+
+==================================================
+25. ERROR HANDLING
+==================================================
+
+Use existing error-envelope conventions.
+
+Expected examples:
+
+401 unauthenticated
+403 unauthorized
+404 inaccessible resource
+409 duplicate/conflict
+422 invalid workflow or incomplete grading data
+
+Do not leak whether another student's private final result exists if existing project security conventions use 404 for inaccessible resources.
+
+==================================================
+26. TEST SUITE
+==================================================
+
+Create:
+
+server/tests/stage15-smoke.mjs
+
+The suite must test the real running API.
+
+Minimum required coverage:
+
+SETUP
+- test data creation/selection
+- grading configuration
+- evaluation data
+- defense data where applicable
+
+AUTHORIZATION
+- unauthenticated access
+- Student
+- Company Supervisor
+- Academic Supervisor
+- Coordinator
+- HOD
+
+FINAL RESULT
+- calculate final result
+- retrieve final result
+- repeated calculation/idempotency
+- component calculation
+- configured weights
+- deterministic result
+
+EVALUATION INPUTS
+- unpublished evaluation rejected/not included
+- incomplete required evaluation rejected
+- valid published evaluation accepted
+
+DEFENSE INPUT
+- completed valid defense accepted where configuration supports it
+- incomplete/missing defense handled correctly
+- unresolved defense mapping must not be silently invented
+
+SECURITY
+- Student cannot access another student's result
+- Student cannot calculate another placement
+- Company Supervisor cannot manage final result
+- Academic Supervisor cannot access unassigned placement
+- Academic Supervisor cannot modify final result improperly
+- HOD cross-department access denied
+- HOD same-department access allowed where permitted
+- Coordinator permissions match actual policy
+
+MASS ASSIGNMENT
+- client cannot set studentId
+- client cannot set evaluatorId
+- client cannot set finalScore
+- client cannot set final grade
+- client cannot set weight
+- client cannot set approval user
+- client cannot widen department scope
+
+WORKFLOW
+- invalid calculation state rejected
+- duplicate result handled
+- recalculation rules enforced
+- approved result cannot be silently overwritten
+
+FINAL-GRADE BOUNDARY
+- no hard-coded 40/20/40 assumption
+- configuration controls the calculation
+- no client-provided weight manipulation
+- no invented letter-grade policy
+
+AUDIT
+- calculation audited
+- approval/rejection audited if implemented
+
+==================================================
+27. REGRESSION TESTS
+==================================================
+
+After implementation, run:
+
+Stage 10
+Stage 11
+Stage 11 HOD security
+Stage 12
+Stage 13
+Stage 14
+Stage 15
+
+Expected:
+
+All previously passing suites must remain green.
+
+Do NOT weaken or modify earlier security tests merely to make Stage 15 pass.
+
+If a previous test fails:
+
+1. determine whether Stage 15 introduced a regression
+2. fix the implementation if it did
+3. do not rewrite historical tests unless there is a genuine test-infrastructure issue
+4. document any test-only infrastructure change separately
+
+==================================================
+28. SCHEMA CHANGES
+==================================================
+
+Prefer NO schema changes.
+
+Only change Prisma schema if absolutely required.
+
+If schema changes are required:
+
+- explain why
+- keep them minimal
+- preserve historical data
+- create migration
+- apply migration
+- run Prisma validate
+- run Prisma generate
+- run tests
+
+Do not redesign FinalResult or GradeConfiguration merely because another model would be easier.
+
+==================================================
+29. DOCUMENTATION
+==================================================
+
+Create:
+
+docs/implementation/stage-15.md
+
+Document:
+
+1. Objective
+2. Existing schema inspected
+3. Final-result workflow
+4. GradeConfiguration behavior
+5. Evaluation inputs
+6. Defense inputs
+7. Calculation formula actually implemented
+8. Authorization matrix
+9. HOD department security
+10. Recalculation behavior
+11. Idempotency
+12. Audit actions
+13. API endpoints
+14. Schema changes/migrations
+15. Tests
+16. Regression results
+17. Known limitations
+18. University policy decisions still required
+
+Clearly separate:
+
+IMPLEMENTED POLICY
+
+from:
+
+CONFIGURABLE POLICY
+
+from:
+
+UNRESOLVED UNIVERSITY POLICY
+
+==================================================
+30. CRITICAL STOP CONDITIONS
+==================================================
+
+STOP and report instead of guessing if any of these are unclear:
+
+1. FinalResult schema cannot safely represent the required result.
+2. GradeConfiguration does not define enough information for aggregation.
+3. University grading weights are unknown.
+4. University passing threshold is unknown.
+5. Letter-grade boundaries are unknown.
+6. Defense weighting is unknown.
+7. Defense-to-final-result mapping is undefined.
+8. Final-result approval authority is unknown.
+9. Recalculation-after-approval policy is unknown.
+10. Required evaluation components cannot be determined from existing architecture.
+11. Implementing the requested behavior would require a major schema redesign.
+12. Stage 13 or Stage 14 behavior would need to be changed in a breaking way.
+13. HOD department security cannot be guaranteed.
+
+Do NOT make assumptions to avoid a STOP condition.
+
+==================================================
+31. IMPORTANT SCOPE BOUNDARY
+==================================================
+
+DO NOT implement:
+
+- React frontend
+- dashboards
+- notifications
+- email/SMS
+- deployment
+- final documentation for the whole thesis
+- unrelated refactoring
+- Stage 16 work
+- Stage 17 work
+- Stage 18 work
+
+This stage is BACKEND/API final-grade and final-result management only.
+
+==================================================
+32. FINAL VERIFICATION
+==================================================
+
+Before reporting completion:
+
+Run:
+
+- Prisma validate
+- Prisma generate
+- syntax/type validation appropriate to the project
+- server startup
+- Stage 15 smoke tests
+- Stage 10 regression
+- Stage 11 regression
+- Stage 11 HOD security regression
+- Stage 12 regression
+- Stage 13 regression
+- Stage 14 regression
+- npm run verify if available
+
+Report EXACT assertion counts.
+
+Do not report "tests pass" without exact numbers.
+
+==================================================
+33. FINAL REPORT FORMAT
+==================================================
+
+At the end provide:
+
+STAGE 15 IMPLEMENTATION REPORT
+
+Status:
+COMPLETE / PARTIAL / BLOCKED
+
+Implementation:
+- ...
+- ...
+
+Grading Policy:
+- Implemented/configurable:
+- Unresolved university decisions:
+- Any policy intentionally NOT hard-coded:
+
+Schema:
+- Changed: YES/NO
+- Migration:
+- Reason:
+
+API:
+- endpoint
+- method
+- purpose
+- authorization
+
+Security:
+- Student:
+- Company Supervisor:
+- Academic Supervisor:
+- Coordinator:
+- HOD:
+- IDOR:
+- Mass assignment:
+
+Calculation:
+- Formula actually implemented:
+- Configuration source:
+- Rounding behavior:
+- Defense handling:
+
+Tests:
+- Stage 15: X/X
+- Stage 14: X/X
+- Stage 13: X/X
+- Stage 12: X/X
+- Stage 11: X/X
+- Stage 11 HOD security: X/X
+- Stage 10: X/X
+
+Verification:
+- Prisma validate:
+- Prisma generate:
+- Server health:
+- npm run verify:
+
+Audit:
+- ...
+
+Known limitations:
+- ...
+
+University decisions still required:
+- ...
+
+Files changed:
+- ...
+
+STOP CONDITIONS:
+- NONE
+or
+- list exact blockers
+
+IMPORTANT:
+Do not claim Stage 15 is complete if a required university grading decision prevented implementation.
+Do not start Stage 16.
+END OF STAGE 15

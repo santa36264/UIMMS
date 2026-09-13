@@ -1,0 +1,1008 @@
+STAGE 16 — NOTIFICATIONS & COMMUNICATION
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+OBJECTIVE:
+Implement the backend/API notification and communication system for UIMMS using the existing Prisma schema, existing workflow modules, existing authorization/security architecture, and existing notification model.
+
+This stage is about notifying users when important internship workflow events occur.
+
+DO NOT START STAGE 17.
+DO NOT IMPLEMENT THE FRONTEND.
+DO NOT IMPLEMENT DASHBOARDS.
+DO NOT IMPLEMENT DEPLOYMENT.
+
+==================================================
+1. READ THE PROJECT FIRST
+==================================================
+
+Before changing anything:
+
+1. Inspect the complete current repository.
+2. Read:
+   - docs/architecture.md
+   - docs/data-flow.md
+   - docs/component-diagram.md
+   - docs/architecture-decisions.md
+   - docs/implementation/stage-10.md
+   - docs/implementation/stage-11.md
+   - docs/implementation/stage-12.md
+   - docs/implementation/stage-13.md
+   - docs/implementation/stage-14.md
+   - docs/implementation/stage-15.md
+3. Inspect the Prisma schema.
+4. Inspect the existing Notification model carefully.
+5. Inspect:
+   - User
+   - UserRole
+   - Placement
+   - PlacementRequest
+   - SupportLetter
+   - Document
+   - SupervisorAssignment
+   - WeeklyReport
+   - SupervisionVisit
+   - Evaluation
+   - DefenseSession
+   - FinalResult
+   - AuditLog
+6. Search the entire codebase for existing notification-related code.
+7. Search for existing email/mailer infrastructure.
+8. Search for existing queue/job infrastructure.
+9. Search for existing audit helpers.
+10. Inspect existing error, validation, authorization, and route conventions.
+
+Do not create duplicate notification infrastructure if it already exists.
+
+==================================================
+2. PRIMARY DESIGN PRINCIPLE
+==================================================
+
+Notifications must be generated from authoritative server-side workflow events.
+
+Never trust the client to decide:
+
+- recipient
+- notification type
+- notification ownership
+- placement scope
+- sender identity
+- security-sensitive content
+
+The backend must determine the recipient from the actual workflow and database relationships.
+
+Notifications are informational.
+
+A notification must NEVER grant permission.
+
+A user receiving a notification does not automatically gain access to the referenced resource.
+
+The user must still pass the normal authorization checks when opening/viewing the resource.
+
+==================================================
+3. EXISTING NOTIFICATION MODEL
+==================================================
+
+Inspect the current Notification model before implementation.
+
+Determine:
+
+- primary key
+- user/recipient relationship
+- title
+- message/body
+- type
+- read/unread state
+- related entity fields
+- timestamps
+- indexes
+- deletion behavior
+- any existing unique constraints
+
+Reuse the existing model where possible.
+
+Do NOT create a second notification table.
+
+If a schema change is absolutely necessary:
+
+- explain why
+- make the smallest possible change
+- create a migration
+- preserve existing data
+- run Prisma validate
+- run Prisma generate
+- run all regression tests
+
+Prefer NO schema changes.
+
+==================================================
+4. NOTIFICATION SERVICE
+==================================================
+
+Implement a centralized notification service following the existing architecture.
+
+Preferred structure:
+
+Route
+→ Controller
+→ Zod validation
+→ Notification Service
+→ Prisma
+
+Workflow services should call the notification service when important events occur.
+
+Do NOT duplicate notification creation logic across controllers.
+
+The notification service should provide reusable functionality such as:
+
+- create notification
+- create multiple notifications
+- list user's notifications
+- get notification
+- mark one as read
+- mark all as read
+- optionally delete/archive only if existing model/policy supports it
+
+Use existing naming conventions.
+
+==================================================
+5. NOTIFICATION TYPES
+==================================================
+
+Inspect the existing notification type representation.
+
+If an enum already exists, reuse it.
+
+If notification types are strings, follow the existing architecture.
+
+Create types only for events that actually exist in UIMMS.
+
+Potential categories include:
+
+PLACEMENT_REQUEST
+PLACEMENT_APPROVED
+PLACEMENT_REJECTED
+
+SUPPORT_LETTER
+ACCEPTANCE_SUBMITTED
+ACCEPTANCE_VERIFIED
+ACCEPTANCE_REJECTED
+PLACEMENT_ACTIVATED
+
+SUPERVISOR_ASSIGNMENT
+SUPERVISOR_ASSIGNMENT_APPROVED
+SUPERVISOR_ASSIGNMENT_REJECTED
+SUPERVISOR_ASSIGNMENT_ADJUSTED
+
+WEEKLY_REPORT
+WEEKLY_REPORT_SUBMITTED
+WEEKLY_REPORT_RETURNED
+WEEKLY_REPORT_APPROVED
+
+SUPERVISION_VISIT
+
+EVALUATION
+EVALUATION_SUBMITTED
+EVALUATION_REVIEWED
+EVALUATION_PUBLISHED
+
+DEFENSE
+DEFENSE_SCHEDULED
+DEFENSE_UPDATED
+DEFENSE_COMPLETED
+
+FINAL_RESULT
+FINAL_RESULT_CALCULATED
+
+These are examples.
+
+Use the actual workflow events implemented in Stages 08–15.
+
+Do NOT create notification types for functionality that does not exist.
+
+Do NOT create notifications for unresolved university policy.
+
+==================================================
+6. EVENT → RECIPIENT MATRIX
+==================================================
+
+Before implementation, inspect each workflow and create a clear event/recipient matrix.
+
+Example:
+
+Placement request submitted:
+- Coordinator notified
+
+Placement request approved:
+- Student notified
+
+Placement request rejected:
+- Student notified
+
+Acceptance submitted:
+- Coordinator notified
+
+Acceptance verified:
+- Student notified
+- appropriate company/student workflow participants only if justified by existing policy
+
+Placement activated:
+- Student notified
+- assigned academic supervisor notified
+- company supervisor notified where appropriate
+
+Academic supervisor proposed:
+- HOD notified
+
+Supervisor assignment approved:
+- Student notified
+- Academic Supervisor notified
+
+Weekly report submitted:
+- Company Supervisor notified
+
+Weekly report returned:
+- Student notified
+
+Weekly report approved:
+- Student notified
+- Academic Supervisor may be notified if appropriate to existing workflow
+
+Evaluation submitted:
+- relevant reviewing user notified
+
+Evaluation published:
+- student notified where existing workflow permits
+
+Defense scheduled:
+- affected student/panel members notified
+
+Final result calculated:
+- student may be notified only if existing final-result visibility/workflow supports it
+
+IMPORTANT:
+
+These examples are NOT automatically policy.
+
+Inspect the actual workflow and permissions.
+
+Do not notify users who should not know about the event.
+
+==================================================
+7. SECURITY / AUTHORIZATION
+==================================================
+
+Notifications must respect UIMMS role and resource security.
+
+Student:
+- sees only their own notifications.
+
+Company Supervisor:
+- sees only notifications intended for that supervisor.
+
+Academic Supervisor:
+- sees only notifications intended for that supervisor.
+
+Coordinator:
+- sees only notifications intended for the Coordinator.
+
+HOD:
+- sees only notifications intended for that HOD.
+
+Do not expose all notifications to every administrative user.
+
+Do not create a global endpoint that returns all notifications to any authenticated user.
+
+If a notification references a placement, document, evaluation, defense, or final result, viewing the referenced resource must still require the existing resource authorization.
+
+==================================================
+8. IDOR PROTECTION
+==================================================
+
+Test notification IDOR carefully.
+
+Example:
+
+Student A must not access Student B's notification.
+
+Company Supervisor A must not access Supervisor B's notification.
+
+Academic Supervisor A must not access Supervisor B's notification.
+
+HOD from department A must not receive/access department B notifications if the notification is department-scoped.
+
+Coordinator access must follow existing Coordinator permissions.
+
+Use existing security conventions:
+
+- 404 for inaccessible resources where appropriate
+- 403 where the project convention requires explicit denial
+
+Never reveal sensitive notification existence through an insecure lookup.
+
+==================================================
+9. NOTIFICATION API
+==================================================
+
+Inspect existing routes before creating new routes.
+
+Do not duplicate endpoints.
+
+If no notification routes exist, implement a clean API consistent with the project.
+
+Potential endpoints:
+
+GET /notifications
+GET /notifications/:id
+POST /notifications/:id/read
+POST /notifications/read-all
+
+Potential response information:
+
+- id
+- type
+- title
+- message
+- read status
+- related entity type
+- related entity ID
+- createdAt
+- readAt if supported
+
+Do not expose internal database fields unnecessarily.
+
+Do not allow clients to create arbitrary notifications for themselves or other users unless a legitimate internal/admin use case already exists.
+
+==================================================
+10. CLIENT-CONTROLLED NOTIFICATION CREATION
+==================================================
+
+Normal users must NOT be able to submit:
+
+POST /notifications
+
+with arbitrary:
+
+- recipientId
+- userId
+- type
+- message
+- relatedEntityId
+
+unless an existing trusted internal workflow specifically requires it.
+
+Workflow notifications should be generated server-side.
+
+Never trust client-provided recipient IDs.
+
+==================================================
+11. READ / UNREAD
+==================================================
+
+Implement reliable read-state behavior using the existing Notification model.
+
+A user should be able to:
+
+- list notifications
+- identify unread notifications
+- mark one as read
+- optionally mark all as read if supported
+
+A user must not be able to mark another user's notification as read.
+
+Repeated mark-as-read requests should be safe/idempotent.
+
+Do not change the content of a notification when marking it read.
+
+==================================================
+12. PAGINATION AND FILTERING
+==================================================
+
+Use the project's existing pagination conventions.
+
+Support appropriate filters such as:
+
+- unread
+- type
+- date range if existing API conventions support it
+
+Do not introduce unnecessarily complicated filtering.
+
+Return consistent pagination metadata.
+
+Do not load unlimited notification records.
+
+Add/use appropriate database indexes where needed.
+
+==================================================
+13. NOTIFICATION CONTENT
+==================================================
+
+Notification messages must be:
+
+- concise
+- understandable
+- professional
+- safe
+- based on authoritative data
+
+Do not expose:
+
+- passwords
+- tokens
+- refresh tokens
+- magic-link secrets
+- private file paths
+- sensitive internal audit data
+
+Do not put secret QR tokens or evaluation access tokens into notification messages.
+
+For example, do not send a magic-link token inside a normal notification.
+
+Instead, notify the user that an action is available and let the authorized UI retrieve the resource through normal authorization.
+
+==================================================
+14. RELATED RESOURCE REFERENCES
+==================================================
+
+If the Notification model supports related entity information, use it.
+
+Examples:
+
+relatedEntityType = PLACEMENT_REQUEST
+relatedEntityId = request ID
+
+relatedEntityType = PLACEMENT
+relatedEntityId = placement ID
+
+relatedEntityType = WEEKLY_REPORT
+relatedEntityId = weekly report ID
+
+relatedEntityType = EVALUATION
+relatedEntityId = evaluation ID
+
+relatedEntityType = DEFENSE_SESSION
+relatedEntityId = defense session ID
+
+relatedEntityType = FINAL_RESULT
+relatedEntityId = final result ID
+
+Only use entity types that are actually supported by the existing model.
+
+The reference must never bypass authorization.
+
+==================================================
+15. TRANSACTION SAFETY
+==================================================
+
+Where a workflow changes business state and creates a notification, inspect whether the notification should be created inside the same transaction.
+
+Examples:
+
+Placement approved
+→ Placement state change
+→ audit
+→ notification
+
+Supervisor assignment approved
+→ assignment state change
+→ audit
+→ notification
+
+Weekly report approved
+→ report state change
+→ audit
+→ notification
+
+Evaluation published
+→ evaluation state change
+→ audit
+→ notification
+
+Final result calculated
+→ result creation/update
+→ audit
+→ notification if policy permits
+
+Use the existing transaction architecture.
+
+Avoid creating a notification for a transaction that ultimately fails.
+
+Avoid changing an existing successful transaction into an unsafe partially-completed workflow.
+
+==================================================
+16. DUPLICATE NOTIFICATIONS
+==================================================
+
+Think carefully about repeated requests and retries.
+
+The same workflow action must not create uncontrolled duplicate notifications.
+
+Use the existing idempotency architecture where applicable.
+
+Examples:
+
+Repeated approve request:
+- should not generate multiple approval notifications if the operation itself is rejected/idempotent.
+
+Repeated evaluation publish:
+- should not create unlimited duplicate notifications.
+
+Repeated final-result calculation:
+- should not generate uncontrolled duplicate notifications.
+
+If the existing Notification model does not support uniqueness, handle duplication at the workflow/service layer.
+
+Do not invent an overly complex event bus unless the project actually needs it.
+
+==================================================
+17. AUDIT LOGGING
+==================================================
+
+Inspect the existing audit system.
+
+Determine whether notification actions should be audited.
+
+At minimum consider auditing security-sensitive notification management operations such as:
+
+- notification created
+- notification marked read
+- notification read-all
+
+Do not create excessive audit noise if the existing architecture treats notifications as low-risk informational data.
+
+Workflow events themselves should continue using their existing audit actions.
+
+Do NOT replace existing workflow auditing with notification auditing.
+
+==================================================
+18. EMAIL / EXTERNAL COMMUNICATION
+==================================================
+
+Inspect whether the project already contains:
+
+- Nodemailer
+- SMTP configuration
+- email service
+- queue/job system
+- background workers
+
+Do not assume email infrastructure exists.
+
+If an email system already exists and is production-ready enough to reuse:
+
+- integrate it carefully
+- do not expose SMTP credentials
+- do not put secrets into notification messages
+- handle delivery failures safely
+
+If email infrastructure does NOT exist:
+
+Do NOT spend this stage building an entire external email platform.
+
+Implement reliable in-app notifications first.
+
+Document email/SMS as future communication channels if appropriate.
+
+Do not claim that email/SMS delivery is implemented unless it actually works.
+
+==================================================
+19. OFFLINE / PWA CONSIDERATION
+==================================================
+
+Stage 06 defined a PWA/offline-first frontend architecture.
+
+This stage is backend/API only.
+
+Do not implement the frontend.
+
+However, ensure notification APIs are compatible with later frontend integration.
+
+Do not require WebSockets or push notifications unless existing architecture already contains them.
+
+A normal REST notification API is acceptable for this stage.
+
+==================================================
+20. NOTIFICATION RETENTION
+==================================================
+
+Inspect whether the existing project defines a retention policy.
+
+Do NOT invent a university retention period.
+
+Do not automatically delete old notifications unless the existing schema/policy explicitly supports it.
+
+Historical notifications should remain available where appropriate.
+
+==================================================
+21. FAILURE HANDLING
+==================================================
+
+A notification failure must not silently corrupt the underlying internship workflow.
+
+If notification creation is part of a transaction, ensure transaction behavior is intentional.
+
+If external email is later used, distinguish:
+
+BUSINESS TRANSACTION SUCCESS
+
+from:
+
+EXTERNAL DELIVERY STATUS
+
+Do not mark a placement as rejected/approved merely because email delivery succeeded or failed.
+
+==================================================
+22. ZOD ONLY
+==================================================
+
+Use ZOD exclusively.
+
+Do NOT introduce Joi.
+
+All notification request inputs must use Zod.
+
+Use strict schemas where appropriate.
+
+Reject unknown/mass-assignment fields.
+
+For example, mark-read should not accept:
+
+{
+  userId: "..."
+}
+
+from the client.
+
+The authenticated user determines ownership.
+
+==================================================
+23. API ERROR CONVENTIONS
+==================================================
+
+Use existing UIMMS error response conventions.
+
+Expected:
+
+401 unauthenticated
+403 unauthorized
+404 inaccessible notification
+422 invalid request
+
+Do not leak private notification information.
+
+==================================================
+24. TEST SUITE
+==================================================
+
+Create:
+
+server/tests/stage16-smoke.mjs
+
+The tests must use the real running API.
+
+Minimum coverage:
+
+SETUP
+- valid users/roles
+- notification test data
+- required workflow data
+
+NOTIFICATION CREATION
+- workflow event creates correct notification
+- correct recipient
+- correct type
+- correct related entity
+- no unauthorized recipients
+
+LIST
+- authenticated user can list own notifications
+- pagination works
+- unread filter works if implemented
+- type filter works if implemented
+
+READ
+- user can read own notification
+- mark one as read
+- repeated mark-as-read is safe
+- mark-all-read works if implemented
+
+SECURITY
+- Student cannot access another student's notification
+- Company Supervisor cannot access another supervisor's notification
+- Academic Supervisor cannot access another supervisor's notification
+- HOD department isolation where applicable
+- Coordinator permissions follow existing rules
+- unauthorized roles cannot manage notifications improperly
+
+IDOR
+- forged notification ID
+- forged user ID
+- forged recipient ID
+- cross-placement notification
+- cross-department notification
+
+MASS ASSIGNMENT
+- client cannot set recipientId
+- client cannot change owner
+- client cannot inject arbitrary notification type
+- client cannot modify another user's read state
+
+WORKFLOW
+Test representative notifications from existing modules:
+
+- placement request
+- acceptance/activation
+- supervisor assignment
+- weekly report
+- evaluation
+- defense
+- final result
+
+Only test events actually implemented.
+
+DUPLICATION
+- repeated workflow action does not produce uncontrolled duplicates
+
+AUDIT
+- relevant notification operations are audited if implemented
+
+==================================================
+25. REGRESSION TESTS
+==================================================
+
+After implementation, run:
+
+Stage 10
+Stage 11
+Stage 11 HOD security
+Stage 12
+Stage 13
+Stage 14
+Stage 15
+Stage 16
+
+All previous suites must remain green.
+
+Expected:
+
+Stage 10: 66/66
+Stage 11: 81/81
+Stage 11 HOD: 61/61
+Stage 12: 118/118
+Stage 13: 112/112
+Stage 14: 105/105
+Stage 15: 79/79
+
+If an earlier suite fails:
+
+1. determine whether Stage 16 caused the regression
+2. fix Stage 16 if responsible
+3. do not weaken historical security tests
+4. distinguish test-infrastructure fixes from application-code fixes
+
+==================================================
+26. SCHEMA CHANGES
+==================================================
+
+Prefer NO schema changes.
+
+If the existing Notification model is sufficient:
+
+- do not modify Prisma schema
+- do not create a migration
+
+If a schema change is genuinely required:
+
+- explain exactly why
+- make the smallest safe change
+- create migration
+- apply migration
+- run Prisma validate
+- run Prisma generate
+- run regression tests
+
+Do not redesign unrelated models.
+
+==================================================
+27. DOCUMENTATION
+==================================================
+
+Create:
+
+docs/implementation/stage-16.md
+
+Document:
+
+1. Objective
+2. Existing Notification model
+3. Notification service
+4. Notification types
+5. Event → recipient matrix
+6. API endpoints
+7. Authorization
+8. IDOR protection
+9. Read/unread behavior
+10. Duplicate prevention
+11. Transaction behavior
+12. Audit behavior
+13. Email/external communication status
+14. Schema changes
+15. Tests
+16. Regression tests
+17. Known limitations
+18. Future communication channels
+
+Clearly distinguish:
+
+IMPLEMENTED
+
+from:
+
+CONFIGURABLE
+
+from:
+
+FUTURE / NOT IMPLEMENTED
+
+==================================================
+28. CRITICAL STOP CONDITIONS
+==================================================
+
+STOP and report instead of guessing if:
+
+1. Notification model cannot safely identify the recipient.
+2. Existing role relationships cannot determine notification recipients.
+3. A notification event requires a university policy that is not defined.
+4. Email/SMS policy is unclear and implementing it would require assumptions.
+5. Notification visibility would bypass existing resource authorization.
+6. Existing workflow services cannot safely emit notifications without breaking transactions.
+7. A major schema redesign would be required.
+8. Implementing notifications requires changing Stage 13, 14, or 15 business logic in a breaking way.
+9. HOD department isolation cannot be preserved.
+10. The existing notification model conflicts with the documented architecture.
+
+Do not invent policy to avoid a STOP condition.
+
+==================================================
+29. IMPORTANT SCOPE BOUNDARY
+==================================================
+
+DO NOT implement:
+
+- React notification UI
+- notification dropdown UI
+- dashboards
+- WebSocket infrastructure
+- push notification infrastructure
+- full email/SMS platform
+- deployment
+- frontend PWA implementation
+- final thesis documentation
+- Stage 17
+- Stage 18
+
+This stage is BACKEND/API notification and communication infrastructure only.
+
+==================================================
+30. FINAL VERIFICATION
+==================================================
+
+Before reporting completion:
+
+Run:
+
+- Prisma validate
+- Prisma generate
+- syntax/type validation appropriate to the project
+- server startup
+- Stage 16 smoke tests
+- Stage 10 regression
+- Stage 11 regression
+- Stage 11 HOD security regression
+- Stage 12 regression
+- Stage 13 regression
+- Stage 14 regression
+- Stage 15 regression
+- npm run verify if available
+- health endpoint
+
+Report EXACT assertion counts.
+
+Do not say "tests pass" without exact numbers.
+
+==================================================
+31. FINAL REPORT FORMAT
+==================================================
+
+At the end provide:
+
+STAGE 16 IMPLEMENTATION REPORT
+
+Status:
+COMPLETE / PARTIAL / BLOCKED
+
+Implementation:
+- ...
+- ...
+
+Notification Model:
+- Existing/reused:
+- Schema changes:
+
+Notification Service:
+- ...
+
+Notification Types:
+- ...
+
+Event → Recipient Matrix:
+- ...
+
+API:
+- endpoint
+- method
+- purpose
+- authorization
+
+Security:
+- Student:
+- Company Supervisor:
+- Academic Supervisor:
+- Coordinator:
+- HOD:
+- IDOR:
+- Mass assignment:
+
+Read/Unread:
+- ...
+
+Duplicate Prevention:
+- ...
+
+Transactions:
+- ...
+
+Audit:
+- ...
+
+Email/SMS:
+- Implemented / Not implemented
+- Reason:
+
+Tests:
+- Stage 16: X/X
+- Stage 15: X/X
+- Stage 14: X/X
+- Stage 13: X/X
+- Stage 12: X/X
+- Stage 11: X/X
+- Stage 11 HOD security: X/X
+- Stage 10: X/X
+
+Verification:
+- Prisma validate:
+- Prisma generate:
+- Server health:
+- npm run verify:
+
+Documentation:
+- ...
+
+Known limitations:
+- ...
+
+Future work:
+- ...
+
+STOP CONDITIONS:
+- NONE
+or
+- list exact blockers
+
+IMPORTANT:
+Do not claim Stage 16 is complete if critical notification/security behavior is missing.
+Do not start Stage 17.
+
+END OF STAGE 16

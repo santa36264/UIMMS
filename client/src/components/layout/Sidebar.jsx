@@ -1,14 +1,11 @@
 import { NavLink } from 'react-router-dom';
+import { NavItemsForRoles } from '../../config/nav.jsx';
+import { useAuthStore } from '../../stores/authStore';
 
-const navItems = [
-  { to: '/dashboard', label: 'Dashboard' },
-];
-
-/**
- * Responsive navigation sidebar.
- * Off-canvas on mobile (controlled by `open`), fixed on md+ screens.
- */
 export default function Sidebar({ open, onClose }) {
+  const roles = useAuthStore((s) => s.user?.roles || []);
+  const groups = NavItemsForRoles(roles);
+
   return (
     <>
       {open && (
@@ -23,28 +20,51 @@ export default function Sidebar({ open, onClose }) {
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-14 items-center border-b border-slate-200 px-4">
-          <span className="text-base font-bold text-indigo-700">UIMMS</span>
+        <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+          <div>
+            <span className="text-base font-bold text-indigo-700">UIMMS</span>
+            <p className="text-[10px] text-slate-400">Internship Monitoring</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation"
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 md:hidden"
+          >
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
         </div>
-        <nav className="p-3">
-          <ul className="space-y-1">
-            {navItems.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `block rounded-md px-3 py-2 text-sm font-medium transition ${
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
+        <nav className="h-[calc(100vh-3.5rem)] overflow-y-auto p-3">
+          {groups.map((group) => (
+            <div key={group.label} className="mb-4">
+              <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {group.label}
+              </p>
+              <ul className="space-y-0.5">
+                {group.items.map((item) => (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      end={item.exact}
+                      onClick={onClose}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition ${
+                          isActive
+                            ? 'bg-indigo-50 text-indigo-700'
+                            : 'text-slate-700 hover:bg-slate-100'
+                        }`
+                      }
+                    >
+                      <span className="text-slate-400">{item.icon}</span>
+                      {item.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
       </aside>
     </>

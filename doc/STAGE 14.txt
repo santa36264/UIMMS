@@ -1,0 +1,948 @@
+STAGE 14 — DEFENSE MANAGEMENT & DIGITAL DEFENSE ASSESSMENT
+
+PROJECT: University Internship Management and Monitoring System (UIMMS)
+
+STACK:
+- React
+- Node.js / Express
+- MySQL
+- Prisma
+
+SCOPE:
+BACKEND/API ONLY
+
+IMPORTANT:
+DO NOT START STAGE 15.
+
+============================================================
+1. OBJECTIVE
+============================================================
+
+Implement the backend/API foundation for internship defense
+management.
+
+Stage 14 should manage the defense process that occurs after the
+student has completed the internship and the required academic
+evaluation/report workflow permits defense.
+
+The system must support:
+
+- Defense session creation
+- Defense scheduling
+- Defense panel management
+- Panel member assignment
+- Defense score entry
+- Defense evaluation/score management
+- Defense status workflow
+- Authorization and department isolation
+- Audit logging
+- IDOR/security protection
+- Regression testing
+
+Stage 14 must integrate with the existing UIMMS architecture.
+
+DO NOT implement:
+
+- Final grade aggregation
+- Final result calculation
+- Final result approval
+- HOD final-result sign-off
+- 40/20/40 or any other hard-coded weighting
+- New universal internship duration
+- Frontend/React pages
+- Notification UI
+- Stage 15 functionality
+
+============================================================
+2. FIRST — INSPECT THE EXISTING SYSTEM
+============================================================
+
+Before modifying anything, inspect the existing implementation.
+
+Read:
+
+1. Prisma schema
+2. DefenseSession model
+3. DefensePanelMember model
+4. DefenseScore model
+5. Evaluation model
+6. EvaluationScore model
+7. EvaluationTemplate
+8. EvaluationCriterion
+9. Placement model
+10. SupervisorAssignment
+11. FinalReport
+12. Stage 10 acceptance/activation implementation
+13. Stage 11 supervisor assignment/security implementation
+14. Stage 11 HOD security implementation
+15. Stage 12 progress monitoring implementation
+16. Stage 13 evaluation implementation
+17. Existing audit service
+18. Existing validation architecture
+19. Existing route/controller/service architecture
+
+IMPORTANT:
+
+The project uses Zod.
+
+Continue using Zod exclusively.
+
+Do NOT introduce Joi.
+
+Reuse existing Prisma models and enums.
+
+Do NOT create duplicate defense entities.
+
+Do NOT redesign unrelated modules.
+
+============================================================
+3. EXISTING DEFENSE MODELS
+============================================================
+
+The Stage 02 schema already contains:
+
+- DefenseSession
+- DefensePanelMember
+- DefenseScore
+
+Inspect their exact fields, relations, indexes, enums and constraints
+before writing code.
+
+DO NOT assume field names.
+
+Use the actual schema.
+
+If the existing models are sufficient, NO schema change should be made.
+
+If something genuinely required is missing:
+
+1. Identify the missing requirement.
+2. Make the smallest possible schema change.
+3. Preserve existing data.
+4. Run Prisma validation/generation.
+5. Apply migration safely.
+6. Document exactly why the change was necessary.
+
+Do not create duplicate models.
+
+============================================================
+4. DEFENSE ELIGIBILITY
+============================================================
+
+A defense is an academic process associated with a placement.
+
+Before creating a defense session:
+
+1. Load the placement server-side.
+2. Verify the placement exists.
+3. Verify the placement is in an appropriate state for defense.
+4. Verify the student belongs to that placement.
+5. Verify required prerequisite conditions supported by the existing
+   system.
+
+Do NOT invent unsupported university rules.
+
+For example, do not automatically require:
+
+- exactly 45 internship days
+- a particular report score
+- a particular evaluation percentage
+- a particular number of supervision visits
+
+unless the existing implementation or confirmed project policy
+requires it.
+
+If a prerequisite is unclear, STOP and report it rather than guessing.
+
+============================================================
+5. DEFENSE SESSION
+============================================================
+
+Implement defense session management using the existing
+DefenseSession model.
+
+The session should support the fields and concepts already provided
+by the schema, such as:
+
+- placement
+- date/time
+- location or delivery mode if supported
+- status
+- notes/details if supported
+
+DO NOT invent fields merely because they would be useful.
+
+Inspect the model first.
+
+Possible conceptual lifecycle:
+
+SCHEDULED
+    ↓
+IN_PROGRESS
+    ↓
+COMPLETED
+    ↓
+PUBLISHED / FINALIZED
+
+BUT:
+
+Use the existing DefenseSession status enum if one exists.
+
+Do NOT create a second status system.
+
+If the schema uses different names, use those names.
+
+============================================================
+6. DEFENSE SESSION CREATION
+============================================================
+
+Provide an appropriate endpoint following existing REST conventions.
+
+Possible shape:
+
+POST /defense-sessions
+
+The service must:
+
+1. Validate input with Zod.
+2. Load placement server-side.
+3. Validate defense eligibility.
+4. Determine the authorized actor.
+5. Validate department scope where required.
+6. Create the session.
+7. Audit the action.
+
+Do not trust:
+
+- departmentId
+- studentId
+- evaluator identity
+- HOD department
+- panel ownership
+
+from the client for authorization.
+
+Use server-side relationships.
+
+============================================================
+7. WHO CAN MANAGE DEFENSES
+============================================================
+
+Inspect the existing role model and project conventions.
+
+Expected administrative responsibility:
+
+COORDINATOR:
+- create/schedule defense sessions
+- manage panel members
+- view defense sessions
+- monitor defense progress
+
+HOD:
+- department-scoped defense oversight
+- view defense sessions for own department
+- perform only actions explicitly supported by existing policy/schema
+
+ACADEMIC SUPERVISOR:
+- view defense information for assigned placements
+- participate as panel member only when assigned
+
+STUDENT:
+- view own defense session
+- view published defense result when policy permits
+
+COMPANY SUPERVISOR:
+- no defense-management authority
+
+IMPORTANT:
+
+Do not automatically give HOD, Academic Supervisor, or Student
+management permissions that are not supported by the existing
+workflow.
+
+If exact authority is ambiguous, inspect existing documentation and
+STOP instead of inventing policy.
+
+============================================================
+8. HOD DEPARTMENT SECURITY
+============================================================
+
+Preserve the Stage 11 HOD security architecture.
+
+HOD department must come from:
+
+HodProfile.departmentId
+
+Never trust client-provided departmentId.
+
+A HOD belonging to Department A must not:
+
+- create a defense for Department B
+- modify Department B defense sessions
+- assign panel members for Department B
+- view restricted Department B defense information
+
+unless an explicit system-wide permission already exists.
+
+Every HOD operation must verify department scope server-side.
+
+Cross-department attempts must fail according to existing
+authorization conventions.
+
+============================================================
+9. COORDINATOR SCOPE
+============================================================
+
+Coordinator has administrative internship-management scope.
+
+Coordinator may manage defense sessions across the university's
+configured scope.
+
+However:
+
+Coordinator must not impersonate:
+
+- panel members
+- academic supervisors
+- students
+
+Coordinator scheduling a defense does NOT make Coordinator a panel
+member.
+
+============================================================
+10. PANEL MEMBERS
+============================================================
+
+Use the existing DefensePanelMember model.
+
+Support:
+
+- adding a panel member
+- viewing panel members
+- removing/replacing a panel member where the schema/workflow allows
+
+Before adding a panel member:
+
+1. Load the defense session.
+2. Load the candidate user.
+3. Verify the candidate is an eligible user type according to the
+   existing schema and project rules.
+4. Verify department/assignment constraints where applicable.
+5. Prevent duplicate panel membership.
+6. Audit the action.
+
+Do not assume every academic staff member is automatically eligible.
+
+Inspect existing profiles/roles.
+
+============================================================
+11. PANEL MEMBER SECURITY
+============================================================
+
+A panel member must only access defense information they are
+authorized to access.
+
+Do not authorize panel access merely because:
+
+- the user is an ACADEMIC_SUPERVISOR
+- the user knows the placement ID
+- the user supplies their own userId
+- the user supplies a panelMemberId
+
+The server must verify the actual DefensePanelMember relationship.
+
+============================================================
+12. DEFENSE SCORES
+============================================================
+
+Use the existing DefenseScore model.
+
+Inspect its exact fields.
+
+Implement secure score entry.
+
+Scores must be validated server-side.
+
+At minimum:
+
+- score must be numeric
+- score cannot be negative
+- score cannot exceed the authoritative maximum
+- panel member must be authorized for the defense
+- score must belong to the correct defense session
+- unknown/fake criteria must be rejected if criteria exist
+- duplicate scores must be prevented according to schema constraints
+
+DO NOT trust client-provided:
+
+- maxScore
+- totalScore
+- percentage
+- panelMember identity
+
+The server must calculate totals from authoritative database values.
+
+============================================================
+13. DEFENSE RUBRIC
+============================================================
+
+Inspect whether the existing schema already supports a defense rubric.
+
+If defense scoring uses criteria:
+
+- load criteria server-side
+- use authoritative maximum scores
+- validate every score against its criterion
+- preserve criterion history
+
+If the schema does NOT provide defense criteria and implementing them
+would require inventing a university rubric:
+
+STOP and report the missing policy/schema requirement.
+
+Do NOT invent a defense rubric.
+
+============================================================
+14. DEFENSE SCORE TOTALS
+============================================================
+
+If the existing DefenseScore structure supports totals:
+
+Calculate from authoritative scores.
+
+Example:
+
+totalScore = SUM(all valid defense scores)
+
+If a percentage is required:
+
+percentage =
+    (totalScore / totalMaximumScore) * 100
+
+Only calculate if the denominator is valid.
+
+Do NOT hard-code:
+
+- 100 points
+- 50 points
+- 20%
+- 40%
+- any other grading weight
+
+unless those values already exist as authoritative configuration.
+
+============================================================
+15. FINAL GRADE BOUNDARY
+============================================================
+
+THIS IS CRITICAL.
+
+Stage 14 must NOT calculate the student's final internship grade.
+
+Do NOT combine:
+
+- company evaluation
+- academic evaluation
+- defense score
+- report
+- attendance
+- supervision
+- other components
+
+into a final result.
+
+Do NOT use the existing GradeConfiguration model for final aggregation
+unless explicitly required by this stage.
+
+Final grade aggregation belongs to the later final-results stage.
+
+============================================================
+16. DEFENSE WORKFLOW
+============================================================
+
+Inspect existing DefenseSession and related enums first.
+
+Implement only valid transitions supported by the existing schema.
+
+Conceptually:
+
+SCHEDULED
+    ↓
+IN_PROGRESS
+    ↓
+COMPLETED
+
+Then any existing publication/finalization state.
+
+Do NOT invent a new enum if an existing one is available.
+
+Rules:
+
+- invalid transitions return 422
+- unauthorized transitions return 403
+- nonexistent resources return 404
+- ownership/scope checks occur before exposing restricted state
+- completed/finalized defense scores cannot be freely modified
+
+============================================================
+17. PANEL SCORE SUBMISSION
+============================================================
+
+A panel member may submit/update defense scores only while the defense
+is editable.
+
+Once the defense is completed/finalized according to the existing
+workflow:
+
+- score modification must be blocked
+- historical values must remain preserved
+
+Every important action must be audited.
+
+============================================================
+18. STUDENT ACCESS
+============================================================
+
+Student may:
+
+- view their own defense session
+- view assigned panel information if policy permits
+- view published/finalized defense score if policy permits
+
+Student must NOT:
+
+- create a defense
+- assign panel members
+- submit panel scores
+- modify defense scores
+- change defense status
+- access another student's defense
+
+Use placement ownership server-side.
+
+============================================================
+19. COMPANY SUPERVISOR ACCESS
+============================================================
+
+Company supervisors do not manage defense sessions.
+
+If the existing business workflow permits them to see limited
+information, expose only the minimum authorized data.
+
+Do not give company supervisors access to:
+
+- panel management
+- defense score entry
+- HOD actions
+- academic defense management
+
+============================================================
+20. EVALUATION RELATIONSHIP
+============================================================
+
+Stage 13 implemented:
+
+- COMPANY evaluations
+- ACADEMIC evaluations
+- evaluation templates
+- evaluation scores
+- evaluation workflow
+
+Stage 14 introduces defense-specific assessment.
+
+Do NOT merge DefenseScore into EvaluationScore unless the existing
+schema already does so.
+
+Do NOT create duplicate generic evaluation infrastructure.
+
+Use the existing DefenseScore model.
+
+============================================================
+21. API ENDPOINTS
+============================================================
+
+Implement endpoints following the project's existing conventions.
+
+Possible endpoints:
+
+GET    /defense-sessions
+GET    /defense-sessions/:id
+POST   /defense-sessions
+PATCH  /defense-sessions/:id
+
+POST   /defense-sessions/:id/panel-members
+GET    /defense-sessions/:id/panel-members
+DELETE /defense-sessions/:id/panel-members/:memberId
+
+POST   /defense-sessions/:id/start
+POST   /defense-sessions/:id/complete
+
+GET    /defense-sessions/:id/scores
+POST   /defense-sessions/:id/scores
+PATCH  /defense-sessions/:id/scores/:scoreId
+
+IMPORTANT:
+
+These are suggested endpoint shapes only.
+
+Inspect existing route conventions and schema before implementing.
+
+Do not create duplicate routes if an equivalent route already exists.
+
+============================================================
+22. PAGINATION / FILTERING
+============================================================
+
+For list endpoints follow Stage 05 conventions.
+
+Where appropriate support:
+
+- placementId
+- departmentId
+- status
+- date range
+- academic year
+- page
+- limit
+- sortBy
+- sortOrder
+
+BUT:
+
+Never allow a client-provided departmentId to bypass HOD scope.
+
+Server-side authorization always takes priority.
+
+============================================================
+23. VALIDATION
+============================================================
+
+Use Zod exclusively.
+
+Validate:
+
+- IDs
+- dates
+- status transition inputs
+- score values
+- notes/comments
+- panel member IDs
+- required fields
+- reasonable string lengths
+
+Reject mass assignment.
+
+Do not allow clients to directly modify protected fields:
+
+- createdAt
+- updatedAt
+- status
+- placementId when server-derived
+- evaluator/panel-member identity when server-derived
+- maxScore
+- totalScore
+- approval metadata
+
+============================================================
+24. AUDIT LOGGING
+============================================================
+
+Use the existing auditService.
+
+Audit at minimum:
+
+- defense session created
+- defense session updated
+- defense started
+- defense completed
+- panel member added
+- panel member removed/replaced
+- defense score created
+- defense score updated
+- defense finalized/published if supported
+
+Audit authenticated actor.
+
+Do not log passwords, tokens, or authentication secrets.
+
+============================================================
+25. TRANSACTIONS
+============================================================
+
+Use Prisma transactions where operations must be atomic.
+
+Examples:
+
+- create defense + required related records
+- add panel member + audit
+- score submission + related status update
+- defense completion + final state changes
+
+Avoid partial defense records.
+
+Preserve existing constraints.
+
+============================================================
+26. IDOR / SECURITY TESTS
+============================================================
+
+Create:
+
+server/tests/stage14-smoke.mjs
+
+Include comprehensive security tests.
+
+At minimum:
+
+A. Authentication
+- unauthenticated requests denied
+
+B. Student
+- own defense accessible
+- another student's defense denied
+- cannot create defense
+- cannot manage panel
+- cannot submit scores
+
+C. Coordinator
+- can manage authorized defense sessions
+- cannot impersonate panel member
+- cannot submit a score as another user
+
+D. HOD
+- own department allowed
+- other department denied
+- client departmentId cannot bypass scope
+
+E. Academic Supervisor
+- assigned panel member allowed
+- non-panel academic supervisor denied
+- unrelated placement denied
+
+F. Company Supervisor
+- defense management denied
+- unrelated data denied
+
+G. Panel membership
+- duplicate member blocked
+- invalid member blocked
+- unauthorized removal blocked
+
+H. Scores
+- negative score rejected
+- over-max score rejected
+- fake criterion rejected if applicable
+- fake panel member rejected
+- duplicate score blocked
+- score on another defense rejected
+
+I. Workflow
+- invalid transitions rejected
+- scoring after completion rejected
+- unauthorized status change rejected
+
+J. Final grade boundary
+- no final result is calculated
+- no final grade is modified by Stage 14
+
+============================================================
+27. REGRESSION TESTING
+============================================================
+
+Stage 14 must not break:
+
+Stage 08:
+- organizations
+- contacts
+- placement requests
+
+Stage 09:
+- placements
+- support letters
+- public verification
+
+Stage 10:
+- company acceptance
+- placement activation
+
+Stage 11:
+- supervisor assignment
+- HOD security
+
+Stage 12:
+- daily activities
+- weekly reports
+- supervision visits
+- attendance
+- progress summary
+
+Stage 13:
+- evaluation templates
+- company evaluations
+- academic evaluations
+- score validation
+- evaluation workflow
+
+Run existing regression suites.
+
+The known Stage 09 smoke-test URL construction issue is pre-existing.
+Do not claim Stage 14 caused it unless inspection proves that it did.
+
+============================================================
+28. DATABASE REQUIREMENT
+============================================================
+
+Prefer NO schema changes.
+
+The existing schema already contains:
+
+- DefenseSession
+- DefensePanelMember
+- DefenseScore
+
+Use those models.
+
+Only create a migration if a genuine missing requirement is discovered.
+
+If a migration is necessary:
+
+- make it minimal
+- preserve existing data
+- document the reason
+- run prisma validate
+- run prisma generate
+- test migration
+
+Do not redesign the defense schema without evidence.
+
+============================================================
+29. DOCUMENTATION
+============================================================
+
+Create:
+
+docs/implementation/stage-14.md
+
+Document:
+
+1. Defense session management
+2. Defense workflow
+3. Panel management
+4. Defense score management
+5. Authorization matrix
+6. HOD department isolation
+7. Score validation
+8. Audit events
+9. Database changes
+10. Security tests
+11. Regression tests
+12. Known limitations
+13. Unresolved university policy decisions
+
+Explicitly state:
+
+- final grade aggregation NOT implemented
+- final result NOT implemented
+- final result approval NOT implemented
+- grading weights NOT hard-coded
+- universal internship duration NOT hard-coded
+- frontend NOT implemented
+- notification UI NOT implemented
+
+============================================================
+30. STOP CONDITIONS
+============================================================
+
+STOP and report instead of guessing if:
+
+1. DefenseSession schema does not provide enough information to
+   implement the requested workflow safely.
+
+2. DefensePanelMember eligibility is unclear.
+
+3. DefenseScore does not provide enough information to determine
+   authoritative scoring.
+
+4. A defense rubric is required but no rubric/criteria are defined.
+
+5. University-specific defense rules are required but unavailable.
+
+6. Implementing defense requires inventing grading weights.
+
+7. Existing Stage 13 evaluation semantics conflict with defense.
+
+8. HOD department isolation would need to be weakened.
+
+9. A schema redesign is required.
+
+Do NOT invent university policy.
+
+============================================================
+31. FINAL VERIFICATION
+============================================================
+
+Before declaring Stage 14 complete:
+
+Run:
+
+1. Syntax checks for changed backend files
+2. npx prisma validate
+3. npx prisma generate
+4. Server startup/health check
+5. Stage 14 smoke/security tests
+6. Stage 10 regression
+7. Stage 11 regression
+8. Stage 11 HOD security regression
+9. Stage 12 regression
+10. Stage 13 regression
+
+Report EXACT numbers.
+
+Example:
+
+Stage 14: XX/XX passed
+Stage 10: XX/XX passed
+Stage 11: XX/XX passed
+Stage 11 HOD Security: XX/XX passed
+Stage 12: XX/XX passed
+Stage 13: XX/XX passed
+
+If anything fails:
+
+- show exact failure
+- determine whether it is pre-existing or caused by Stage 14
+- fix Stage 14-caused failures
+- do not hide failures
+
+============================================================
+32. FINAL REPORT FORMAT
+============================================================
+
+Return:
+
+STAGE 14 FINAL REPORT
+
+Status: COMPLETE / BLOCKED
+
+1. Implemented Features
+2. API Endpoints
+3. Defense Workflow
+4. Panel Management
+5. Defense Score Management
+6. Authorization Matrix
+7. HOD Security
+8. Score Validation
+9. Audit Logging
+10. Database Changes
+11. Security / IDOR Tests
+12. Regression Tests
+13. Exact Test Results
+14. Files Created/Modified
+15. Known Limitations
+16. Unresolved University Policy Decisions
+
+DO NOT START STAGE 15.
+
+============================================================
+END OF STAGE 14
+============================================================

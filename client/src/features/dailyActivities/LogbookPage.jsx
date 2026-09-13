@@ -1,0 +1,366 @@
+import { useEffect, useState } from 'react';
+import { listActivities, createActivity, updateActivity, deleteActivity } from './api';
+import { listPlacements } from '../placements/api';
+import usePagedList from '../../hooks/usePagedList';
+import useOnlineStatus from '../../hooks/useOnlineStatus';
+import {
+  enqueueDailyActivity,
+  listQueue,
+  removeQueuedItem,
+  syncPendingActivities,
+} from '../../offline/dailyActivityQueue';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
+import PageHeader from '../../components/ui/PageHeader';
+import Pagination from '../../components/ui/Pagination';
+import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
+import { SkeletonRow } from '../../components/ui/Skeleton';
+import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { Input, Select, Textarea } from '../../components/ui/Form';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { formatDate } from '../../utils/format';
+import { getErrorMessage } from '../../services/api';
+import { toastSuccess, toastError, toastInfo } from '../../components/ui/Toast';
+
+export default function LogbookPage() {
+  const online = useOnlineStatus();
+
+  const [placements, setPlacements] = useState([]);
+  const [placementId, setPlacementId] = useState('');
+  const [queue, setQueue] = useState([]);
+  const [syncing, setSyncing] = useState(false);
+
+  const { data, meta, loading, error, params, setPage, setFilter, refresh } = usePagedList(
+    (p) => listActivities(p),
+    { defaultParams: { limit: 10 } }
+  );
+
+  const loadPlacements = async () => {
+    try {
+      const body = await listPlacements({ limit: 100 });
+      const actives = (body.items || []).filter((p) => ['ACTIVE', 'LETTER_GENERATED', 'COMPANY_ACCEPTED'].includes(p.status));
+      setPlacements(actives);
+      if (actives.length === 1 && !params.placementId) setPlacementId(actives[0].id);
+    } catch {
+      setPlacements([]);
+    }
+  };
+
+  const loadQueue = async () => {
+    setQueue(await listQueue());
+  };
+
+  useEffect(() => {
+    loadPlacements();
+    loadQueue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const applyPlacement = (id) => {
+    setPlacementId(id);
+    setFilter({ placementId: id || undefined, page: 1 });
+  };
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncPendingActivities();
+      await loadQueue();
+      refresh();
+      if (result.synced > 0) toastSuccess(`${result.synced} entry(ies) synced`);
+      if (result.failed > 0) toastError(`${result.failed} entry(ies) failed validation`);
+    } catch (err) {
+      toastError(getErrorMessage(err));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Logbook"
+        subtitle="Your daily activity journal for your placement."
+      />
+
+      {!online && (
+        <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          You are offline. New entries are saved locally and will be synced when you reconnect.
+        </div>
+      )}
+
+      {queue.length > 0 && (
+        <Card className="mb-4">
+          <CardHeader
+            title="Pending offline entries"
+            subtitle={`${queue.length} saved on this device`}
+            action={
+              online ? (
+                <Button size="sm" loading={syncing} onClick={handleSync}>Sync now</Button>
+              ) : null
+            }
+          />
+          <CardBody className="space-y-2">
+            {queue.map((item) => (
+              <div key={item.localId} className="flex items-center justify-between rounded-md border border-slate-100 px-3 py-2 text-sm">
+                <span className="text-slate-700">
+                  {formatDate(item.payload.activityDate)} · Week {item.payload.weekNumber}
+                  {item.state === 'failed' && (
+                    <span className="ml-2 text-xs text-red-600">{item.error || 'failed'}</span>
+                  )}
+                </span>
+                <Button variant="secondary" size="sm" onClick={async () => { await removeQueuedItem(item.localId); loadQueue(); }}>Remove</Button>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+      )}
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Select className="w-72" value={placementId} onChange={(e) => applyPlacement(e.target.value)}>
+          <option value="">All my placements</option>
+          {placements.map((p) => <option key={p.id} value={p.id}>{p.status}</option>)}
+        </Select>
+        <LogbookEntryModal placements={placements} online={online} onSaved={() => { refresh(); loadQueue(); }} />
+      </div>
+
+      {error && (
+        <div className="mb-4">
+          <ErrorState message={getErrorMessage(error)} onRetry={() => refresh()} />
+        </div>
+      )}
+
+      <Card>
+        <CardBody>
+          {loading ? (
+            <SkeletonRow rows={6} />
+          ) : data.length === 0 ? (
+            <EmptyState
+              title="No logbook entries"
+              description="Record your daily activities to keep your logbook up to date."
+            />
+          ) : (
+            <div className="space-y-3">
+              {data.map((a) => (
+                <div key={a.id} className="rounded-md border border-slate-100 px-3 py-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-slate-800">{formatDate(a.activityDate)}</span>
+                      <span className="text-xs text-slate-400">Week {a.weekNumber}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={a.status} />
+                      {a.status === 'DRAFT' && (
+                        <div className="flex gap-1">
+                          <EntryEditModal activity={a} onSaved={() => refresh()} />
+                          <ConfirmDeleteActivity id={a.id} onDeleted={() => refresh()} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-sm text-slate-600">{a.activities}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      <Pagination page={meta.page} totalPages={meta.totalPages} total={meta.total} onPageChange={setPage} />
+    </div>
+  );
+}
+
+const EMPTY_FORM = { activityDate: '', weekNumber: '', activities: '', skillsCompetencies: '', challenges: '', studentReflection: '' };
+
+function LogbookEntryModal({ placements, online, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const openModal = () => {
+    setForm({
+      ...EMPTY_FORM,
+      activityDate: new Date().toISOString().slice(0, 10),
+      weekNumber: Number(new Date().getDay() === 0 ? 1 : Math.ceil(new Date().getDate() / 7)),
+    });
+    setErr('');
+    setOpen(true);
+  };
+
+  const save = async () => {
+    if (!form.placementId || !form.activityDate || !form.weekNumber || !form.activities?.trim()) {
+      setErr('Placement, date, week number and activities are required.');
+      return;
+    }
+    setBusy(true);
+    setErr('');
+    try {
+      const payload = {
+        placementId: form.placementId,
+        activityDate: form.activityDate,
+        weekNumber: Number(form.weekNumber),
+        activities: form.activities,
+        skillsCompetencies: form.skillsCompetencies || undefined,
+        challenges: form.challenges || undefined,
+        studentReflection: form.studentReflection || undefined,
+      };
+      if (online) {
+        await createActivity(payload);
+        toastSuccess('Entry saved to logbook');
+      } else {
+        await enqueueDailyActivity(payload);
+        toastInfo('Entry saved offline — will sync when you reconnect');
+      }
+      setOpen(false);
+      onSaved();
+    } catch (error) {
+      setErr(getErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button size="sm" onClick={openModal}>New entry</Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="New logbook entry"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+            <Button onClick={save} loading={busy}>
+              {online ? 'Save to logbook' : 'Save offline'}
+            </Button>
+          </div>
+        }
+      >
+        {err && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+        <div className="space-y-3">
+          <Select label="Placement" required value={form.placementId || ''} onChange={(e) => setForm((f) => ({ ...f, placementId: e.target.value }))}>
+            <option value="">Select placement</option>
+            {placements.map((p) => <option key={p.id} value={p.id}>{p.id.slice(0, 8)} · {p.status}</option>)}
+          </Select>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input type="date" label="Date" required value={form.activityDate || ''} onChange={(e) => setForm((f) => ({ ...f, activityDate: e.target.value }))} />
+            <Input type="number" label="Week number" required min={1} value={form.weekNumber || ''} onChange={(e) => setForm((f) => ({ ...f, weekNumber: e.target.value }))} />
+          </div>
+          <Textarea label="Activities performed" required rows={3} value={form.activities || ''} onChange={(e) => setForm((f) => ({ ...f, activities: e.target.value }))} />
+          <Textarea label="Skills & competencies" rows={2} value={form.skillsCompetencies || ''} onChange={(e) => setForm((f) => ({ ...f, skillsCompetencies: e.target.value }))} />
+          <Textarea label="Challenges faced" rows={2} value={form.challenges || ''} onChange={(e) => setForm((f) => ({ ...f, challenges: e.target.value }))} />
+          <Textarea label="Student reflection" rows={2} value={form.studentReflection || ''} onChange={(e) => setForm((f) => ({ ...f, studentReflection: e.target.value }))} />
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+function EntryEditModal({ activity, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  return (
+    <>
+      <Button variant="secondary" size="sm" onClick={() => {
+        setForm({
+          activityDate: (activity.activityDate || '').slice(0, 10),
+          weekNumber: activity.weekNumber,
+          activities: activity.activities,
+          skillsCompetencies: activity.skillsCompetencies || '',
+          challenges: activity.challenges || '',
+          studentReflection: activity.studentReflection || '',
+        });
+        setErr('');
+        setOpen(true);
+      }}>
+        Edit
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Edit logbook entry"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                setBusy(true);
+                setErr('');
+                try {
+                  await updateActivity(activity.id, {
+                    activityDate: form.activityDate || undefined,
+                    weekNumber: form.weekNumber ? Number(form.weekNumber) : undefined,
+                    activities: form.activities || undefined,
+                    skillsCompetencies: form.skillsCompetencies || undefined,
+                    challenges: form.challenges || undefined,
+                    studentReflection: form.studentReflection || undefined,
+                  });
+                  toastSuccess('Entry updated');
+                  setOpen(false);
+                  onSaved();
+                } catch (error) {
+                  setErr(getErrorMessage(error));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              loading={busy}
+            >
+              Save
+            </Button>
+          </div>
+        }
+      >
+        {err && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input type="date" label="Date" value={form.activityDate || ''} onChange={(e) => setForm((f) => ({ ...f, activityDate: e.target.value }))} />
+            <Input type="number" label="Week number" min={1} value={form.weekNumber || ''} onChange={(e) => setForm((f) => ({ ...f, weekNumber: e.target.value }))} />
+          </div>
+          <Textarea label="Activities performed" rows={3} value={form.activities || ''} onChange={(e) => setForm((f) => ({ ...f, activities: e.target.value }))} />
+          <Textarea label="Skills & competencies" rows={2} value={form.skillsCompetencies || ''} onChange={(e) => setForm((f) => ({ ...f, skillsCompetencies: e.target.value }))} />
+          <Textarea label="Challenges faced" rows={2} value={form.challenges || ''} onChange={(e) => setForm((f) => ({ ...f, challenges: e.target.value }))} />
+          <Textarea label="Student reflection" rows={2} value={form.studentReflection || ''} onChange={(e) => setForm((f) => ({ ...f, studentReflection: e.target.value }))} />
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+function ConfirmDeleteActivity({ id, onDeleted }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <Button variant="danger" size="sm" onClick={() => setOpen(true)}>Delete</Button>
+      <ConfirmDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        loading={busy}
+        onConfirm={async () => {
+          setBusy(true);
+          try {
+            await deleteActivity(id);
+            toastSuccess('Entry deleted');
+            onDeleted();
+          } catch (err) {
+            toastError(getErrorMessage(err));
+          } finally {
+            setBusy(false);
+            setOpen(false);
+          }
+        }}
+        title="Delete logbook entry?"
+        message="This cannot be undone. Only draft entries can be deleted."
+      />
+    </>
+  );
+}

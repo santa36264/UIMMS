@@ -26,13 +26,14 @@ function request(method, path, { token, body } = {}) {
     const url = new URL(`${BASE}${path}`);
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const req = http.request(url, { method, headers }, (res) => {
+    const req = http.request(url, { method, headers, agent: false }, (res) => {
       let data = '';
       res.on('data', (c) => (data += c));
       res.on('end', () => {
         try { resolve({ status: res.statusCode, body: JSON.parse(data) }); }
         catch { resolve({ status: res.statusCode, body: data }); }
       });
+      res.on('error', (e) => resolve({ status: 0, body: `RESET: ${e.message}` }));
     });
     req.on('error', reject);
     if (body) req.write(JSON.stringify(body));

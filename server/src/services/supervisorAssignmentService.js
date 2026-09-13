@@ -2,6 +2,12 @@ import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import {
+  notifySupervisorAssignmentProposed,
+  notifySupervisorAssignmentApproved,
+  notifySupervisorAssignmentRejected,
+  notifySupervisorAssignmentAdjusted,
+} from './notificationService.js';
 
 /**
  * Academic Supervisor Assignment service (Stage 11 + Stage 11 FIX).
@@ -420,6 +426,8 @@ export async function proposeAssignment(body, user, req) {
     ...buildAuditContext(req),
   });
 
+  await notifySupervisorAssignmentProposed(assignment);
+
   return assignment;
 }
 
@@ -494,6 +502,8 @@ export async function approveAssignment(id, user, req) {
     ...buildAuditContext(req),
   });
 
+  await notifySupervisorAssignmentApproved(proposal.approved);
+
   return proposal.approved;
 }
 
@@ -535,6 +545,8 @@ export async function rejectAssignment(id, body, user, req) {
     newValue: { reason },
     ...buildAuditContext(req),
   });
+
+  await notifySupervisorAssignmentRejected(proposal, reason);
 
   return proposal;
 }
@@ -618,6 +630,8 @@ export async function adjustAssignment(id, body, user, req) {
     ...buildAuditContext(req),
   });
 
+  await notifySupervisorAssignmentAdjusted(result.active);
+
   return { approved: result.active };
 }
 
@@ -676,6 +690,8 @@ export async function reassignAssignment(id, body, user, req) {
     newValue: { placementId: current.placementId, academicSupervisorId },
     ...buildAuditContext(req),
   });
+
+  await notifySupervisorAssignmentProposed(assignment);
 
   return assignment;
 }

@@ -15,6 +15,9 @@ import supervisionVisitRoutes from './supervisionVisitRoutes.js';
 import attendanceRoutes from './attendanceRoutes.js';
 import internshipProgressRoutes from './internshipProgressRoutes.js';
 import { templateRouter as evaluationTemplateRoutes, evaluationRouter as evaluationRoutes } from './evaluationRoutes.js';
+import defenseRoutes from './defenseRoutes.js';
+import { finalResultRouter, placementFinalResultRouter } from './finalResultRoutes.js';
+import notificationRoutes from './notificationRoutes.js';
 import publicRoutes from './publicRoutes.js';
 
 const router = Router();
@@ -62,6 +65,17 @@ router.use('/internship-progress', internshipProgressRoutes);
 // Stage 13 — Evaluation Management & Digital Assessment
 router.use('/evaluation-templates', evaluationTemplateRoutes);
 router.use('/evaluations', evaluationRoutes);
+
+// Stage 14 — Defense Management & Digital Defense Assessment
+router.use('/defense-sessions', defenseRoutes);
+
+// Stage 15 — Final Grade Aggregation & Final Results
+// Nested placement sub-routes mounted AFTER /placements (see Stage 09/10 note).
+router.use('/final-results', finalResultRouter);
+router.use('/placements/:id/final-result', placementFinalResultRouter);
+
+// Stage 16 — Notifications & Communication (in-app, own-scoped only)
+router.use('/notifications', notificationRoutes);
 
 // Public endpoints — no authentication required, rate-limited
 router.use('/public', publicRoutes);

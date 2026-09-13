@@ -3,6 +3,11 @@ import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
 import {
+  notifyWeeklyReportSubmitted,
+  notifyWeeklyReportReturned,
+  notifyWeeklyReportApproved,
+} from './notificationService.js';
+import {
   getStudentProfileForUser,
   assertStudentOwnPlacement,
   getCompanySupervisorProfileForUser,
@@ -248,6 +253,8 @@ export async function submitReport(id, user, req) {
     ...buildAuditCtx(req),
   });
 
+  await notifyWeeklyReportSubmitted(report.placementId, report.weekNumber);
+
   return updated;
 }
 
@@ -296,6 +303,8 @@ export async function approveReport(id, user, req) {
     newValue: { status: 'APPROVED' },
     ...buildAuditCtx(req),
   });
+
+  await notifyWeeklyReportApproved(report.placementId, report.weekNumber);
 
   return updated;
 }
@@ -347,6 +356,8 @@ export async function returnReport(id, body, user, req) {
     newValue: { status: 'RETURNED', rejectionReason: reason },
     ...buildAuditCtx(req),
   });
+
+  await notifyWeeklyReportReturned(report.placementId, report.weekNumber, reason);
 
   return updated;
 }

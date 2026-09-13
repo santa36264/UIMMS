@@ -3,6 +3,7 @@ import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
 import { generateSupportLetterPdf, getSupportLetterFilePath } from '../utils/pdfService.js';
+import { notifySupportLetterGenerated } from './notificationService.js';
 
 /**
  * Support letter service — official university placement-support document.
@@ -244,6 +245,8 @@ export async function generateSupportLetter(placementId, actor, req) {
     ipAddress: req?.ip,
     userAgent: req?.headers?.['user-agent'],
   });
+
+  await notifySupportLetterGenerated(placement, result.letterNumber);
 
   return {
     ...result.letter,
