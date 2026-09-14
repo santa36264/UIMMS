@@ -77,7 +77,7 @@ export default function Header({ onMenuClick }) {
         </svg>
       </button>
       <span className="hidden text-sm font-semibold text-slate-700 sm:block">
-        University Internship Monitoring System
+        UIMMS
       </span>
 
       <div className="ml-auto flex items-center gap-2">

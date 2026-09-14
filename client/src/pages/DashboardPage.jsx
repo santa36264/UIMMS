@@ -37,7 +37,7 @@ function StatCard({ label, value, onClick, tone = 'text-slate-900', hint }) {
     <button
       type="button"
       onClick={onClick}
-      className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:shadow-md"
+      className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:shadow-md border-b-indigo-600 border-y-2 "
     >
       <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className={`mt-1 text-2xl font-bold ${tone}`}>{value}</p>
@@ -122,7 +122,7 @@ export default function DashboardPage() {
         subtitle="Here is an overview of your internship data."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ">
         <StatCard label="Total placements" value={placements.length} onClick={link('/placements')} />
         <StatCard label="Active placements" value={activeCount} tone="text-green-700" onClick={link('/placements')} hint="Currently in progress" />
         <StatCard label="Completed placements" value={completedCount} tone="text-teal-700" onClick={link('/placements')} />

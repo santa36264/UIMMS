@@ -9,7 +9,15 @@ import { ErrorCodes } from '../utils/AppError.js';
  * defaults are deliberately generous so normal university use is never blocked.
  * Sensitive endpoints (login, refresh, password ops, public verification, upload)
  * use tighter limits. Envelope on 429 matches the API error contract.
+ *
+ * In development (NODE_ENV=development) all limiters are replaced with a
+ * pass-through no-op so repeated logins never get blocked.
  */
+
+const isDev = process.env.NODE_ENV === 'development';
+
+// Pass-through middleware used in development instead of real limiters.
+const noopLimiter = (_req, _res, next) => next();
 
 const rateLimitMessage = {
   success: false,
@@ -19,6 +27,7 @@ const rateLimitMessage = {
 };
 
 function limiter({ windowMs, limit }) {
+  if (isDev) return noopLimiter;
   return rateLimit({
     windowMs,
     limit,

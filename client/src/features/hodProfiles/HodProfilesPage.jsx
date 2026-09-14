@@ -28,7 +28,7 @@ async function loadDepartmentOptions() {
   const add = (d) => { if (d && d.id) map.set(d.id, d); };
   try {
     const sup = await listEligibleSupervisors({ limit: 200 });
-    (sup.items || []).forEach((s) => add(s.department));
+    (sup.data || []).forEach((s) => add(s.department));
   } catch { /* ignore */ }
   try {
     const fr = await listFinalResults({ limit: 200 });

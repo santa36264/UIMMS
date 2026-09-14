@@ -44,7 +44,7 @@ function PanelMemberForm({ onAdded }) {
     ]).then(([sup, hods]) => {
       const opts = [];
       if (sup.status === 'fulfilled') {
-        for (const s of sup.value.items || []) {
+        for (const s of sup.value.data || []) {
           if (s.user) opts.push({ id: s.user.id, label: `${s.user.firstName} ${s.user.lastName} — Academic supervisor` });
         }
       }

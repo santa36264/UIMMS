@@ -45,7 +45,7 @@ export default function SupervisorAssignmentDetailPage() {
       setAssignment(a);
       try {
         const body = await listEligibleSupervisors({ limit: 100 });
-        setSupervisors(body.items || []);
+        setSupervisors(body.data || []);
       } catch {
         setSupervisors([]);
       }
