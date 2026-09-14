@@ -53,7 +53,7 @@ export default function WeeklyReportsPage() {
   useEffect(() => {
     if (isStudent) {
       listPlacements({ limit: 100 })
-        .then((body) => setPlacements((body.items || []).filter((p) => ['ACTIVE'].includes(p.status))))
+        .then((body) => setPlacements((body.data || []).filter((p) => ['ACTIVE'].includes(p.status))))
         .catch(() => setPlacements([]));
     }
   }, [isStudent]);

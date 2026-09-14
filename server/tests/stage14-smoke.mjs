@@ -68,7 +68,7 @@ function assert(label, condition, detail = '') {
 // ── cleanup tracking ─────────────────────────────────────────────────────────
 const cleanup = {
   users: [], organizations: [], placements: [], hodProfiles: [],
-  defenseSessions: [],
+  defenseSessions: [], gradeConfigurations: [],
 };
 
 async function doCleanup(prisma) {
@@ -78,6 +78,9 @@ async function doCleanup(prisma) {
       await prisma.defenseScore.deleteMany({ where: { defenseSessionId: { in: cleanup.defenseSessions } } });
       await prisma.defensePanelMember.deleteMany({ where: { defenseSessionId: { in: cleanup.defenseSessions } } });
       await prisma.defenseSession.deleteMany({ where: { id: { in: cleanup.defenseSessions } } });
+    }
+    if (cleanup.gradeConfigurations.length) {
+      await prisma.gradeConfiguration.deleteMany({ where: { id: { in: cleanup.gradeConfigurations } } });
     }
     if (cleanup.placements.length) {
       await prisma.supervisorAssignment.deleteMany({ where: { placementId: { in: cleanup.placements } } });
@@ -178,6 +181,20 @@ async function main() {
     }
     const deptA = depts[0];
     const deptB = depts[1];
+
+    // Seeding baseline for J3: assert the defense flow leaves an active grade
+    // configuration untouched (stage is otherwise order-dependent on the DB
+    // holding a leftover active config).
+    const seedCfg = await prisma.gradeConfiguration.create({
+      data: {
+        name: `S14-Baseline-${ts}`,
+        companyWeight: 0.4, academicWeight: 0.3, defenseWeight: 0.3,
+        minimumPassScore: 60, isActive: true,
+        effectiveFrom: new Date(Date.now() - 86400000),
+        effectiveTo: new Date(Date.now() + 30 * 86400000),
+      },
+    });
+    cleanup.gradeConfigurations.push(seedCfg.id);
 
     // ── Users ─────────────────────────────────────────────────────────────────
     const mkUser = (first, role) => prisma.user.create({

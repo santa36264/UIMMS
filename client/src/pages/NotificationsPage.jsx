@@ -32,7 +32,7 @@ export default function NotificationsPage() {
     setError('');
     try {
       const body = await listNotifications({ page: p, limit: 10 });
-      setData(body.items || []);
+      setData(body.data || []);
       setMeta(body.meta || { page: p, limit: 10 });
     } catch (err) {
       setError(getErrorMessage(err));

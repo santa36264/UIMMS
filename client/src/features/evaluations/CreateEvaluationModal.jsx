@@ -33,20 +33,20 @@ export default function CreateEvaluationModal({ open, onClose, onCreated }) {
         const [tBody] = await Promise.all([
           listTemplates({ evaluationType, isActive: true, limit: 100 }),
         ]);
-        setTemplates(tBody.items || []);
+        setTemplates(tBody.data || []);
       } catch {
         setTemplates([]);
       }
       try {
         if (evaluationType === 'COMPANY') {
           const body = await listOwnPlacements({ limit: 100 });
-          setPlacements((body.items || []).filter((p) => p.status === 'ACTIVE').map((p) => ({
+          setPlacements((body.data || []).filter((p) => p.status === 'ACTIVE').map((p) => ({
             id: p.id,
             label: `${p.student?.user?.firstName} ${p.student?.user?.lastName} · ${p.organization?.name || ''}`,
           })));
         } else {
           const body = await listMyAssignments({ limit: 100 });
-          setPlacements((body.items || [])
+          setPlacements((body.data || [])
             .filter((a) => a.placement?.status === 'ACTIVE')
             .map((a) => ({
               id: a.placementId,

@@ -51,6 +51,10 @@ const env = {
     REQUIRE_COMPLEXITY: boolOr(process.env.PASSWORD_REQUIRE_COMPLEXITY, true),
   },
   MAX_FILE_SIZE_BYTES: intOr(process.env.MAX_FILE_SIZE_BYTES, 10 * 1024 * 1024),
+  // Uploaded document storage directory (outside public/web roots).
+  DOCUMENTS_DIR: process.env.DOCUMENTS_DIR || path.resolve(__dirname, '../../storage/documents'),
+  // Magic-link evaluation token lifetime (operational, configurable; hours).
+  EVALUATION_TOKEN_TTL_HOURS: intOr(process.env.EVALUATION_TOKEN_TTL_HOURS, 168),
 };
 
 export const isProduction = env.NODE_ENV === 'production';

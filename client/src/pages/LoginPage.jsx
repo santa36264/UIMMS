@@ -33,7 +33,7 @@ export default function LoginPage() {
 
   return (
     <div>
-      <h2 className="mb-1 text-lg font-semibold text-slate-900">Sign in</h2>
+      <h2 className="mb-1 text-lg font-semibold text-slate-900 text-center p-4">Sign in</h2>
       <p className="mb-5 text-sm text-slate-500">Use your university credentials to continue.</p>
 
       {error && (

@@ -38,10 +38,10 @@ export default function CompanySupervisorDetailPage() {
     try {
       const [s, orgs] = await Promise.all([
         getCompanySupervisor(id),
-        listOrganizations({ limit: 200 }).catch(() => ({ items: [] })),
+        listOrganizations({ limit: 100 }).catch(() => ({ data: [] })),
       ]);
       setSupervisor(s);
-      setOrgOptions(orgs.items || []);
+      setOrgOptions(orgs.data || []);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

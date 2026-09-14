@@ -203,6 +203,7 @@ model User {
   notifications                Notification[]
   auditLogs                    AuditLog[]
   evaluationsSubmitted         Evaluations[]            @relation("EvaluationSubmitter")
+  evaluationTokensCreated      EvaluationToken[]
 
   @@index([email])
   @@map("users")
@@ -524,6 +525,7 @@ model Placement {
   supervisorAssignments SupervisorAssignment[]
   supervisionVisits     SupervisionVisit[]
   dailyActivities       DailyActivity[]
+  evaluationTokens      EvaluationToken[]
   weeklyReports         WeeklyReport[]
   attendanceRecords     AttendanceRecord[]
   documents             Document[]
@@ -941,6 +943,26 @@ model DefenseScore {
 
   @@index([placementId])
   @@map("defense_scores")
+}
+
+// ============================================================
+// EVALUATION TOKEN (magic-link company evaluation)
+// ============================================================
+
+model EvaluationToken {
+  id              String   @id @default(uuid())
+  placementId     String
+  tokenHash       String   @unique @db.VarChar(64)
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  createdBy  User      @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([placementId])
+  @@map("evaluation_tokens")
 }
 
 // ============================================================

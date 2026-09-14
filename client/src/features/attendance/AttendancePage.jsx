@@ -45,19 +45,19 @@ export default function AttendancePage() {
       try {
         if (user?.roles?.includes('COMPANY_SUPERVISOR')) {
           const body = await listOwnPlacements({ limit: 100 });
-          setPlacementOptions((body.items || []).map((p) => ({
+          setPlacementOptions((body.data || []).map((p) => ({
             id: p.id,
             label: `${p.student?.user?.firstName} ${p.student?.user?.lastName} · ${p.organization?.name || ''}`,
           })));
         } else if (user?.roles?.includes('ACADEMIC_SUPERVISOR')) {
           const body = await listMyAssignments({ limit: 100 });
-          setPlacementOptions((body.items || []).map((a) => ({
+          setPlacementOptions((body.data || []).map((a) => ({
             id: a.placementId,
             label: `${a.placement?.student?.user?.firstName} ${a.placement?.student?.user?.lastName} · ${a.placement?.organization?.name || ''}`,
           })));
         } else {
           const body = await listPlacements({ limit: 100 });
-          setPlacementOptions((body.items || []).map((p) => ({
+          setPlacementOptions((body.data || []).map((p) => ({
             id: p.id,
             label: `${p.student?.user?.firstName} ${p.student?.user?.lastName} · ${p.organization?.name || ''}`,
           })));

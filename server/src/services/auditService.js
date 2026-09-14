@@ -128,6 +128,13 @@ export const AuditAction = {
   // Stage 16 — Notifications & Communication
   NOTIFICATION_READ: 'NOTIFICATION_READ',
   NOTIFICATION_READ_ALL: 'NOTIFICATION_READ_ALL',
+  // Master Fixation — user profile + documents + final reports + catalogs + magic link
+  USER_PROFILE_UPDATED: 'USER_PROFILE_UPDATED',
+  DOCUMENT_STATUS_CHANGED: 'DOCUMENT_STATUS_CHANGED',
+  FINAL_REPORT_SUBMITTED: 'FINAL_REPORT_SUBMITTED',
+  FINAL_REPORT_REVIEWED: 'FINAL_REPORT_REVIEWED',
+  EVALUATION_TOKEN_CREATED: 'EVALUATION_TOKEN_CREATED',
+  EVALUATION_TOKEN_USED: 'EVALUATION_TOKEN_USED',
 };
 
 export async function auditLoginSuccess(userId, req) {

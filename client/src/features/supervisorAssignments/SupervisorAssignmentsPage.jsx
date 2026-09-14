@@ -45,7 +45,7 @@ export default function SupervisorAssignmentsPage() {
         listPlacements({ limit: 100 }),
       ]);
       setSupervisors(supBody.data || []);
-      setPlacements((plBody.items || []).filter((p) => ['APPROVED', 'ACTIVE', 'LETTER_GENERATED', 'COMPANY_ACCEPTED'].includes(p.status)));
+      setPlacements((plBody.data || []).filter((p) => ['APPROVED', 'ACTIVE', 'LETTER_GENERATED', 'COMPANY_ACCEPTED'].includes(p.status)));
     } catch {
       setSupervisors([]);
       setPlacements([]);

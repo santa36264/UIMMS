@@ -18,7 +18,22 @@ import { templateRouter as evaluationTemplateRoutes, evaluationRouter as evaluat
 import defenseRoutes from './defenseRoutes.js';
 import { finalResultRouter, placementFinalResultRouter } from './finalResultRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
+import userRoutes from './userRoutes.js';
+import documentRoutes from './documentRoutes.js';
+import placementDocumentRoutes from './placementDocumentRoutes.js';
+import { placementFinalReportRouter, finalReportRouter } from './finalReportRoutes.js';
+import gradeConfigRoutes from './gradeConfigRoutes.js';
+import opportunityRoutes from './opportunityRoutes.js';
+import catalogRoutes from './catalogRoutes.js';
+import analyticsRoutes from './analyticsRoutes.js';
+import auditLogRoutes from './auditLogRoutes.js';
+import magicLinkRoutes from './magicLinkRoutes.js';
 import publicRoutes from './publicRoutes.js';
+import {
+  departmentAliasRouter,
+  academicYearAliasRouter,
+  semesterAliasRouter,
+} from './catalogAliasRoutes.js';
 
 const router = Router();
 
@@ -81,7 +96,36 @@ router.use('/notifications', notificationRoutes);
 router.use('/public', publicRoutes);
 
 // Future modules will be mounted here as they are implemented:
-// router.use('/users', userRoutes);
-// ...
+router.use('/users', userRoutes);
+
+// Master Fixation — placement-scoped documents + document review/download
+router.use('/documents', documentRoutes);
+router.use('/placements/:id/documents', placementDocumentRoutes);
+
+// Master Fixation — final report workflow (placement-scoped)
+router.use('/placements/:id/final-report', placementFinalReportRouter);
+router.use('/final-reports', finalReportRouter);
+
+// Master Fixation — grade configuration management (GRADE_CONFIG_MANAGE)
+router.use('/grade-configurations', gradeConfigRoutes);
+
+// Master Fixation — internship opportunities (browse + manage)
+router.use('/opportunities', opportunityRoutes);
+
+// Master Fixation — read-only catalogs (departments / years / semesters)
+router.use('/catalogs', catalogRoutes);
+// Stage 05 contract alias routes — same handlers, flat paths
+router.use('/departments', departmentAliasRouter);
+router.use('/academic-years', academicYearAliasRouter);
+router.use('/semesters', semesterAliasRouter);
+
+// Master Fixation — analytics (COORDINATOR / HOD, HOD dept-scoped)
+router.use('/analytics', analyticsRoutes);
+
+// Master Fixation — audit log read (AUDIT_VIEW; HOD dept-scoped)
+router.use('/audit-logs', auditLogRoutes);
+
+// Master Fixation — company evaluation magic-link tokens (POST generate)
+router.use('/placements', magicLinkRoutes);
 
 export default router;

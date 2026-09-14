@@ -114,6 +114,7 @@ export function NavItemsForRoles(roles) {
   if (has('COORDINATOR', 'HOD')) {
     orgItems.push({ to: '/organizations', label: 'Organizations', icon: Icons.building });
     orgItems.push({ to: '/company-supervisors', label: 'Company Supervisors', icon: Icons.users });
+    orgItems.push({ to: '/opportunities', label: 'Opportunities', icon: Icons.briefcase });
     orgItems.push({ to: '/supervisor-assignments', label: 'Supervisor Assignments', icon: Icons.users });
   }
   if (has('COORDINATOR')) {
@@ -121,9 +122,13 @@ export function NavItemsForRoles(roles) {
   }
   if (has('COMPANY_SUPERVISOR')) {
     orgItems.push({ to: '/company-supervisors/me', label: 'My Students', icon: Icons.users });
+    orgItems.push({ to: '/opportunities', label: 'Opportunities', icon: Icons.briefcase });
   }
   if (has('ACADEMIC_SUPERVISOR')) {
     orgItems.push({ to: '/supervisor-assignments/me', label: 'My Assignments', icon: Icons.users });
+  }
+  if (has('STUDENT')) {
+    orgItems.push({ to: '/opportunities', label: 'Opportunities', icon: Icons.briefcase });
   }
   if (orgItems.length) groups.push({ label: 'People', items: orgItems });
 
@@ -137,7 +142,7 @@ export function NavItemsForRoles(roles) {
   if (has('ACADEMIC_SUPERVISOR')) {
     logbookItems.push({ to: '/supervision-visits', label: 'Supervision Visits', icon: Icons.book });
   }
-  if (has('COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR')) {
+  if (has('STUDENT', 'COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR')) {
     logbookItems.push({ to: '/attendance', label: 'Attendance', icon: Icons.calendar });
   }
   if (logbookItems.length) groups.push({ label: 'Logbook', items: logbookItems });
@@ -153,6 +158,24 @@ export function NavItemsForRoles(roles) {
     monitoringItems.push({ to: '/final-results', label: 'Final Results', icon: Icons.grade });
   }
   if (monitoringItems.length) groups.push({ label: 'Assessment', items: monitoringItems });
+
+  const studentItems = [];
+  if (has('STUDENT')) {
+    studentItems.push({ to: '/student/my-placement', label: 'My Placement', icon: Icons.briefcase });
+    studentItems.push({ to: '/student/documents', label: 'Documents', icon: Icons.file });
+    studentItems.push({ to: '/student/support-letter', label: 'Support Letter', icon: Icons.file });
+    studentItems.push({ to: '/student/evaluation-status', label: 'Evaluation Status', icon: Icons.edit });
+    studentItems.push({ to: '/student/final-report', label: 'Final Report', icon: Icons.report });
+  }
+  if (studentItems.length) groups.push({ label: 'Student', items: studentItems });
+
+  const governanceItems = [];
+  if (has('COORDINATOR', 'HOD')) {
+    governanceItems.push({ to: '/monitoring', label: 'Monitoring', icon: Icons.grade });
+    governanceItems.push({ to: '/grade-configurations', label: 'Grade Configurations', icon: Icons.grade });
+    governanceItems.push({ to: '/audit-logs', label: 'Audit Logs', icon: Icons.report });
+  }
+  if (governanceItems.length) groups.push({ label: 'Governance', items: governanceItems });
 
   groups.push({
     label: 'Account',

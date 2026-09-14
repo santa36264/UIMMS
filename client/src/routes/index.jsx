@@ -34,17 +34,31 @@ import DefenseSessionDetailPage from '../features/defense/DefenseSessionDetailPa
 import FinalResultsPage from '../features/finalResults/FinalResultsPage.jsx';
 import FinalResultDetailPage from '../features/finalResults/FinalResultDetailPage.jsx';
 
+import MonitoringPage from '../features/monitoring/MonitoringPage.jsx';
+import GradeConfigurationsPage from '../features/gradeConfigurations/GradeConfigurationsPage.jsx';
+import AuditLogsPage from '../features/auditLogs/AuditLogsPage.jsx';
+
+import MyPlacementPage from '../features/student/MyPlacementPage.jsx';
+import SupportLetterPage from '../features/student/SupportLetterPage.jsx';
+import EvaluationStatusPage from '../features/student/EvaluationStatusPage.jsx';
+import FinalReportPage from '../features/student/FinalReportPage.jsx';
+import DocumentsPage from '../features/student/DocumentsPage.jsx';
+
+import CompanyEvaluationTokenPage from '../features/publicEvaluation/CompanyEvaluationTokenPage.jsx';
+import OpportunitiesPage from '../features/opportunities/OpportunitiesPage.jsx';
+
 const PLACEMENT_ROLES = ['STUDENT', 'COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR'];
 const REQUEST_ROLES = ['STUDENT', 'COORDINATOR', 'HOD'];
 const MANAGER_ROLES = ['COORDINATOR', 'HOD'];
 const REVIEW_ROLES = ['COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR', 'COORDINATOR', 'HOD'];
 const DEFENSE_ROLES = ['COORDINATOR', 'HOD', 'ACADEMIC_SUPERVISOR'];
 
-const router = createBrowserRouter([
-  {
-    path: '/',
-    element: <Navigate to="/dashboard" replace />,
-  },
+const router = createBrowserRouter(
+  [
+    {
+      path: '/',
+      element: <Navigate to="/dashboard" replace />,
+    },
   {
     element: <AuthLayout />,
     children: [
@@ -102,7 +116,9 @@ const router = createBrowserRouter([
       { path: '/logbook', element: <RequireRole roles={['STUDENT']}><LogbookPage /></RequireRole> },
       { path: '/weekly-reports', element: <RequireRole roles={REVIEW_ROLES.concat('STUDENT')}><WeeklyReportsPage /></RequireRole> },
       { path: '/supervision-visits', element: <RequireRole roles={['ACADEMIC_SUPERVISOR']}><SupervisionVisitsPage /></RequireRole> },
-      { path: '/attendance', element: <RequireRole roles={['COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR']}><AttendancePage /></RequireRole> },
+      { path: '/attendance', element: <RequireRole roles={['STUDENT', 'COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR']}><AttendancePage /></RequireRole> },
+
+      { path: '/opportunities', element: <RequireAuth><OpportunitiesPage /></RequireAuth> },
 
       { path: '/evaluations', element: <RequireRole roles={REVIEW_ROLES}><EvaluationsPage /></RequireRole> },
       { path: '/evaluations/:id', element: <RequireRole roles={REVIEW_ROLES}><EvaluationDetailPage /></RequireRole> },
@@ -112,12 +128,33 @@ const router = createBrowserRouter([
 
       { path: '/final-results', element: <RequireRole roles={MANAGER_ROLES.concat('STUDENT')}><FinalResultsPage /></RequireRole> },
       { path: '/final-results/:id', element: <RequireRole roles={MANAGER_ROLES.concat('STUDENT')}><FinalResultDetailPage /></RequireRole> },
+
+      { path: '/monitoring', element: <RequireRole roles={MANAGER_ROLES}><MonitoringPage /></RequireRole> },
+      { path: '/grade-configurations', element: <RequireRole roles={MANAGER_ROLES}><GradeConfigurationsPage /></RequireRole> },
+      { path: '/audit-logs', element: <RequireRole roles={MANAGER_ROLES}><AuditLogsPage /></RequireRole> },
+
+      { path: '/student/my-placement', element: <RequireRole roles={['STUDENT']}><MyPlacementPage /></RequireRole> },
+      { path: '/student/support-letter', element: <RequireRole roles={['STUDENT']}><SupportLetterPage /></RequireRole> },
+      { path: '/student/evaluation-status', element: <RequireRole roles={['STUDENT']}><EvaluationStatusPage /></RequireRole> },
+      { path: '/student/final-report', element: <RequireRole roles={['STUDENT']}><FinalReportPage /></RequireRole> },
+      { path: '/student/documents', element: <RequireRole roles={['STUDENT']}><DocumentsPage /></RequireRole> },
     ],
+  },
+  {
+    path: '/evaluate/company/:token',
+    element: <CompanyEvaluationTokenPage />,
   },
   {
     path: '*',
     element: <NotFoundPage />,
   },
-]);
+  ],
+  {
+    future: {
+      v7_startTransition: true,
+      v7_relativeSplatPath: true,
+    },
+  }
+);
 
 export default router;

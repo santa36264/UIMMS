@@ -37,7 +37,7 @@ export default function SupervisionVisitsPage() {
   useEffect(() => {
     if (isAcademicSupervisor) {
       listMyAssignments({ limit: 100 })
-        .then((body) => setAssignments(body.items || []))
+        .then((body) => setAssignments(body.data || []))
         .catch(() => setAssignments([]));
     }
   }, [isAcademicSupervisor]);

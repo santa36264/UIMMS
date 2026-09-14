@@ -27,16 +27,16 @@ async function loadDepartmentOptions() {
   const map = new Map();
   const add = (d) => { if (d && d.id) map.set(d.id, d); };
   try {
-    const sup = await listEligibleSupervisors({ limit: 200 });
+    const sup = await listEligibleSupervisors({ limit: 100 });
     (sup.data || []).forEach((s) => add(s.department));
   } catch { /* ignore */ }
   try {
-    const fr = await listFinalResults({ limit: 200 });
-    (fr.items || []).forEach((r) => add(r.placement?.department));
+    const fr = await listFinalResults({ limit: 100 });
+    (fr.data || []).forEach((r) => add(r.placement?.department));
   } catch { /* ignore */ }
   try {
-    const df = await listDefenseSessions({ limit: 200 });
-    (df.items || []).forEach((d) => add(d.department));
+    const df = await listDefenseSessions({ limit: 100 });
+    (df.data || []).forEach((d) => add(d.department));
   } catch { /* ignore */ }
   return [...map.values()].filter((d) => d && d.name).sort((a, b) => a.name.localeCompare(b.name));
 }

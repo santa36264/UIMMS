@@ -1,0 +1,1633 @@
+UIMMS — MASTER FIXATION & COMPLETION TASK
+==========================================
+
+PROJECT:
+University Internship Management and Monitoring System (UIMMS)
+
+PURPOSE:
+This is a PRE-STAGE-18 FIXATION task.
+
+Stage 17 was reported as PASS, but a subsequent gap audit found several documented
+features that are missing, partially implemented, or only implemented through
+frontend workarounds.
+
+DO NOT start Stage 18 yet.
+
+Your job in this task is to inspect the ACTUAL current codebase and systematically
+fix/complete the legitimate gaps listed below while preserving all existing
+working functionality and security.
+
+IMPORTANT:
+Do not blindly implement the gap list.
+First inspect the existing code, database schema, routes, services, controllers,
+validators, frontend pages, tests, and documentation.
+
+For every item:
+1. Verify whether it is genuinely missing.
+2. If already implemented, verify it with code/tests and do not duplicate it.
+3. If partially implemented, complete it.
+4. If documentation conflicts with the actual implementation, use the safest
+   architecture and document the discrepancy.
+5. Do not invent university policies that have not been confirmed.
+6. Do not weaken existing authorization or security.
+7. Do not remove working functionality just to match old documentation.
+
+======================================================================
+0. EXISTING SYSTEM CONTEXT
+======================================================================
+
+The system currently has:
+
+- React/Vite frontend
+- Node.js/Express backend
+- MySQL
+- Prisma
+- JWT access/refresh authentication
+- Argon2id password hashing
+- RBAC
+- HOD department isolation through HodProfile
+- audit logging
+- organization management
+- company supervisors
+- placement requests
+- support letters + QR verification
+- acceptance letters
+- placement activation
+- academic supervisor assignment
+- workload management
+- daily logbook
+- weekly reports
+- attendance
+- academic supervision visits
+- company evaluation
+- academic evaluation
+- defense management
+- defense panel
+- defense scoring
+- final-result calculation
+- notifications
+- frontend dashboards
+- offline/PWA foundation
+
+Existing roles:
+
+- STUDENT
+- COMPANY_SUPERVISOR
+- ACADEMIC_SUPERVISOR
+- COORDINATOR
+- HOD
+
+The backend is the authority for all business rules and authorization.
+
+======================================================================
+1. MANDATORY INITIAL AUDIT
+======================================================================
+
+Before changing code, inspect:
+
+- README.md
+- docs/
+- docs/api/
+- docs/frontend/
+- docs/implementation/
+- server/src/
+- server/prisma/
+- client/src/
+- all route registration files
+- all relevant controllers
+- all relevant services
+- validators
+- Prisma schema
+- migrations
+- existing Stage 08–17 tests
+- package.json files
+
+Especially inspect the current implementation of:
+
+- supervisorAssignmentService.js
+- supervisorAssignmentRoutes.js
+- hodProfileService.js
+- hodProfileRoutes.js
+- finalResultService.js
+- evaluation services
+- placement services
+- document model
+- final report model
+- notification system
+- authStore
+- ProfilePage
+- DashboardPage
+- LogbookPage
+- routing configuration
+- existing storage/server folders
+
+Create a short internal implementation map before editing.
+
+Do NOT overwrite the architecture with a new architecture.
+
+======================================================================
+2. SECURITY CHECK — HOD DEPARTMENT ISOLATION
+======================================================================
+
+FIRST verify HOD department isolation.
+
+The current database has HodProfile with departmentId.
+
+Verify that HOD authorization is actually enforced server-side for:
+
+- supervisor assignment approval
+- supervisor assignment rejection
+- supervisor assignment adjustment
+- assignment listing/details where applicable
+- any other HOD department-scoped mutation
+- analytics
+- audit logs
+- grade configuration if HOD is permitted
+- final results
+- monitoring
+- evaluations
+- defense-related department-scoped resources
+
+Specifically inspect for the old comment:
+
+"per-department HOD isolation deferred pending schema addition"
+
+If the isolation is already implemented:
+- verify it with tests
+- remove/update stale comments/documentation
+- do not duplicate the implementation
+
+If it is not implemented:
+- implement it using HodProfile.departmentId
+- never trust client-provided departmentId
+- derive HOD scope from authenticated user
+- cross-department resources must not be exposed
+- use the existing authorization patterns
+- preserve 404/403 behavior consistent with the current system
+
+Add regression tests proving:
+
+HOD Department A:
+- can access Department A resources
+- cannot access Department B resources
+- cannot approve/reject/adjust Department B assignments
+- cannot calculate/view Department B final results
+- cannot access Department B analytics
+- cannot access Department B audit information
+
+Do not grant HOD global access.
+
+======================================================================
+3. USER PROFILE API
+======================================================================
+
+Implement the documented user profile functionality if genuinely missing.
+
+Required:
+
+GET
+/api/v1/users/me
+
+PATCH
+/api/v1/users/me
+
+Expected architecture:
+
+server/src/routes/v1/userRoutes.js
+server/src/controllers/userController.js
+server/src/services/userService.js
+server/src/validators/userValidators.js
+
+Requirements:
+
+GET /users/me:
+- authenticated users only
+- return safe current-user profile
+- include only fields appropriate for the frontend
+- do not expose password hashes
+- do not expose refresh tokens
+- do not expose sensitive security fields
+
+PATCH /users/me:
+- authenticated users may update only allowed profile fields
+- never allow:
+  - role
+  - role assignments
+  - user ID
+  - department scope
+  - approval authority
+  - account status
+  - password hash
+  - security/session fields
+  - createdAt
+  - arbitrary foreign keys
+
+Use Zod validation.
+
+Update auth/session state in frontend if needed.
+
+Connect ProfilePage.jsx to the real API.
+
+Profile editing should work for all roles without allowing privilege escalation.
+
+Add tests for:
+- own profile read
+- own profile update
+- invalid fields
+- mass assignment attempts
+- unauthenticated access
+- role escalation attempts
+- cross-user access attempts
+
+======================================================================
+4. DOCUMENT MANAGEMENT + FILE UPLOADS
+======================================================================
+
+This is a HIGH PRIORITY FIX.
+
+The current system has Document metadata but no complete general document API/storage
+implementation.
+
+Implement a secure document management layer.
+
+Required API:
+
+GET
+/api/v1/placements/:id/documents
+
+POST
+/api/v1/placements/:id/documents
+
+GET
+/api/v1/documents/:id
+
+PATCH
+/api/v1/documents/:id
+
+Use the existing Document model if sufficient.
+
+DO NOT change the schema unless absolutely necessary.
+
+Required files where appropriate:
+
+server/src/routes/v1/documentRoutes.js
+server/src/controllers/documentController.js
+server/src/services/documentService.js
+server/src/validators/documentValidators.js
+server/src/utils/storageProvider.js
+
+Add multer if genuinely required.
+
+Install:
+multer
+
+Requirements:
+
+- secure multipart/form-data handling
+- file size limits
+- allowed MIME types
+- safe filename generation
+- never trust original filename for storage path
+- prevent path traversal
+- do not expose filesystem paths
+- authorization must be checked BEFORE allowing access
+- students can access their own placement documents
+- company supervisors can access only authorized student/placement documents
+- academic supervisors only assigned students
+- coordinator according to existing global scope
+- HOD only department-scoped
+- no IDOR
+
+Storage must use an abstraction.
+
+Create a storage provider interface/utility so the application does not become
+tightly coupled to local filesystem implementation.
+
+Local development storage is acceptable.
+
+Do not assume cloud storage unless already configured.
+
+Document status handling must preserve existing workflow semantics.
+
+Do not let arbitrary users change document status.
+
+Document verification/rejection must be role-controlled.
+
+Validate document type against supported document types.
+
+Do not invent new document types unless required by existing documentation/code.
+
+Make sure existing acceptance-letter functionality continues working.
+
+Test:
+- upload
+- list
+- detail
+- authorized download/access
+- unauthorized access
+- cross-student access
+- cross-department HOD access
+- invalid MIME
+- oversized file
+- malicious filename/path
+- invalid document status transition
+- mass assignment
+- missing placement
+- inactive/unauthorized placement
+
+======================================================================
+5. FINAL REPORT WORKFLOW
+======================================================================
+
+Implement the missing FinalReport backend if genuinely absent.
+
+Required API:
+
+GET
+/api/v1/placements/:id/final-report
+
+POST
+/api/v1/placements/:id/final-report
+
+PATCH
+/api/v1/final-reports/:id
+
+Expected files:
+
+server/src/routes/v1/finalReportRoutes.js
+server/src/controllers/finalReportController.js
+server/src/services/finalReportService.js
+server/src/validators/finalReportValidators.js
+
+Use the existing FinalReport model.
+
+Do not invent a new database model unless necessary.
+
+The workflow should support the documented final report lifecycle.
+
+At minimum:
+
+- student creates/submits final report
+- academic supervisor can review according to authorization
+- coordinator/HOD can process it only according to existing documented authority
+- preserve history
+- validate placement ownership/scope
+- prevent cross-student access
+- prevent cross-department HOD access
+- prevent unauthorized modification after finalization/approval if existing rules
+  require immutability
+
+If the exact approval workflow is not defined in the current documentation,
+DO NOT invent a new authority hierarchy.
+
+Use the safest existing workflow and clearly document any unresolved policy.
+
+Final report file upload may use the document/storage system created above.
+
+The final-report feature must connect properly to the frontend.
+
+Add tests for:
+- student submission
+- own report access
+- academic supervisor review
+- coordinator access
+- HOD department scope
+- unauthorized user
+- cross-placement IDOR
+- invalid state transitions
+- mass assignment
+- missing report
+- duplicate report behavior
+
+======================================================================
+6. GRADE CONFIGURATION MANAGEMENT
+======================================================================
+
+Implement the missing grade configuration API if genuinely absent.
+
+Required:
+
+GET
+/api/v1/grade-configurations
+
+GET
+/api/v1/grade-configurations/:id
+
+POST
+/api/v1/grade-configurations
+
+PATCH
+/api/v1/grade-configurations/:id
+
+Expected files:
+
+server/src/routes/v1/gradeConfigRoutes.js
+server/src/controllers/gradeConfigController.js
+server/src/services/gradeConfigService.js
+server/src/validators/gradeConfigValidators.js
+
+IMPORTANT:
+
+DO NOT hard-code:
+- 40/20/40
+- letter grade boundaries
+- pass/fail threshold
+- approval authority
+
+Existing final-result calculation is already backend-authoritative.
+
+Grade configuration must remain database-driven.
+
+Validate:
+- weights
+- effective dates
+- active configuration rules
+- duplicate/overlapping configurations
+- invalid totals
+- invalid values
+
+The exact business policy for simultaneous configurations must be derived from
+existing implementation/documentation. Do not invent policy.
+
+Roles:
+- Coordinator
+- HOD
+
+But HOD must remain department-scoped if configuration is department-specific.
+
+If GradeConfiguration is university-wide rather than department-specific,
+inspect existing schema/docs before deciding access.
+
+Never allow frontend-supplied values to bypass validation.
+
+Do not allow changing final-result snapshots retroactively without explicit
+supported behavior.
+
+Update/create:
+- frontend grade configuration page
+- API client
+- validation
+- loading/error states
+
+Add tests.
+
+======================================================================
+7. INTERNSHIP OPPORTUNITIES
+======================================================================
+
+Implement the missing opportunities module if genuinely absent.
+
+Required:
+
+GET
+/api/v1/opportunities
+
+GET
+/api/v1/opportunities/:id
+
+POST
+/api/v1/opportunities
+
+PATCH
+/api/v1/opportunities/:id
+
+Expected files:
+
+server/src/routes/v1/opportunityRoutes.js
+server/src/controllers/opportunityController.js
+server/src/services/opportunityService.js
+server/src/validators/opportunityValidators.js
+
+Use InternshipOpportunity model.
+
+Requirements:
+
+- coordinator/HOD can publish/manage according to documented authorization
+- students can browse appropriate opportunities
+- inactive/expired opportunities should not appear as active opportunities
+- validate organization association
+- validate relevant department/program fields if they exist
+- validate dates
+- validate capacity/slots if represented in the schema
+- prevent students from modifying opportunities
+- prevent IDOR
+- preserve existing PlacementSource=OPPORTUNITY semantics
+
+Do not create duplicate organizations.
+
+Organizations remain persistent across academic years.
+
+Add frontend opportunity browsing and management where appropriate.
+
+======================================================================
+8. CATALOG ENDPOINTS
+======================================================================
+
+Implement missing catalog routes where genuinely absent.
+
+Departments:
+
+GET
+/api/v1/departments
+
+GET
+/api/v1/departments/:id
+
+Academic Years:
+
+GET
+/api/v1/academic-years
+
+GET
+/api/v1/academic-years/:id
+
+Semesters:
+
+GET
+/api/v1/semesters
+
+Inspect existing Prisma models and relations first.
+
+Do not duplicate catalog models.
+
+Return real IDs and names.
+
+Support filtering/pagination if consistent with existing API conventions.
+
+The frontend must stop depending unnecessarily on derived department/year options
+from unrelated resources.
+
+Replace current workarounds in:
+
+client/src/utils/options.js
+
+only where the dedicated catalog APIs now provide the correct data.
+
+Do not break existing pages.
+
+======================================================================
+9. ANALYTICS API
+======================================================================
+
+Implement the documented analytics layer.
+
+Required:
+
+GET
+/api/v1/analytics/placements
+
+GET
+/api/v1/analytics/organizations
+
+GET
+/api/v1/analytics/supervisors
+
+GET
+/api/v1/analytics/departments
+
+GET
+/api/v1/analytics/completion
+
+GET
+/api/v1/analytics/grades
+
+Expected:
+
+server/src/routes/v1/analyticsRoutes.js
+server/src/controllers/analyticsController.js
+server/src/services/analyticsService.js
+
+IMPORTANT:
+
+Analytics are read-only.
+
+Do not duplicate business logic incorrectly in React.
+
+Backend must calculate authoritative aggregates.
+
+Respect role scope:
+
+COORDINATOR:
+- according to existing coordinator scope
+
+HOD:
+- department-scoped only
+
+Other roles:
+- only if documentation explicitly permits access
+
+Analytics should support useful filters where appropriate:
+- academic year
+- semester
+- department
+- status
+- organization
+- supervisor
+
+Do not expose data from other departments to HOD.
+
+Implement useful aggregates based on actual schema.
+
+Do not invent fake data.
+
+Update dashboards to consume analytics APIs where appropriate.
+
+The dashboard should not need to reconstruct complex analytics by making many
+unrelated endpoint calls if the analytics API can provide the authoritative
+aggregate.
+
+Add tests.
+
+======================================================================
+10. AUDIT LOG READ API
+======================================================================
+
+Implement:
+
+GET
+/api/v1/audit-logs
+
+Roles:
+- Coordinator
+- HOD, department-scoped where applicable
+
+Use existing audit log writing implementation.
+
+Do not change audit creation behavior unless necessary.
+
+Support:
+- pagination
+- appropriate filtering
+- newest-first ordering
+- role-based scope
+- date filtering if consistent with current documentation
+- action filtering
+- actor filtering if safe
+- resource/entity filtering if represented
+
+Never allow HOD to view another department's protected audit information.
+
+Audit logs must be read-only.
+
+Do not allow:
+- POST
+- PATCH
+- DELETE
+
+Add frontend:
+
+/coordinator/audit-logs
+
+AuditLogPage
+
+Provide:
+- search/filter
+- pagination
+- readable event details
+- timestamp
+- actor
+- action
+- resource information where safe
+
+Do not expose secrets, tokens, password hashes, or sensitive credentials.
+
+======================================================================
+11. COMPANY MAGIC-LINK EVALUATION
+======================================================================
+
+Implement the missing company evaluation token workflow only after inspecting
+existing evaluation services and token/security documentation.
+
+Required frontend route:
+
+/evaluate/company/:token
+
+Required component:
+
+CompanyEvaluationTokenPage
+
+The page must:
+- require no normal login
+- use the secure token
+- show only the evaluation allowed by that token
+- never expose unrelated student data
+- never expose unrelated organizations
+- enforce single-use/expiry behavior according to existing security design
+- submit securely
+- show success/expired/invalid states
+- be minimal and mobile-friendly
+
+IMPORTANT:
+
+Do not weaken token security.
+
+Do not put sensitive data in URL query parameters beyond the existing token design.
+
+Inspect ADR-SEC-07 and existing backend token implementation.
+
+If backend token generation/delivery itself is missing:
+- implement only what is supported by existing architecture
+- do not invent an SMS/email provider
+- token must be cryptographically secure
+- store only a safe representation if the architecture requires hashing
+- rate-limit token access
+- prevent token reuse
+- prevent brute-force enumeration
+
+If delivery infrastructure is not available, provide a secure generation/use flow
+without pretending email/SMS is implemented.
+
+Add tests for:
+- valid token
+- expired token
+- invalid token
+- already-used token
+- wrong evaluation
+- duplicate submission
+- unauthorized resource access
+- rate limiting where applicable
+
+======================================================================
+12. STUDENT-SPECIFIC FRONTEND ROUTES/PAGES
+======================================================================
+
+The existing frontend may use flat shared routes.
+
+Do NOT rewrite all routing merely for URL aesthetics.
+
+First determine whether the current flat routes provide equivalent functionality.
+
+Where useful and safe, implement the documented student-specific pages:
+
+/student/dashboard
+/student/placement-requests
+/student/my-placement
+/student/support-letter
+/student/logbook
+/student/weekly-reports
+/student/attendance
+/student/documents
+/student/final-report
+/student/evaluation-status
+
+The following should become real standalone pages where functionality warrants it:
+
+MyPlacementPage
+SupportLetterPage
+EvaluationStatusPage
+FinalReportPage
+
+Avoid duplicate business logic.
+
+Shared components/pages may be reused.
+
+Role authorization must still be enforced.
+
+Manual URL access by another role must remain blocked.
+
+If redirect aliases are useful, support them without breaking current URLs.
+
+======================================================================
+13. STUDENT MY PLACEMENT
+======================================================================
+
+Create a dedicated student-facing My Placement view.
+
+It should clearly show:
+
+- organization
+- placement status
+- placement dates
+- company supervisor
+- academic supervisor
+- request history
+- support letter status
+- acceptance status
+- activation status
+- progress
+- weekly reports
+- evaluation status
+- defense status
+- final result status
+
+Only show data the student is authorized to see.
+
+Do not duplicate backend calculations.
+
+Use existing APIs.
+
+======================================================================
+14. STUDENT SUPPORT LETTER PAGE
+======================================================================
+
+Create dedicated:
+
+/student/support-letter
+
+Use the existing support-letter functionality.
+
+Show:
+- status
+- issue information
+- verification/QR information where appropriate
+- safe download/view action
+- relevant placement organization
+
+Do not expose internal QR secrets or opaque signing keys.
+
+======================================================================
+15. STUDENT EVALUATION STATUS PAGE
+======================================================================
+
+Create:
+
+/student/evaluation-status
+
+Show in one place:
+
+- company evaluation status
+- academic evaluation status
+- defense status
+- final-result status
+
+If a component is not yet completed:
+- show appropriate status
+- do not fabricate a score
+
+Do not calculate final grade in React.
+
+======================================================================
+16. STUDENT FINAL REPORT PAGE
+======================================================================
+
+Create:
+
+/student/final-report
+
+Connect to the final-report API and document upload system.
+
+Support:
+- create
+- upload
+- submit
+- status
+- review feedback if available
+- resubmission if backend policy permits
+
+Use clear workflow states.
+
+Prevent editing when the backend says editing is no longer allowed.
+
+======================================================================
+17. PROFILE PAGE
+======================================================================
+
+Update ProfilePage.jsx.
+
+It must:
+- load real user data from /users/me
+- allow only allowed profile edits
+- show roles as read-only
+- show account information safely
+- display success/error states
+- update authStore/session state after successful update if necessary
+
+Do not let the user edit authorization-related fields.
+
+======================================================================
+18. COORDINATOR GRADE CONFIGURATION PAGE
+======================================================================
+
+Implement:
+
+/coordinator/grade-configurations
+
+Use the new grade configuration API.
+
+Features:
+- list configurations
+- view details
+- create
+- edit where allowed
+- show active/inactive
+- show effective dates
+- show component weights
+- clear validation errors
+- prevent invalid totals
+- do not show hard-coded 40/20/40
+- do not invent letter grades
+
+If HOD has access, create the appropriate HOD UI only if supported by the
+backend authorization.
+
+======================================================================
+19. COORDINATOR AUDIT LOG PAGE
+======================================================================
+
+Implement:
+
+/coordinator/audit-logs
+
+Use GET /audit-logs.
+
+Features:
+- pagination
+- filters
+- action
+- actor
+- timestamp
+- resource
+- readable event details
+- loading state
+- empty state
+- error state
+
+No mutation controls.
+
+======================================================================
+20. COORDINATOR MONITORING PAGE
+======================================================================
+
+Implement:
+
+/coordinator/monitoring
+
+Use the analytics API.
+
+The monitoring page should support useful views such as:
+
+- active placements
+- inactive/not-yet-active students
+- missing weekly reports
+- missing documents
+- upcoming completion
+- supervisor workload
+- organization distribution
+- department distribution
+- evaluation completion
+- defense completion
+- final-result completion
+
+Do not invent metrics that cannot be reliably derived from the database.
+
+If some metric requires a policy that is not defined, display only what can be
+authoritatively determined.
+
+======================================================================
+21. OFFLINE SYNC STORE
+======================================================================
+
+Implement the documented global sync store if genuinely absent:
+
+client/src/stores/syncStore.js
+
+It should track:
+
+connectionStatus:
+- ONLINE
+- OFFLINE
+
+syncStatus:
+- IDLE
+- PENDING
+- SYNCING
+- SYNCED
+- SYNC_ERROR
+
+pendingCount
+
+lastSyncAt
+
+syncItemStates
+
+Integrate it with the existing IndexedDB/offline queue.
+
+Do not duplicate state unnecessarily.
+
+Do not store:
+- access tokens
+- refresh tokens
+- passwords
+- secrets
+
+Offline logbook behavior must remain functional.
+
+Network errors and normal 4xx validation errors must continue to be classified
+correctly.
+
+======================================================================
+22. OFFLINE BANNER
+======================================================================
+
+Create reusable:
+
+client/src/components/ui/OfflineBanner.jsx
+
+or equivalent appropriate component location.
+
+Show states:
+
+- ONLINE
+- OFFLINE
+- SYNCING
+- SYNCED
+- SYNC ERROR
+
+Use accessible status communication.
+
+Do not rely only on color.
+
+Integrate globally where useful.
+
+Do not create intrusive UI.
+
+======================================================================
+23. REUSABLE CHART COMPONENTS
+======================================================================
+
+Create reusable chart wrappers if genuinely useful:
+
+client/src/components/charts/
+
+Possible components:
+
+ChartCard.jsx
+DonutChart.jsx
+BarChart.jsx
+LineChart.jsx
+
+Use Recharts already installed.
+
+Do not unnecessarily rewrite working charts.
+
+The purpose is consistency and reuse.
+
+Charts must:
+- handle empty data
+- handle loading
+- be responsive
+- have accessible labels/legends where appropriate
+- not crash on null/empty datasets
+
+Do not hard-code fake chart data.
+
+======================================================================
+24. REUSABLE DATA TABLE
+======================================================================
+
+Create reusable DataTable/TableCard architecture if genuinely beneficial.
+
+Possible:
+
+client/src/components/tables/DataTable.jsx
+
+Requirements:
+
+- consistent loading state
+- empty state
+- error state
+- pagination
+- row actions
+- responsive behavior
+- optional sortable columns
+- server-side sorting only using an explicit API allowlist
+- no arbitrary field injection into API query parameters
+- mobile-friendly card fallback where appropriate
+
+Do not rewrite every page if doing so introduces risk.
+
+Migrate the most important list pages first.
+
+======================================================================
+25. REUSABLE SEARCH BAR
+======================================================================
+
+Create:
+
+client/src/components/ui/SearchBar.jsx
+
+Requirements:
+
+- debounce approximately 300ms
+- clear button
+- loading indicator when appropriate
+- accessible label
+- keyboard friendly
+- controlled value
+
+Use it on appropriate list pages.
+
+Do not add unnecessary search requests.
+
+======================================================================
+26. FRONTEND ROUTING QUALITY
+======================================================================
+
+Do not force a massive routing rewrite solely to match documentation.
+
+The current flat routes are acceptable if functionally correct.
+
+However:
+
+- role access must remain explicit
+- unauthorized role navigation must remain blocked
+- manual URL access must remain blocked
+- role-specific pages should use logical route namespaces where this can be done
+  safely
+- existing URLs should not break unnecessarily
+
+If implementing aliases:
+- preserve old routes
+- redirect to canonical routes
+
+Canonical route design should remain consistent across:
+
+/student/*
+/company/*
+/academic-supervisor/*
+/coordinator/*
+/hod/*
+
+Do not duplicate pages solely because of path names.
+
+======================================================================
+27. GENERAL FRONTEND QUALITY
+======================================================================
+
+While implementing the above:
+
+Check every affected page for:
+
+- loading states
+- empty states
+- error states
+- API errors
+- 401/403 handling
+- 404 handling
+- responsive design
+- mobile layout
+- keyboard navigation
+- accessible labels
+- focus states
+- modal behavior
+- table overflow
+- long text
+- date formatting
+- status badges
+- confirmation dialogs
+- toast consistency
+
+Do not introduce fake placeholder records.
+
+Do not display fabricated UUID slices as names.
+
+Use real backend relations/options.
+
+======================================================================
+28. SECURITY RULES — ABSOLUTE
+======================================================================
+
+DO NOT:
+
+- trust client role
+- trust client departmentId
+- trust client userId for ownership
+- trust client evaluator identity
+- trust client score totals
+- trust client final grade
+- trust client grade weights
+- trust client approval authority
+- trust arbitrary document paths
+- expose secrets in URLs
+- expose tokens unnecessarily
+- store authentication secrets in IndexedDB
+- use dangerouslySetInnerHTML for untrusted content
+- weaken existing authorization
+- bypass service-layer authorization
+- use frontend-only security
+
+Backend remains the authority.
+
+All resource access must be checked server-side.
+
+======================================================================
+29. BUSINESS POLICY RULES
+======================================================================
+
+DO NOT hard-code unresolved university policy.
+
+Specifically do not invent:
+
+- internship duration
+- 45-day duration
+- 40/20/40 grading
+- letter-grade boundaries
+- pass/fail threshold
+- exact final-result approval authority
+- exact defense scoring weights
+- exact supervisor workload limit
+- fixed number of students per supervisor
+- undocumented document types
+- undocumented status transitions
+
+Use database configuration or existing documented behavior where already supported.
+
+If a feature requires an unresolved policy:
+- implement the technical mechanism in a configurable manner if possible
+- document the policy dependency
+- do not invent the value
+
+======================================================================
+30. DATABASE RULES
+======================================================================
+
+Prefer existing schema.
+
+Do not introduce unnecessary migrations.
+
+If schema modification is genuinely required:
+
+1. Explain why.
+2. Make the smallest safe change.
+3. Create a proper Prisma migration.
+4. Test fresh database migration.
+5. Test existing database compatibility.
+6. Update documentation.
+7. Run all regression tests.
+
+Never casually delete production-like data.
+
+======================================================================
+31. TESTING REQUIREMENTS
+======================================================================
+
+After implementation, run:
+
+- Prisma validate
+- Prisma generate
+- migrations
+- backend health check
+- frontend build
+- existing backend regression suites
+- Stage 09
+- Stage 10
+- Stage 11
+- Stage 11 HOD
+- Stage 12
+- Stage 13
+- Stage 14
+- Stage 15
+- Stage 16
+- Stage 17 integrated smoke
+
+Do not claim PASS without actual test execution.
+
+Add new tests for every newly implemented module.
+
+At minimum verify:
+
+AUTH:
+- login
+- refresh
+- logout
+- profile
+
+AUTHORIZATION:
+- Student
+- Company Supervisor
+- Academic Supervisor
+- Coordinator
+- HOD
+- cross-user IDOR
+- cross-department HOD access
+
+DOCUMENTS:
+- upload
+- access
+- unauthorized access
+- validation
+
+FINAL REPORT:
+- create
+- submit
+- review
+- authorization
+
+GRADE CONFIG:
+- CRUD
+- invalid weights
+- authorization
+
+OPPORTUNITIES:
+- list
+- detail
+- create
+- update
+- authorization
+
+CATALOG:
+- departments
+- academic years
+- semesters
+
+ANALYTICS:
+- all six endpoints
+- HOD isolation
+
+AUDIT:
+- pagination
+- filtering
+- HOD isolation
+
+MAGIC LINK:
+- valid
+- invalid
+- expired
+- used
+- unauthorized
+
+FRONTEND:
+- role routing
+- profile editing
+- student pages
+- coordinator pages
+- monitoring
+- offline state
+- responsive behavior
+
+======================================================================
+32. REGRESSION REQUIREMENT
+======================================================================
+
+Existing working functionality must continue to pass.
+
+Especially:
+
+Stage 08 placement request workflow
+Stage 09 support letter workflow
+Stage 10 acceptance/activation
+Stage 11 supervisor assignment
+Stage 12 logbook/progress
+Stage 13 evaluations
+Stage 14 defense
+Stage 15 final results
+Stage 16 notifications
+Stage 17 frontend integration
+
+If a new change breaks an old test:
+
+STOP.
+
+Investigate the regression.
+
+Do not simply modify the old test to make it pass unless the old behavior was
+actually incorrect and the change is justified.
+
+======================================================================
+33. DOCUMENTATION
+======================================================================
+
+Create/update:
+
+docs/implementation/fixation.md
+
+Document:
+
+1. Initial audit
+2. HOD security verification
+3. User profile
+4. Documents/storage
+5. Final report
+6. Grade configurations
+7. Opportunities
+8. Catalog APIs
+9. Analytics
+10. Audit logs
+11. Magic-link evaluation
+12. Student pages
+13. Offline sync
+14. UI components
+15. Monitoring
+16. Security tests
+17. Database migrations if any
+18. Known limitations
+19. Unresolved university-policy questions
+20. Test results
+
+Do not claim a feature is implemented if it is only partially implemented.
+
+======================================================================
+34. DO NOT OVER-ENGINEER
+======================================================================
+
+This is a university final project.
+
+Prefer:
+
+- clear architecture
+- maintainable code
+- secure implementation
+- real functionality
+- good UI
+- reliable tests
+
+Avoid unnecessary:
+
+- microservices
+- message brokers
+- cloud infrastructure
+- complicated queues
+- external SaaS dependencies
+- unnecessary libraries
+- speculative features
+
+If email/SMS/queue infrastructure is not already available, do not introduce
+it merely to satisfy a documentation phrase.
+
+======================================================================
+35. IMPLEMENTATION ORDER
+======================================================================
+
+Follow this dependency order:
+
+PHASE A — SECURITY & FOUNDATION
+--------------------------------
+A1. HOD department isolation verification/fix
+A2. User profile API
+A3. multer/storage foundation
+
+PHASE B — CORE MISSING BUSINESS FEATURES
+-----------------------------------------
+B1. Document management
+B2. Final report workflow
+B3. Grade configuration API
+B4. Opportunities API
+B5. Department/year/semester catalog APIs
+
+PHASE C — MANAGEMENT & MONITORING
+----------------------------------
+C1. Analytics API
+C2. Audit log API
+C3. Monitoring page
+C4. Grade configuration frontend
+C5. Audit log frontend
+
+PHASE D — EXTERNAL EVALUATION
+------------------------------
+D1. Verify/implement magic-link backend support
+D2. Company evaluation token page
+D3. End-to-end token evaluation tests
+
+PHASE E — STUDENT EXPERIENCE
+-----------------------------
+E1. My Placement page
+E2. Support Letter page
+E3. Evaluation Status page
+E4. Final Report page
+E5. Student role-specific routing where safe
+
+PHASE F — FRONTEND QUALITY
+---------------------------
+F1. syncStore
+F2. OfflineBanner
+F3. Chart components
+F4. DataTable
+F5. SearchBar
+F6. responsive/accessibility cleanup
+
+======================================================================
+36. IMPORTANT: WORK IN PHASES BUT THIS IS ONE MASTER TASK
+======================================================================
+
+Although this is one fixation.txt file, DO NOT attempt to blindly modify the
+entire repository in one uncontrolled operation.
+
+For each phase:
+
+1. Inspect.
+2. Implement.
+3. Test.
+4. Fix regressions.
+5. Verify.
+6. Continue to next phase.
+
+Do not stop merely because one phase is complete unless a serious blocker exists.
+
+If a blocker exists:
+- document the blocker
+- do not invent a solution
+- continue with independent safe work where possible
+
+======================================================================
+37. FINAL ACCEPTANCE CRITERIA
+======================================================================
+
+The fixation is complete only when:
+
+SERVER:
+- missing legitimate APIs are implemented
+- file upload works securely
+- final report works
+- profile editing works
+- grade configuration management works
+- opportunities work
+- catalogs work
+- analytics work
+- audit logs can be read securely
+- magic-link evaluation works or has a clearly documented infrastructure
+  limitation
+- HOD department isolation is proven by tests
+
+FRONTEND:
+- profile can be edited
+- student final report works
+- student support letter page exists
+- student evaluation status exists
+- My Placement exists
+- coordinator monitoring exists
+- grade configuration UI exists
+- audit log UI exists
+- offline sync state is centralized
+- reusable feedback/search/table/chart components exist where appropriate
+- responsive/mobile behavior remains good
+
+SECURITY:
+- no IDOR
+- no cross-department HOD access
+- no privilege escalation
+- no mass assignment
+- no unsafe file handling
+- no token leakage
+- no auth secrets in IndexedDB/localStorage where prohibited
+- backend remains authoritative
+
+QUALITY:
+- no fake data
+- no invented university policy
+- no unnecessary schema changes
+- no unnecessary architectural rewrite
+- documentation updated
+- all regression tests pass
+- frontend build passes
+
+======================================================================
+38. FINAL REPORT FORMAT
+======================================================================
+
+At the end create:
+
+docs/implementation/fixation.md
+
+Then report:
+
+FIXATION STATUS:
+PASS / PASS WITH LIMITATIONS / BLOCKED
+
+A. Initial audit
+B. Security findings
+C. Features implemented
+D. Features already implemented and verified
+E. Files changed
+F. Database migrations
+G. API endpoints added
+H. Frontend routes/pages added
+I. Security tests
+J. Functional tests
+K. Regression tests
+L. Frontend build result
+M. Known limitations
+N. Unresolved university-policy questions
+O. Remaining blockers
+
+For every feature, clearly state:
+
+- IMPLEMENTED
+- VERIFIED EXISTING
+- PARTIALLY IMPLEMENTED
+- BLOCKED
+- NOT REQUIRED
+
+Do not claim PASS if critical functionality is still broken.
+
+======================================================================
+39. FINAL INSTRUCTION
+======================================================================
+
+This is a stabilization/completion task before Stage 18.
+
+DO NOT begin deployment documentation, production deployment, final presentation
+documentation, or other Stage 18 work yet.
+
+First make the actual UIMMS implementation match its documented functional
+scope as closely as the confirmed requirements allow.
+
+Preserve the existing architecture and all working Stage 08–17 functionality.
+
+Backend authority.
+Security first.
+No invented policies.
+No fake data.
+No unnecessary rewrites.
+
+START WITH THE AUDIT, THEN IMPLEMENT THE FIXATION IN THE ORDER SPECIFIED ABOVE.
+======================================================================

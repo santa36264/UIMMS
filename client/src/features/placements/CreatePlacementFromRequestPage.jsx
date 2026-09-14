@@ -29,7 +29,7 @@ export default function CreatePlacementFromRequestPage() {
       setError('');
       try {
         const body = await listPlacementRequests({ status: 'APPROVED', limit: 100 });
-        const items = body.items || [];
+        const items = body.data || [];
         setRequests(items);
         const nameMap = {};
         await Promise.all(

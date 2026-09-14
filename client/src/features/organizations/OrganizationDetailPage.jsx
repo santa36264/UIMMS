@@ -49,10 +49,10 @@ export default function OrganizationDetailPage() {
     try {
       const [orgData, contactData] = await Promise.all([
         getOrganization(id),
-        listContacts(id, { limit: 50 }).catch(() => ({ items: [] })),
+        listContacts(id, { limit: 50 }).catch(() => ({ data: [] })),
       ]);
       setOrg(orgData);
-      setContacts(contactData.items || []);
+      setContacts(contactData.data || []);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

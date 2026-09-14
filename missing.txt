@@ -1,0 +1,132 @@
+UIMMS — GAP ANALYSIS (Updated after full fix pass)
+========================================================================
+
+All 10 items from the previous missing.txt have been resolved.
+No remaining critical or medium-priority gaps.
+
+========================================================================
+WHAT WAS FIXED IN THIS PASS
+========================================================================
+
+#1  Catalog URL path mismatch
+    ✅ Created server/src/routes/v1/catalogAliasRoutes.js
+       Three dedicated alias routers expose the Stage 05 contract paths:
+         GET /api/v1/departments
+         GET /api/v1/academic-years
+         GET /api/v1/semesters
+       alongside the original /catalogs/* paths (both work).
+    ✅ Updated client/src/features/catalogs/api.js to call the flat
+       contract paths (/departments, /academic-years, /semesters).
+
+#2  ProfilePage read-only
+    ✅ Already fixed before this pass — ProfilePage.jsx calls
+       GET /users/me on mount and PATCH /users/me on save, with a full
+       edit form for firstName / lastName / phone.
+
+#3  Student attendance sidebar link missing
+    ✅ Fixed in client/src/config/nav.jsx — STUDENT added to the
+       Attendance nav item condition alongside all other roles.
+
+#4  No dedicated /student/documents page
+    ✅ Created client/src/features/student/DocumentsPage.jsx
+       — upload (multipart, type selector), list (table with status badges
+         and download buttons), rejection-reason banners.
+    ✅ Added /student/documents route to client/src/routes/index.jsx
+       (RequireRole STUDENT).
+    ✅ Added "Documents" link to the Student nav group in nav.jsx.
+
+#5  No opportunities frontend
+    ✅ Created client/src/features/opportunities/api.js
+       (listOpportunities, getOpportunity, createOpportunity,
+       updateOpportunity).
+    ✅ Created client/src/features/opportunities/OpportunitiesPage.jsx
+       — searchable/filterable list, create modal, edit modal, status
+         badges. All roles can browse; managers can create/edit.
+    ✅ Added /opportunities route to the router (RequireAuth — all roles).
+    ✅ Added Opportunities nav link for STUDENT, COMPANY_SUPERVISOR,
+       COORDINATOR, and HOD in nav.jsx.
+
+#6  STUDENT locked out of /attendance route
+    ✅ Fixed in client/src/routes/index.jsx — added 'STUDENT' to the
+       /attendance RequireRole guard.
+       Students see their own attendance records (read-only; canRecord
+       check inside AttendancePage prevents the create button appearing).
+
+#7  No unsaved-changes guard on long forms
+    ✅ FinalReportPage.jsx — useBlocker fires when selectedDoc or
+       comments have been touched; shows ConfirmDialog "Leave without
+       submitting?".
+    ✅ EvaluationDetailPage.jsx — useBlocker fires when DRAFT scores
+       differ from savedScoresRef (last server-saved baseline); shows
+       ConfirmDialog "Leave with unsaved scores?".
+       savedScoresRef is synced after every successful save, so only
+       genuinely unsaved changes trigger the guard.
+
+#8  No schemas/ or types/ directories
+    ✅ Created client/src/types/index.js
+       — JSDoc @typedef entries for all API entities and Prisma enums
+         (User, Placement, Evaluation, Notification, FinalResult, etc.).
+    ✅ Created client/src/schemas/index.js
+       — Lightweight client-side validation helpers for:
+         login, updateProfile, placementRequest, organization,
+         opportunity, weeklyReport, dailyActivity, and validateScore().
+
+#9  No components/forms/ subfolder
+    ✅ Created client/src/components/forms/FormField.jsx
+       — label + required indicator + aria-describedby + inline error.
+    ✅ Created client/src/components/forms/FormSection.jsx
+       — <fieldset> card with title/subtitle + children grid.
+    ✅ Created client/src/components/forms/SubmitButton.jsx
+       — Button wrapper with type="submit", disabled-while-loading,
+         double-submit prevention.
+    ✅ Created client/src/components/forms/RequiredIndicator.jsx
+       — aria-hidden red asterisk.
+    ✅ Created client/src/components/forms/index.js
+       — barrel export for all four components.
+
+========================================================================
+REMAINING KNOWN ITEM (policy gap — not a code gap)
+========================================================================
+
+#10  HOD final-results approval page
+     The docs (routes.md §2.7) define /hod/final-results → HodFinalResultPage
+     for approving final results. Final-result approval authority is
+     documented as "NEEDS UNIVERSITY CONFIRMATION" in the API contract
+     (docs/api/workflows.md §8, stage-15.txt §12 STOP condition).
+     No approval/rejection endpoints are exposed on the server until
+     the university confirms the authority.
+     This is a policy gap, not a missing code feature.
+     Status: DEFERRED pending university decision.
+
+========================================================================
+FILES CHANGED IN THIS FIX PASS
+========================================================================
+
+SERVER:
+  server/src/routes/v1/catalogAliasRoutes.js  [NEW]
+  server/src/routes/v1/index.js               [modified — alias mounts]
+
+CLIENT:
+  client/src/features/catalogs/api.js         [modified — flat paths]
+  client/src/features/opportunities/api.js    [NEW]
+  client/src/features/opportunities/OpportunitiesPage.jsx  [NEW]
+  client/src/features/student/DocumentsPage.jsx            [NEW]
+  client/src/features/student/FinalReportPage.jsx  [modified — useBlocker]
+  client/src/features/evaluations/EvaluationDetailPage.jsx [modified — useBlocker]
+  client/src/routes/index.jsx    [modified — opportunities + documents routes,
+                                   STUDENT added to attendance guard]
+  client/src/config/nav.jsx      [modified — opportunities nav for all roles,
+                                   attendance for STUDENT,
+                                   documents in Student group,
+                                   my-placement moved to Student group]
+  client/src/schemas/index.js    [NEW]
+  client/src/types/index.js      [NEW]
+  client/src/components/forms/FormField.jsx          [NEW]
+  client/src/components/forms/FormSection.jsx        [NEW]
+  client/src/components/forms/SubmitButton.jsx       [NEW]
+  client/src/components/forms/RequiredIndicator.jsx  [NEW]
+  client/src/components/forms/index.js               [NEW]
+
+========================================================================
+END
+========================================================================

@@ -82,6 +82,7 @@ const PLACEMENT_LIST_SELECT = {
       user: { select: { firstName: true, lastName: true } },
     },
   },
+  academicYear: { select: { id: true, name: true } },
   department: { select: { id: true, name: true, code: true } },
 };
 
@@ -184,6 +185,12 @@ function toPlacementResponse(p) {
     completedAt: p.completedAt,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
+    ...(p.student ? { student: p.student } : {}),
+    ...(p.organization ? { organization: p.organization } : {}),
+    ...(p.academicYear ? { academicYear: p.academicYear } : {}),
+    ...(p.department ? { department: p.department } : {}),
+    ...(p.companySupervisor ? { companySupervisor: p.companySupervisor } : {}),
+    ...(p.opportunity ? { opportunity: p.opportunity } : {}),
   };
 }
 

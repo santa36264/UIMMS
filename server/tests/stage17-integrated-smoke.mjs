@@ -130,14 +130,15 @@ async function main() {
   const act = await request('POST', `/placements/${pid}/acceptance/activate`, { token: coordToken, body: {} });
   assert('placement activates (ACTIVE)', act.body?.data?.status === 'ACTIVE', JSON.stringify(act.body));
 
-  // Flat placement list — fields the UI renders (student names, org, department).
+  // Flat placement list — fields the UI renders (student names, org, dept, year).
   const list = await request('GET', '/placements', { token: coordToken });
-  const listItems = list.body?.data?.items || [];
+  const listItems = list.body?.data || [];
   const mine = listItems.find((p) => p.id === pid);
-  assert('list envelope: data.items is array', Array.isArray(listItems));
-  assert('flat list includes student.user names', mine && mine.student?.user?.firstName === 'Stud');
+  assert('list envelope: data is the array', Array.isArray(listItems));
+  assert('flat list includes student.user names', mine && mine.student?.user?.firstName === 'Stud', JSON.stringify(mine));
   assert('flat list includes organization.name', mine && !!mine.organization?.name);
   assert('flat list includes department.name', mine && !!mine.department?.name);
+  assert('flat list includes academicYear.name', mine && !!mine.academicYear?.name);
 
   const hist = await request('GET', `/placements/${pid}/status-history`, { token: coordToken });
   assert('status-history returns raw array', Array.isArray(hist.body?.data) && hist.body.data.length > 0);
@@ -160,7 +161,7 @@ async function main() {
   assert('assignment detail has academicSupervisor.user', d && d.academicSupervisor?.user?.firstName === 'AcSup');
 
   const tpl = await request('GET', '/evaluation-templates', { token: csToken });
-  const t = (tpl.body?.data?.items || []).find((x) => x.evaluationType === 'COMPANY');
+  const t = (tpl.body?.data || []).find((x) => x.evaluationType === 'COMPANY');
   assert('templates include criteria', t && Array.isArray(t.criteria) && t.criteria.length > 0, JSON.stringify(tpl.body));
 
   // Grade configuration must be in effect for the config endpoint to respond.

@@ -269,6 +269,53 @@ export async function loadPlacement(placementId) {
   });
 }
 
+// ============================================================
+// GENERIC PLACEMENT ACCESS (documents, final reports, magic link)
+// ============================================================
+
+/**
+ * Resolves placement access for any authenticated user against a placement.
+ * Throws 404 when the placement is absent OR the user has no scope on it
+ * (IDOR-prevention / ADR-SEC-06: existence is never revealed).
+ *
+ * @param {object} user - req.user (id, roles)
+ * @param {string} placementId
+ * @returns {object} the placement record
+ */
+export async function resolvePlacementAccess(user, placementId) {
+  const prisma = getPrisma();
+  const placement = await loadPlacement(placementId);
+  if (!placement) {
+    throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
+  }
+  const roles = user.roles || [];
+  if (roles.includes('COORDINATOR')) return placement;
+  if (roles.includes('HOD')) {
+    await assertHodDepartmentScope(user, placement.departmentId);
+    return placement;
+  }
+  if (roles.includes('STUDENT')) {
+    const sp = await getStudentProfileForUser(user.id);
+    if (placement.studentId !== sp.id) {
+      throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
+    }
+    return placement;
+  }
+  if (roles.includes('COMPANY_SUPERVISOR')) {
+    const cp = await getCompanySupervisorProfileForUser(user.id);
+    if (placement.organizationId !== cp.organizationId) {
+      throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
+    }
+    return placement;
+  }
+  if (roles.includes('ACADEMIC_SUPERVISOR')) {
+    const ap = await getAcademicSupervisorProfileForUser(user.id);
+    await assertAcademicSupervisorPlacementScope(placementId, ap.id);
+    return placement;
+  }
+  throw new AppError('Forbidden', { status: 403, code: 'FORBIDDEN' });
+}
+
 export default {
   getStudentProfileForUser,
   assertStudentOwnPlacement,
@@ -280,4 +327,5 @@ export default {
   assertHodDepartmentScope,
   isManager,
   loadPlacement,
+  resolvePlacementAccess,
 };

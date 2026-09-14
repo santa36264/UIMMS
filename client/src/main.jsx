@@ -12,6 +12,9 @@ async function bootstrap() {
     useNotificationStore.getState().refreshUnread();
   }
 
+  // StrictMode is intentionally kept — it helps surface side-effect bugs.
+  // The double-mount in dev is expected React 18 behaviour; it does NOT
+  // cause the flicker on production builds.
   // eslint-disable-next-line no-undef
   createRoot(document.getElementById('root')).render(
     <StrictMode>

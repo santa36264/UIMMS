@@ -39,7 +39,7 @@ export default function LogbookPage() {
   const loadPlacements = async () => {
     try {
       const body = await listPlacements({ limit: 100 });
-      const actives = (body.items || []).filter((p) => ['ACTIVE', 'LETTER_GENERATED', 'COMPANY_ACCEPTED'].includes(p.status));
+      const actives = (body.data || []).filter((p) => ['ACTIVE', 'LETTER_GENERATED', 'COMPANY_ACCEPTED'].includes(p.status));
       setPlacements(actives);
       if (actives.length === 1 && !params.placementId) setPlacementId(actives[0].id);
     } catch {

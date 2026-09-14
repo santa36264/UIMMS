@@ -61,14 +61,14 @@ export async function loadReferenceOptions() {
   }
 
   // defense sessions: academicYear + department
-  const sessionItems = sessions.data?.items || [];
+  const sessionItems = sessions.data || [];
   for (const ds of sessionItems) {
     if (ds.academicYear) addItem('year', ds.academicYear.id, ds.academicYear.name);
     if (ds.department) addItem('department', ds.department.id, ds.department.name);
   }
 
   // final results: placement has academicYear + department
-  const resultItems = results.data?.items || [];
+  const resultItems = results.data || [];
   for (const r of resultItems) {
     const p = r.placement;
     if (p && p.academicYear) addItem('year', p.academicYear.id, p.academicYear.name);

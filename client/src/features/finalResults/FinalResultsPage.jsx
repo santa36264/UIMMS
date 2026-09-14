@@ -45,8 +45,8 @@ export default function FinalResultsPage() {
     setPlacementId('');
     setErr('');
     setCalcOpen(true);
-    listPlacements({ limit: 200 })
-      .then(({ items }) => setEligible(items.filter((p) => ['ACTIVE', 'COMPLETED'].includes(p.status))))
+    listPlacements({ limit: 100 })
+      .then(({ data }) => setEligible((data || []).filter((p) => ['ACTIVE', 'COMPLETED'].includes(p.status))))
       .catch(() => setEligible([]));
   };
 

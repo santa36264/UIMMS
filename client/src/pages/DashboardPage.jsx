@@ -7,14 +7,16 @@ import { CenterSpinner } from '../components/ui/Spinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { useAuthStore } from '../stores/authStore';
 import { listPlacements } from '../features/placements/api';
-import { listOwnPlacements } from '../features/companySupervisors/api';
+import { listOwnPlacements, listOwnStudents } from '../features/companySupervisors/api';
 import { listAssignments } from '../features/supervisorAssignments/api';
 import { listPlacementRequests } from '../features/placementRequests/api';
 import { listDefenseSessions } from '../features/defense/api';
 import { listEvaluations } from '../features/evaluations/api';
 import { listFinalResults } from '../features/finalResults/api';
-import { listOwnStudents } from '../features/companySupervisors/api';
 import { PLACEMENT_STATUSES } from '../constants';
+
+/** Max limit accepted by the server validator (stage 05: max 100). */
+const LIMIT = 100;
 
 const STATUS_DOT = {
   ACTIVE: 'bg-green-500',
@@ -37,7 +39,7 @@ function StatCard({ label, value, onClick, tone = 'text-slate-900', hint }) {
     <button
       type="button"
       onClick={onClick}
-      className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:shadow-md border-b-indigo-600 border-y-2 "
+      className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:shadow-md border-b-indigo-600 border-y-2"
     >
       <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className={`mt-1 text-2xl font-bold ${tone}`}>{value}</p>
@@ -46,48 +48,88 @@ function StatCard({ label, value, onClick, tone = 'text-slate-900', hint }) {
   );
 }
 
+/** Safely extract .data array from a settled Promise.allSettled result. */
+function settled(result) {
+  return result?.status === 'fulfilled' ? result.value?.data || [] : [];
+}
+
 export default function DashboardPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const roles = user?.roles || [];
-  const isStudent = roles.includes('STUDENT');
-  const isCS = roles.includes('COMPANY_SUPERVISOR');
-  const isAS = roles.includes('ACADEMIC_SUPERVISOR');
-  const isManager = roles.includes('COORDINATOR') || roles.includes('HOD');
 
-  const [placements, setPlacements] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [assignments, setAssignments] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [defense, setDefense] = useState([]);
-  const [evaluations, setEvaluations] = useState([]);
+  const isStudent  = roles.includes('STUDENT');
+  const isCS       = roles.includes('COMPANY_SUPERVISOR');
+  const isAS       = roles.includes('ACADEMIC_SUPERVISOR');
+  const isManager  = roles.includes('COORDINATOR') || roles.includes('HOD');
+
+  const [placements,   setPlacements]   = useState([]);
+  const [requests,     setRequests]     = useState([]);
+  const [assignments,  setAssignments]  = useState([]);
+  const [students,     setStudents]     = useState([]);
+  const [defense,      setDefense]      = useState([]);
+  const [evaluations,  setEvaluations]  = useState([]);
   const [finalResults, setFinalResults] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading,      setLoading]      = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
 
-    const fetchPlacements = isCS ? listOwnPlacements({ limit: 200 }) : listPlacements({ limit: 200 });
+    /**
+     * Build an ordered list of labeled fetch tasks so results can be unpacked
+     * by name rather than fragile positional indexing.
+     */
+    const tasks = [];
 
-    const tasks = [fetchPlacements];
-    if (isStudent || isManager) tasks.push(listPlacementRequests({ limit: 200 }));
-    if (isAS) tasks.push(listAssignments({ limit: 200 }));
-    if (isCS) tasks.push(listOwnStudents({ limit: 200 }));
-    if (isAS || isManager) tasks.push(listDefenseSessions({ limit: 200 }));
-    if (isManager) tasks.push(listEvaluations({ limit: 200 }), listFinalResults({ limit: 200 }));
+    // Every role fetches placements (scope is enforced server-side).
+    tasks.push({
+      key: 'placements',
+      promise: isCS
+        ? listOwnPlacements({ limit: LIMIT })
+        : listPlacements({ limit: LIMIT }),
+    });
 
-    Promise.allSettled(tasks).then(([p, ...rest]) => {
+    // Placement requests — students and managers only.
+    if (isStudent || isManager) {
+      tasks.push({ key: 'requests', promise: listPlacementRequests({ limit: LIMIT }) });
+    }
+
+    // Academic supervisor: own assignments.
+    if (isAS) {
+      tasks.push({ key: 'assignments', promise: listAssignments({ limit: LIMIT }) });
+    }
+
+    // Company supervisor: supervised students.
+    if (isCS) {
+      tasks.push({ key: 'students', promise: listOwnStudents({ limit: LIMIT }) });
+    }
+
+    // Defense sessions — managers only (AS doesn't need them on the dashboard).
+    if (isManager) {
+      tasks.push({ key: 'defense', promise: listDefenseSessions({ limit: LIMIT }) });
+    }
+
+    // Evaluations and final results — managers only.
+    if (isManager) {
+      tasks.push({ key: 'evaluations',  promise: listEvaluations({ limit: LIMIT }) });
+      tasks.push({ key: 'finalResults', promise: listFinalResults({ limit: LIMIT }) });
+    }
+
+    Promise.allSettled(tasks.map((t) => t.promise)).then((results) => {
       if (cancelled) return;
-      setPlacements(p.status === 'fulfilled' ? p.value.items || [] : []);
-      if (isStudent || isManager) setRequests((rest[0].status === 'fulfilled' ? rest[0].value.items : []) || []);
-      if (isAS) setAssignments(rest[isStudent || isManager ? 1 : 0].status === 'fulfilled' ? rest[isStudent || isManager ? 1 : 0].value.items : []);
-      if (isCS) setStudents(rest[isStudent || isManager ? 1 : 0].status === 'fulfilled' ? rest[isStudent || isManager ? 1 : 0].value.items : []);
-      if (isAS || isManager) setDefense(rest[isStudent || isManager ? 2 : 1].status === 'fulfilled' ? rest[isStudent || isManager ? 2 : 1].value.items : []);
-      if (isManager) {
-        setEvaluations(rest.at(-2).status === 'fulfilled' ? rest.at(-2).value.items : []);
-        setFinalResults(rest.at(-1).status === 'fulfilled' ? rest.at(-1).value.items : []);
-      }
+
+      // Map each result back to its key.
+      const map = {};
+      tasks.forEach((t, i) => { map[t.key] = results[i]; });
+
+      setPlacements(settled(map.placements));
+      setRequests(settled(map.requests));
+      setAssignments(settled(map.assignments));
+      setStudents(settled(map.students));
+      setDefense(settled(map.defense));
+      setEvaluations(settled(map.evaluations));
+      setFinalResults(settled(map.finalResults));
       setLoading(false);
     });
 
@@ -109,10 +151,9 @@ export default function DashboardPage() {
 
   if (loading) return <CenterSpinner message="Loading dashboard…" />;
 
-  const activeCount = placements.filter((p) => p.status === 'ACTIVE').length;
-  const completedCount = placements.filter((p) => p.status === 'COMPLETED').length;
+  const activeCount     = placements.filter((p) => p.status === 'ACTIVE').length;
+  const completedCount  = placements.filter((p) => p.status === 'COMPLETED').length;
   const pendingRequests = requests.filter((r) => ['SUBMITTED', 'UNDER_REVIEW'].includes(r.status)).length;
-
   const link = (to) => () => navigate(to);
 
   return (
@@ -122,32 +163,43 @@ export default function DashboardPage() {
         subtitle="Here is an overview of your internship data."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ">
-        <StatCard label="Total placements" value={placements.length} onClick={link('/placements')} />
-        <StatCard label="Active placements" value={activeCount} tone="text-green-700" onClick={link('/placements')} hint="Currently in progress" />
-        <StatCard label="Completed placements" value={completedCount} tone="text-teal-700" onClick={link('/placements')} />
-        {isStudent && <StatCard label="My placement requests" value={requests.length} onClick={link('/placement-requests')} />}
-        {isCS && <StatCard label="Supervised students" value={students.length} hint="Students I supervise" />}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Total placements"     value={placements.length}  onClick={link('/placements')} />
+        <StatCard label="Active placements"    value={activeCount}        tone="text-green-700"   onClick={link('/placements')} hint="Currently in progress" />
+        <StatCard label="Completed placements" value={completedCount}     tone="text-teal-700"    onClick={link('/placements')} />
+
+        {isStudent && (
+          <StatCard label="My placement requests" value={requests.length} onClick={link('/placement-requests')} />
+        )}
+        {isCS && (
+          <StatCard label="Supervised students" value={students.length} hint="Students I supervise" />
+        )}
         {isAS && (
           <StatCard
             label="My assignments"
             value={assignments.length}
-            onClick={link(isAS ? '/supervisor-assignments/me' : '/supervisor-assignments')}
+            onClick={link('/supervisor-assignments/me')}
             hint={`${assignments.filter((a) => a.status === 'APPROVED').length} approved`}
           />
         )}
         {isManager && (
-          <StatCard label="Pending requests" value={pendingRequests} tone="text-amber-700" onClick={link('/placement-requests')} />
+          <StatCard label="Pending requests"  value={pendingRequests}     tone="text-amber-700"   onClick={link('/placement-requests')} />
         )}
         {isManager && (
-          <StatCard label="Defense sessions" value={defense.length} tone="text-indigo-700" onClick={link('/defense-sessions')} hint={`${defense.filter((d) => ['SCHEDULED', 'IN_PROGRESS'].includes(d.status)).length} upcoming`} />
+          <StatCard
+            label="Defense sessions"
+            value={defense.length}
+            tone="text-indigo-700"
+            onClick={link('/defense-sessions')}
+            hint={`${defense.filter((d) => ['SCHEDULED', 'IN_PROGRESS'].includes(d.status)).length} upcoming`}
+          />
         )}
         {isManager && (
           <StatCard label="Final results" value={finalResults.length} tone="text-violet-700" onClick={link('/final-results')} />
         )}
       </div>
 
-      {(byStatus.length > 0 || evalByStatus.length > 0) && (
+      {(byStatus.length > 0 || (isManager && evalByStatus.length > 0)) && (
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
           {byStatus.length > 0 && (
             <Card>
@@ -204,7 +256,11 @@ export default function DashboardPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-50">
                     {placements.slice(0, 8).map((p) => (
-                      <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => navigate(`/placements/${p.id}`)}>
+                      <tr
+                        key={p.id}
+                        className="cursor-pointer hover:bg-slate-50"
+                        onClick={() => navigate(`/placements/${p.id}`)}
+                      >
                         <td className="px-2 py-2.5 font-medium text-slate-800">
                           {p.student?.user?.firstName} {p.student?.user?.lastName}
                         </td>

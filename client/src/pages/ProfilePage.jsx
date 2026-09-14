@@ -1,77 +1,182 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { ROLE_LABELS } from '../config/nav.jsx';
+import { getUserMe, updateUserMe } from '../features/users/api';
 import Card, { CardBody, CardHeader } from '../components/ui/Card';
 import PageHeader from '../components/ui/PageHeader';
+import Button from '../components/ui/Button';
+import { Input } from '../components/ui/Form';
+import { CenterSpinner } from '../components/ui/Spinner';
+import { getErrorMessage } from '../services/api';
+import { toastSuccess, toastError } from '../components/ui/Toast';
 
+/**
+ * Profile (Master Fixation). Loads /users/me (audience-safe shape) and allows
+ * editing the display fields (firstName / lastName / phone). Roles and
+ * assignment context are read-only. Authorization fields are never edited here.
+ */
 export default function ProfilePage() {
-  const user = useAuthStore((s) => s.user);
+  const authUser = useAuthStore((s) => s.user);
+  const setSessionUser = useAuthStore((s) => s.setSessionUser);
 
-  if (!user) return null;
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '' });
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  const initials = `${user.firstName?.[0] || ''}${user.lastName?.[0] || ''}`.toUpperCase();
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    getUserMe()
+      .then((data) => {
+        if (cancelled) return;
+        setProfile(data);
+        setForm({ firstName: data.firstName || '', lastName: data.lastName || '', phone: data.phone || '' });
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(getErrorMessage(err));
+        setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const save = async () => {
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      setFormError('First name and last name are required.');
+      return;
+    }
+    setBusy(true);
+    setFormError('');
+    try {
+      const updated = await updateUserMe({
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        phone: form.phone.trim() || undefined,
+      });
+      setProfile(updated);
+      setSessionUser(updated);
+      toastSuccess('Profile updated');
+    } catch (err) {
+      setFormError(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div>
+        <PageHeader title="Profile" subtitle="Your account details and roles." />
+        <CenterSpinner message="Loading profile…" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <PageHeader title="Profile" subtitle="Your account details and roles." />
+        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      </div>
+    );
+  }
+
+  const initials = `${(profile?.firstName || authUser?.firstName)?.[0] || ''}${(profile?.lastName || authUser?.lastName)?.[0] || ''}`.toUpperCase();
+  const roles = profile?.roles || authUser?.roles || [];
 
   return (
     <div>
       <PageHeader title="Profile" subtitle="Your account details and roles." />
 
-      <div className="grid max-w-3xl gap-4 md:grid-cols-3">
+      <div className="grid max-w-4xl gap-4 lg:grid-cols-3">
         <Card>
           <CardBody className="flex flex-col items-center text-center">
             <span className="flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-xl font-bold text-white">
               {initials || '?'}
             </span>
             <p className="mt-3 text-sm font-semibold text-slate-900">
-              {user.firstName} {user.lastName}
+              {profile?.firstName} {profile?.lastName}
             </p>
-            <p className="text-xs text-slate-500">{user.email}</p>
+            <p className="text-xs text-slate-500">{profile?.email}</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+              {roles.map((role) => (
+                <span key={role} className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">
+                  {ROLE_LABELS[role] || role}
+                </span>
+              ))}
+            </div>
           </CardBody>
         </Card>
 
-        <Card className="md:col-span-2">
-          <CardHeader title="Account details" />
+        <Card className="lg:col-span-2">
+          <CardHeader title="Edit profile" subtitle="Only your display fields are editable." />
           <CardBody>
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <ProfileRow label="First name" value={user.firstName} />
-              <ProfileRow label="Last name" value={user.lastName} />
-              <ProfileRow label="Email" value={user.email} />
-              <ProfileRow
-                label="Status"
-                value={
-                  <span className="inline-flex items-center gap-1">
-                    <span
-                      className={`h-2 w-2 rounded-full ${user.isActive ? 'bg-emerald-500' : 'bg-red-500'}`}
-                    />
-                    {user.isActive ? 'Active' : 'Inactive'}
-                  </span>
-                }
-              />
-              <div className="sm:col-span-2">
-                <dt className="mb-1 text-xs font-medium text-slate-500">Roles</dt>
-                <dd className="flex flex-wrap gap-2">
-                  {(user.roles || []).map((role) => (
-                    <span
-                      key={role}
-                      className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700"
-                    >
-                      {ROLE_LABELS[role] || role}
-                    </span>
-                  ))}
-                </dd>
-              </div>
-            </dl>
+            {formError && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{formError}</p>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="First name" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+              <Input label="Last name" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+              <Input label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1234567890" />
+            </div>
+            <div className="mt-4 flex justify-end">
+              <Button onClick={save} loading={busy}>Save changes</Button>
+            </div>
           </CardBody>
         </Card>
+
+        {profile?.profile && Object.keys(profile.profile).length > 0 && (
+          <Card className="lg:col-span-3">
+            <CardHeader title="Assignment details" subtitle="Role-specific context managed by your administrator." />
+            <CardBody>
+              <AssignmentContext profile={profile.profile} />
+            </CardBody>
+          </Card>
+        )}
       </div>
     </div>
   );
 }
 
-function ProfileRow({ label, value }) {
+function AssignmentContext({ profile }) {
+  const rows = [];
+
+  if (profile.student) {
+    rows.push(
+      ['Student ID', profile.student.studentId],
+      ['Program', profile.student.programName],
+      ['Academic level', profile.student.academicLevel],
+      ['Department', profile.student.department?.name]
+    );
+  }
+  if (profile.company) {
+    rows.push(
+      ['Organization', profile.company.organization?.name],
+      ['Job title', profile.company.jobTitle],
+      ['Primary contact', profile.company.isPrimary ? 'Yes' : 'No']
+    );
+  }
+  if (profile.academic) {
+    rows.push(
+      ['Specialization', profile.academic.specialization],
+      ['Department', profile.academic.department?.name]
+    );
+  }
+  if (profile.hod) {
+    rows.push(['Department', profile.hod.department?.name]);
+  }
+
   return (
-    <div>
-      <dt className="text-xs font-medium text-slate-500">{label}</dt>
-      <dd className="text-sm text-slate-800">{value || '—'}</dd>
-    </div>
+    <dl className="grid gap-3 text-sm sm:grid-cols-3">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-xs font-medium text-slate-500">{label}</dt>
+          <dd className="text-sm text-slate-800">{value || '—'}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

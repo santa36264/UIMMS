@@ -202,8 +202,8 @@ function ManagerCompanies({ onNavigate }) {
   const [createErr, setCreateErr] = useState('');
 
   useEffect(() => {
-    listOrganizations({ limit: 200 })
-      .then((body) => setOrgOptions(body.items || []))
+    listOrganizations({ limit: 100 })
+      .then((body) => setOrgOptions(body.data || []))
       .catch(() => {});
   }, []);
 

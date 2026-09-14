@@ -37,7 +37,7 @@ export default function Header({ onMenuClick }) {
 
   const fetchNotifications = async () => {
     try {
-      const { items } = await listNotifications({ limit: 5 });
+      const { data: items } = await listNotifications({ limit: 5 });
       setNotifications(items || []);
       const unreadCount = (items || []).filter((n) => !n.isRead).length;
       setUnread(unreadCount);

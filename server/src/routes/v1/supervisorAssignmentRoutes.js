@@ -27,9 +27,10 @@ import {
  *
  * Roles / permissions (see permissions.js):
  *   COORDINATOR  — propose, reassign, list eligible supervisors, workload
- *   HOD          — approve / reject / adjust (university-wide operational
- *                  scope; per-department HOD isolation deferred pending schema
- *                  addition — see docs/implementation/stage-11.md §HOD-isolation)
+ *   HOD          — approve / reject / adjust (department-scoped: HOD isolation
+ *                  is enforced server-side via HodProfile — see
+ *                  supervisorAssignmentService.js §HOD DEPARTMENT SCOPE GUARD
+ *                  and tests/stage11-hod-security.mjs)
  *   ACADEMIC_SUPERVISOR — GET /supervisor-assignments/me (own active)
  *   STUDENT      — GET /placements/:id/supervisor-assignment (own placement)
  */

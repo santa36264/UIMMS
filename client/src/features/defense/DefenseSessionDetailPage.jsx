@@ -39,8 +39,8 @@ function PanelMemberForm({ onAdded }) {
 
   useEffect(() => {
     Promise.allSettled([
-      listEligibleSupervisors({ limit: 200 }),
-      listHodProfiles({ limit: 200 }),
+      listEligibleSupervisors({ limit: 100 }),
+      listHodProfiles({ limit: 100 }),
     ]).then(([sup, hods]) => {
       const opts = [];
       if (sup.status === 'fulfilled') {
@@ -49,7 +49,7 @@ function PanelMemberForm({ onAdded }) {
         }
       }
       if (hods.status === 'fulfilled') {
-        for (const h of hods.value.items || []) {
+        for (const h of hods.value.data || []) {
           if (h.user) opts.push({ id: h.user.id, label: `${h.user.firstName} ${h.user.lastName} — HOD` });
         }
       }
@@ -119,8 +119,8 @@ export default function DefenseSessionDetailPage() {
       const scoreData = await listScores(id);
       setScores(scoreData.scores || []);
       setTotals(scoreData.totals || []);
-      const all = await listPlacements({ limit: 200 }).catch(() => ({ items: [] }));
-      setPlacements((all.items || []).filter((p) => p.departmentId === s.departmentId));
+      const all = await listPlacements({ limit: 100 }).catch(() => ({ data: [] }));
+      setPlacements((all.data || []).filter((p) => p.departmentId === s.departmentId));
     } catch (err) {
       setError(getErrorMessage(err));
     }

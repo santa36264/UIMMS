@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPlacementRequest, updatePlacementRequest } from './api';
 import { listOrganizations } from '../organizations/api';
-import { listPlacements } from '../placements/api';
+import { loadAcademicYearOptions, loadDepartmentOptions } from '../../utils/options';
 import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
 import { Input, Textarea, Select } from '../../components/ui/Form';
@@ -12,8 +12,8 @@ import { toastSuccess } from '../../components/ui/Toast';
  * Create/edit a placement request. Only students may submit requests.
  * Reference options are derived from real API data:
  *  - Organizations: GET /organizations
- *  - Academic year + department: distinct values from the student's own
- *    placements and placement requests (no catalog endpoints exist).
+ *  - Academic year + department: distinct values from enriched resources
+ *    that carry {id,name} (no catalog endpoints exist).
  */
 export default function PlacementRequestFormModal({ open, onClose, existing, onSaved }) {
   const isEdit = Boolean(existing);
@@ -44,23 +44,15 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
     setLoadingOptions(true);
     try {
       const orgs = await listOrganizations({ limit: 100 });
-      setOrganizations(orgs.data?.items || orgs.items || []);
+      setOrganizations(orgs.data || orgs || []);
 
-      // derive academic years + departments from the student's own records
-      const yearMap = new Map();
-      const deptMap = new Map();
-      const [pl] = await Promise.all([
-        listPlacements({ limit: 100 }).catch(() => ({ items: [] })),
-        existing
-          ? Promise.resolve({ items: [] })
-          : listPlacements({ limit: 100 }).catch(() => ({ items: [] })),
+      // derive academic years + departments from real sources (options.js)
+      const [years, departments] = await Promise.all([
+        loadAcademicYearOptions(),
+        loadDepartmentOptions(),
       ]);
-      for (const p of pl.items || []) {
-        if (p.academicYearId) yearMap.set(p.academicYearId, { id: p.academicYearId, name: p.academicYearId.slice(0, 8) });
-        if (p.departmentId) deptMap.set(p.departmentId, { id: p.departmentId, name: p.departmentId.slice(0, 8) });
-      }
-      setAcademicYears([...yearMap.values()]);
-      setDepartments([...deptMap.values()]);
+      setAcademicYears(years);
+      setDepartments(departments);
     } catch {
       setNotice('Could not load reference data.');
     } finally {

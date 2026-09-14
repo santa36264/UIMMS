@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useBlocker, useNavigate, useParams } from 'react-router-dom';
 import {
   getEvaluation,
   getTemplate,
@@ -36,6 +36,20 @@ export default function EvaluationDetailPage() {
   const [submitting, setSubmitting] = useState(false);
   const [confirm, setConfirm] = useState(''); // submit | review | publish
 
+  // Track whether the user has edited scores without saving so we can warn
+  // before they navigate away from a DRAFT evaluation.
+  const savedScoresRef = useRef({});
+  const isDirty =
+    evaluation?.status === 'DRAFT' &&
+    evaluation?.evaluatorUserId === user?.id &&
+    Object.entries(scores).some(
+      ([k, v]) => String(v) !== String(savedScoresRef.current[k] ?? '')
+    );
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      isDirty && currentLocation.pathname !== nextLocation.pathname
+  );
+
   const load = async () => {
     setLoading(true);
     setError('');
@@ -51,6 +65,7 @@ export default function EvaluationDetailPage() {
         map[c.id] = existing ? String(existing.score) : '';
       }
       setScores(map);
+      savedScoresRef.current = { ...map };
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -79,6 +94,7 @@ export default function EvaluationDetailPage() {
         })),
       };
       await updateEvaluation(evaluation.id, payload);
+      savedScoresRef.current = { ...scores };
       toastSuccess('Scores saved');
       await load();
     } catch (err) {
@@ -230,6 +246,19 @@ export default function EvaluationDetailPage() {
                 ? 'The submitted evaluation will be marked as reviewed.'
                 : 'Students will be able to see the published evaluation.'
           }
+        />
+      )}
+
+      {/* Unsaved-changes guard */}
+      {blocker.state === 'blocked' && (
+        <ConfirmDialog
+          open
+          title="Leave with unsaved scores?"
+          message="You have changed scores that haven't been saved yet. If you leave now your changes will be lost."
+          confirmLabel="Leave anyway"
+          cancelLabel="Stay"
+          onConfirm={() => blocker.proceed()}
+          onClose={() => blocker.reset()}
         />
       )}
     </div>
