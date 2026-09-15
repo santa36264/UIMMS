@@ -15,8 +15,10 @@ import axios from 'axios';
 export const ACCESS_TOKEN_KEY = 'ui_access_token';
 export const REFRESH_TOKEN_KEY = 'ui_refresh_token';
 
+export const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1';
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1',
+  baseURL: apiBase,
   timeout: 20000,
   headers: {
     'Content-Type': 'application/json',

@@ -172,6 +172,8 @@ model User {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  passwordChangedAt DateTime?
+  photoUrl     String?  @db.VarChar(512)
 
   // Profile relations (one-to-one)
   studentProfile            StudentProfile?
@@ -181,6 +183,12 @@ model User {
 
   // Many-to-many roles via join table
   roleAssignments UserRoleAssignment[]
+
+  // Account recovery tokens (Phase 3 — forgot / reset password)
+  passwordResetTokens PasswordResetToken[]
+
+  // Bulk-import jobs created by this user (Phase 4)
+  importJobs ImportJob[]
 
   // Revocable refresh-token sessions (Stage 07 security foundation)
   refreshTokens RefreshToken[]
@@ -230,6 +238,28 @@ model UserRoleAssignment {
 
   @@unique([userId, roleId])
   @@map("user_role_assignments")
+}
+
+// ============================================================
+// PASSWORD RESET (Phase 3 — forgot / reset password)
+// ============================================================
+// One-time, expiring recovery tokens. Only the SHA-256 hash of the
+// random token is stored (never the token itself), mirroring the
+// refresh-token session pattern.
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 // ============================================================
@@ -1049,4 +1079,66 @@ model AuditLog {
 
   @@index([userId])
   @@map("audit_logs")
+}
+
+// ============================================================
+// BULK IMPORT (Phase 4 — onboarding engine)
+// ============================================================
+// One engine (importService) feeds every importable type. A job captures the
+// file-level metadata; per-row outcomes are kept in ImportRow (rowNumber,
+// normalized data, per-row errors, temp password for newly created users).
+// Uploaded files are held under import storage with random names (never the
+// client filename) and never served back.
+
+enum ImportJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ImportRowStatus {
+  SUCCESS
+  ERROR
+}
+
+model ImportJob {
+  id            String          @id @default(uuid())
+  importType    String          @db.VarChar(30) // STUDENTS | STAFF
+  fileName      String          @db.VarChar(255)
+  fileSize      Int
+  status        ImportJobStatus @default(PENDING)
+  dryRun        Boolean         @default(false)
+  expectedCount Int             @default(0)
+  importedCount Int             @default(0)
+  errorCount    Int             @default(0)
+  createdById   String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  startedAt     DateTime?
+  completedAt   DateTime?
+
+  createdBy User       @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  rows      ImportRow[]
+
+  @@index([createdById])
+  @@index([status])
+  @@index([createdAt])
+  @@map("import_jobs")
+}
+
+model ImportRow {
+  id        String         @id @default(uuid())
+  jobId     String
+  rowNumber Int
+  status    ImportRowStatus @default(ERROR)
+  data      Json?
+  errors    Json?          // array of string error messages
+  createdAt DateTime       @default(now())
+
+  job ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([status])
+  @@map("import_rows")
 }

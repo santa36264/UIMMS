@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { ROLE_LABELS } from '../config/nav.jsx';
 import { getUserMe, updateUserMe } from '../features/users/api';
+import { uploadProfilePhoto, profilePhotoUrl } from '../features/auth/api';
 import Card, { CardBody, CardHeader } from '../components/ui/Card';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
@@ -16,8 +18,10 @@ import { toastSuccess, toastError } from '../components/ui/Toast';
  * assignment context are read-only. Authorization fields are never edited here.
  */
 export default function ProfilePage() {
+  const navigate = useNavigate();
   const authUser = useAuthStore((s) => s.user);
   const setSessionUser = useAuthStore((s) => s.setSessionUser);
+  const setUserPhoto = useAuthStore((s) => s.setUserPhoto);
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -25,6 +29,8 @@ export default function ProfilePage() {
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '' });
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,6 +94,25 @@ export default function ProfilePage() {
 
   const initials = `${(profile?.firstName || authUser?.firstName)?.[0] || ''}${(profile?.lastName || authUser?.lastName)?.[0] || ''}`.toUpperCase();
   const roles = profile?.roles || authUser?.roles || [];
+  const photoUrl = profile?.photoUrl || authUser?.photoUrl || '';
+  const photoSrc = profilePhotoUrl(photoUrl);
+
+  const handlePhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    try {
+      const data = await uploadProfilePhoto(file);
+      setProfile((p) => (p ? { ...p, photoUrl: data.photoUrl } : p));
+      setUserPhoto(data.photoUrl);
+      toastSuccess('Profile photo updated');
+    } catch (err) {
+      toastError(getErrorMessage(err) || 'Photo upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div>
@@ -96,9 +121,26 @@ export default function ProfilePage() {
       <div className="grid max-w-4xl gap-4 lg:grid-cols-3">
         <Card>
           <CardBody className="flex flex-col items-center text-center">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-xl font-bold text-white">
-              {initials || '?'}
-            </span>
+            {photoSrc ? (
+              <img
+                src={photoSrc}
+                alt="Profile"
+                className="h-16 w-16 rounded-full object-cover ring-2 ring-indigo-100"
+              />
+            ) : (
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-xl font-bold text-white">
+                {initials || '?'}
+              </span>
+            )}
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handlePhotoChange} />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              className="mt-3 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+            >
+              {uploading ? 'Uploading…' : photoSrc ? 'Change photo' : 'Add a photo'}
+            </button>
             <p className="mt-3 text-sm font-semibold text-slate-900">
               {profile?.firstName} {profile?.lastName}
             </p>
@@ -110,6 +152,13 @@ export default function ProfilePage() {
                 </span>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => navigate('/change-password')}
+              className="mt-4 w-full rounded-md border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Change password
+            </button>
           </CardBody>
         </Card>
 

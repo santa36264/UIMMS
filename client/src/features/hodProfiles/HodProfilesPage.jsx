@@ -4,6 +4,7 @@ import {
   createHodProfile,
   updateHodProfile,
   setHodProfileStatus,
+  setUserRole,
 } from './api';
 import { listEligibleSupervisors } from '../supervisorAssignments/api';
 import { listFinalResults } from '../finalResults/api';
@@ -54,6 +55,7 @@ export default function HodProfilesPage() {
   const [toggleTarget, setToggleTarget] = useState(null);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
+  const [asBusyId, setAsBusyId] = useState(null);
   const [actionErr, setActionErr] = useState('');
 
   useEffect(() => {
@@ -120,6 +122,22 @@ export default function HodProfilesPage() {
     }
   };
 
+  const hasRole = (p, role) => (p.user?.roleAssignments || []).some((ra) => ra.role?.role === role);
+
+  const toggleAsRole = async (p) => {
+    const adding = !hasRole(p, 'ACADEMIC_SUPERVISOR');
+    setAsBusyId(p.id);
+    try {
+      await setUserRole(p.user.id, 'ACADEMIC_SUPERVISOR', adding ? 'add' : 'remove');
+      toastSuccess(adding ? 'Academic Supervisor role granted' : 'Academic Supervisor role removed');
+      refresh();
+    } catch (err) {
+      toastError(getErrorMessage(err));
+    } finally {
+      setAsBusyId(null);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -169,6 +187,7 @@ export default function HodProfilesPage() {
                     <th className="px-2 py-2 font-medium">Name</th>
                     <th className="px-2 py-2 font-medium">Email</th>
                     <th className="px-2 py-2 font-medium">Department</th>
+                    <th className="px-2 py-2 font-medium">Roles</th>
                     <th className="px-2 py-2 font-medium">Active</th>
                     <th className="px-2 py-2 font-medium">Created</th>
                     <th className="px-2 py-2 font-medium" />
@@ -180,6 +199,23 @@ export default function HodProfilesPage() {
                       <td className="px-2 py-2.5 font-medium text-slate-800">{p.user.firstName} {p.user.lastName}</td>
                       <td className="px-2 py-2.5 text-slate-600">{p.user.email}</td>
                       <td className="px-2 py-2.5 text-slate-600">{p.department.name}</td>
+                      <td className="px-2 py-2.5">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">HOD</span>
+                          {hasRole(p, 'ACADEMIC_SUPERVISOR') && (
+                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">AS</span>
+                          )}
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={asBusyId === p.id}
+                            disabled={asBusyId !== null}
+                            onClick={() => toggleAsRole(p)}
+                          >
+                            {hasRole(p, 'ACADEMIC_SUPERVISOR') ? 'Remove AS' : 'Grant AS'}
+                          </Button>
+                        </div>
+                      </td>
                       <td className="px-2 py-2.5">{p.isActive ? <StatusBadge status="ACTIVE" /> : <StatusBadge status="INACTIVE" />}</td>
                       <td className="px-2 py-2.5 text-slate-500">{formatDateTime(p.createdAt)}</td>
                       <td className="px-2 py-2.5">

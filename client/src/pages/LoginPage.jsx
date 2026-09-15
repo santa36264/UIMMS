@@ -22,8 +22,12 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate(from, { replace: true });
+      const result = await login(email, password);
+      if (result?.user?.mustChangePassword) {
+        navigate('/change-password', { replace: true });
+      } else {
+        navigate(from, { replace: true });
+      }
     } catch (err) {
       setError(getErrorMessage(err) || 'Login failed. Check your credentials.');
     } finally {
@@ -67,7 +71,10 @@ export default function LoginPage() {
       </form>
 
       <p className="mt-5 text-center text-xs text-slate-400">
-        Trouble signing in? Contact the internship coordinator.
+        Trouble signing in?{' '}
+        <Link to="/forgot-password" className="text-indigo-600 hover:text-indigo-700">
+          Reset your password
+        </Link>
       </p>
 
       <div className="mt-4 border-t border-slate-100 pt-4 text-center">

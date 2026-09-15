@@ -24,7 +24,14 @@ const PROFILE_SELECT = {
   createdAt: true,
   updatedAt: true,
   user: {
-    select: { id: true, firstName: true, lastName: true, email: true, isActive: true },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      isActive: true,
+      roleAssignments: { select: { role: { select: { role: true } } } },
+    },
   },
   department: { select: { id: true, name: true, code: true } },
 };

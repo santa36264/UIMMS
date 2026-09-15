@@ -137,4 +137,108 @@ export async function updateMyProfile(user, payload, req) {
   };
 }
 
-export default { getMyProfile, updateMyProfile };
+/**
+ * Toggle a supplemental role on a user account (Phase 2 — multi-role).
+ *
+ * Coordinator-only (USERS_CHANGE_ROLE). Currently supports adding/removing the
+ * ACADEMIC_SUPERVISOR role on top of an existing HOD account. When adding AS to
+ * a HOD, the AcademicSupervisorProfile department is derived server-side from
+ * the user's HodProfile — the client can NOT choose a department.
+ *
+ * Safety rules:
+ *   - Role value comes from a validator enum (`ACADEMIC_SUPERVISOR` only).
+ *   - Removing a role may never leave the account with zero roles.
+ *   - The ACADEMIC_SUPERVISOR profile record is preserved on removal.
+ */
+export async function updateUserRole(userId, { role, action }, actor, req) {
+  const prisma = getPrisma();
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      roleAssignments: { include: { role: true } },
+      hodProfile: { select: { id: true, departmentId: true, isActive: true } },
+      academicSupervisorProfile: { select: { id: true } },
+    },
+  });
+  if (!user) {
+    throw new AppError('User not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  const roleRecord = await prisma.role.findUnique({ where: { role } });
+  if (!roleRecord) {
+    throw new AppError('Target role is not seeded', { status: 500, code: 'INTERNAL_ERROR' });
+  }
+
+  const hasRole = user.roleAssignments.some((ra) => ra.role.role === role);
+
+  if (action === 'add') {
+    if (hasRole) {
+      throw new AppError(`User already holds the ${role} role`, { status: 409, code: 'CONFLICT' });
+    }
+    // Academic Supervisor profile must exist first; for a HOD account the
+    // department is taken from the HodProfile (never from the client).
+    if (role === 'ACADEMIC_SUPERVISOR') {
+      if (!user.hodProfile) {
+        throw new AppError(
+          'Only accounts with a HOD profile may be granted the Academic Supervisor role',
+          { status: 422, code: 'VALIDATION_ERROR' }
+        );
+      }
+      if (!user.academicSupervisorProfile) {
+        await prisma.academicSupervisorProfile.create({
+          data: {
+            userId: user.id,
+            departmentId: user.hodProfile.departmentId,
+            isActive: user.hodProfile.isActive,
+          },
+        });
+      }
+    }
+  } else {
+    // action === 'remove'
+    if (!hasRole) {
+      throw new AppError(`User does not hold the ${role} role`, { status: 409, code: 'CONFLICT' });
+    }
+    const remaining = user.roleAssignments.filter((ra) => ra.role.role !== role);
+    if (remaining.length === 0) {
+      throw new AppError('Removing this role would leave the account with no roles', {
+        status: 422,
+        code: 'VALIDATION_ERROR',
+      });
+    }
+  }
+
+  if (action === 'add') {
+    await prisma.userRoleAssignment.create({ data: { userId: user.id, roleId: roleRecord.id } });
+  } else {
+    await prisma.userRoleAssignment.deleteMany({
+      where: { userId: user.id, roleId: roleRecord.id },
+    });
+  }
+
+  const updated = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { roleAssignments: { include: { role: true } } },
+  });
+
+  await writeAuditLog({
+    userId: actor.id,
+    action: AuditAction.ROLE_CHANGE,
+    entityType: 'User',
+    entityId: user.id,
+    oldValue: {
+      role,
+      action: action === 'add' ? 'added' : 'removed',
+      from: user.roleAssignments.map((ra) => ra.role.role),
+    },
+    newValue: {
+      to: updated.roleAssignments.map((ra) => ra.role.role),
+    },
+    ...auditCtx(req),
+  });
+
+  return { roles: updated.roleAssignments.map((ra) => ra.role.role) };
+}
+
+export default { getMyProfile, updateMyProfile, updateUserRole };

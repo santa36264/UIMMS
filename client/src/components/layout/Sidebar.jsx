@@ -4,7 +4,8 @@ import { useAuthStore } from '../../stores/authStore';
 
 export default function Sidebar({ open, onClose }) {
   const roles = useAuthStore((s) => s.user?.roles || []);
-  const groups = NavItemsForRoles(roles);
+  const activeRole = useAuthStore((s) => s.activeRole) || roles[0] || null;
+  const groups = NavItemsForRoles(activeRole ? [activeRole] : roles);
 
   return (
     <>
@@ -16,7 +17,7 @@ export default function Sidebar({ open, onClose }) {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 transform border-r border-slate-200 bg-white transition-transform duration-200 md:static md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 transform border-r border-slate-200 bg-white transition-transform duration-200 md:relative md:h-full md:translate-x-0 md:flex-shrink-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

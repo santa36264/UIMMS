@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
-import { hashPassword, verifyPassword } from '../auth/password.js';
+import env, { isProduction } from '../config/env.js';
+import { hashPassword, verifyPassword, validatePasswordStrength } from '../auth/password.js';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -22,7 +23,10 @@ import {
   auditRefreshSuccess,
   auditRefreshFailure,
   auditTokenReuse,
+  writeAuditLog,
+  AuditAction,
 } from './auditService.js';
+import { sendEmail } from './mailerService.js';
 
 /**
  * Authentication service (security foundation).
@@ -100,6 +104,8 @@ export async function login(email, password, req) {
       lastName: user.lastName,
       email: user.email,
       roles,
+      photoUrl: user.photoUrl,
+      mustChangePassword: !user.passwordChangedAt,
     },
   };
 }
@@ -224,6 +230,8 @@ export async function getUserIdentity(userId) {
       lastName: true,
       email: true,
       isActive: true,
+      photoUrl: true,
+      passwordChangedAt: true,
       roleAssignments: { include: { role: true } },
     },
   });
@@ -238,6 +246,180 @@ export async function getUserIdentity(userId) {
     lastName: user.lastName,
     email: user.email,
     isActive: user.isActive,
+    photoUrl: user.photoUrl,
+    mustChangePassword: !user.passwordChangedAt,
     roles: user.roleAssignments.map((ra) => ra.role.role),
   };
+}
+
+// ============================================================
+// CHANGE PASSWORD (authenticated, self-service)
+// ============================================================
+
+export async function changePassword(userId, currentPassword, newPassword, req) {
+  const prisma = getPrisma();
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AppError('User not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    const errors = validatePasswordStrength(newPassword);
+    if (errors.length) {
+      throw new AppError(errors[0], { status: 422, code: 'VALIDATION_ERROR' });
+    }
+    throw new AppError('Current password is incorrect', { status: 400, code: 'BAD_REQUEST' });
+  }
+
+  const errors = validatePasswordStrength(newPassword);
+  if (errors.length) {
+    throw new AppError(errors[0], { status: 422, code: 'VALIDATION_ERROR' });
+  }
+
+  const sameAsCurrent = await verifyPassword(newPassword, user.passwordHash);
+  if (sameAsCurrent) {
+    throw new AppError('New password must be different from the current password', {
+      status: 422,
+      code: 'VALIDATION_ERROR',
+    });
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash, passwordChangedAt: new Date() },
+  });
+
+  // Force re-authentication on every device: revoke all refresh sessions.
+  await revokeAllForUser(userId);
+
+  await writeAuditLog({
+    userId,
+    action: AuditAction.PASSWORD_CHANGE,
+    entityType: 'User',
+    entityId: userId,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return { success: true };
+}
+
+// ============================================================
+// FORGOT PASSWORD (public, always-200 to prevent enumeration)
+// ============================================================
+
+function hashResetToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+export async function forgotPassword(email, req) {
+  const prisma = getPrisma();
+
+  let resetUrl = null;
+
+  const existing = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, isActive: true, firstName: true, lastName: true },
+  });
+
+  if (existing && existing.isActive) {
+    // Invalidate previously issued, still-unused tokens for this user.
+    await prisma.passwordResetToken.deleteMany({
+      where: { userId: existing.id, usedAt: null },
+    });
+
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + env.RESET_TOKEN_TTL_MS);
+    await prisma.passwordResetToken.create({
+      data: { userId: existing.id, tokenHash: hashResetToken(token), expiresAt },
+    });
+
+    resetUrl = `${env.FRONTEND_URL}/reset-password?token=${token}`;
+
+    await sendEmail({
+      to: email,
+      subject: 'Reset your UIMMS password',
+      html: `<p>Hello ${existing.firstName},<br/>Use the link below to reset your password (valid for 1 hour):</p><p><a href="${resetUrl}">Reset password</a></p><p>If you did not request this, you can ignore this message.</p>`,
+    });
+
+    await writeAuditLog({
+      userId: existing.id,
+      action: AuditAction.PASSWORD_RESET_REQUESTED,
+      entityType: 'User',
+      entityId: existing.id,
+      ipAddress: req?.ip,
+      userAgent: req?.headers?.['user-agent'],
+    });
+  }
+
+  // Production responses never reveal whether the account exists; in development
+  // the link is echoed back to make the flow usable without an SMTP host.
+  return { message: 'If that account exists, a reset link has been sent.', resetUrl };
+}
+
+export function shouldEchoResetLink() {
+  return !isProduction;
+}
+
+// ============================================================
+// RESET PASSWORD (public, token-gated)
+// ============================================================
+
+export async function resetPassword(token, newPassword, req) {
+  const prisma = getPrisma();
+
+  const errors = validatePasswordStrength(newPassword);
+  if (errors.length) {
+    throw new AppError(errors[0], { status: 422, code: 'VALIDATION_ERROR' });
+  }
+
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash: hashResetToken(token) },
+    include: { user: { select: { id: true, isActive: true, passwordHash: true } } },
+  });
+  if (!record || record.usedAt) {
+    throw new AppError('Reset token is invalid or has already been used', { status: 400, code: 'BAD_REQUEST' });
+  }
+  if (record.expiresAt <= new Date()) {
+    throw new AppError('Reset token has expired', { status: 400, code: 'BAD_REQUEST' });
+  }
+  if (!record.user.isActive) {
+    throw new AppError('Account is not active', { status: 401, code: 'UNAUTHORIZED' });
+  }
+
+  const sameAsOld = await verifyPassword(newPassword, record.user.passwordHash);
+  if (sameAsOld) {
+    throw new AppError('New password must be different from the previous one', {
+      status: 422,
+      code: 'VALIDATION_ERROR',
+    });
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: record.userId },
+      data: { passwordHash, passwordChangedAt: new Date() },
+    }),
+    prisma.passwordResetToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() },
+    }),
+  ]);
+
+  await revokeAllForUser(record.userId);
+
+  await writeAuditLog({
+    userId: record.userId,
+    action: AuditAction.PASSWORD_RESET_COMPLETED,
+    entityType: 'User',
+    entityId: record.userId,
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return { success: true };
 }

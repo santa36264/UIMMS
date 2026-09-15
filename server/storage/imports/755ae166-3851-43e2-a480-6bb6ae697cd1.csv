@@ -1,0 +1,3 @@
+firstName,lastName,email,studentId,departmentCode,programName,academicLevel,gender,phone
+Alpha,Temp,alpha.temp805362@uimms.edu,I805362-01,CE,Bachelor of Science,YEAR_1,MALE,+90 111
+Beta,Temp,beta.temp805362@uimms.edu,I805362-02,se,Electrical Engineering,year 2,FEMALE,+90 222

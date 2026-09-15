@@ -163,6 +163,9 @@ async function main() {
         email,
         passwordHash,
         isActive: true,
+        // Seed accounts are pre-set passwords, so they are NOT forced to change
+        // their password on first login (mustChangePassword = false).
+        passwordChangedAt: new Date(),
         roleAssignments: {
           create: { role: { connect: { role } } },
         },

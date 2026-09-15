@@ -23,4 +23,18 @@ export async function updateMe(req, res, next) {
   }
 }
 
-export default { me, updateMe };
+export async function updateRole(req, res, next) {
+  try {
+    const result = await userService.updateUserRole(
+      req.params.id,
+      req.body,
+      req.user,
+      req
+    );
+    return success(res, { message: 'User role updated', data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export default { me, updateMe, updateRole };

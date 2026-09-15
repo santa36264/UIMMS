@@ -175,6 +175,10 @@ export function NavItemsForRoles(roles) {
     governanceItems.push({ to: '/grade-configurations', label: 'Grade Configurations', icon: Icons.grade });
     governanceItems.push({ to: '/audit-logs', label: 'Audit Logs', icon: Icons.report });
   }
+  if (has('COORDINATOR')) {
+    governanceItems.push({ to: '/departments', label: 'Departments', icon: Icons.building });
+    governanceItems.push({ to: '/imports', label: 'Bulk Import', icon: Icons.users });
+  }
   if (governanceItems.length) groups.push({ label: 'Governance', items: governanceItems });
 
   groups.push({

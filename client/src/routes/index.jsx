@@ -2,6 +2,9 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import MainLayout from '../layouts/MainLayout.jsx';
 import AuthLayout from '../layouts/AuthLayout.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
+import ForgotPasswordPage from '../pages/ForgotPasswordPage.jsx';
+import ResetPasswordPage from '../pages/ResetPasswordPage.jsx';
+import ChangePasswordPage from '../pages/ChangePasswordPage.jsx';
 import VerifyPage from '../pages/VerifyPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
 import ProfilePage from '../pages/ProfilePage.jsx';
@@ -37,6 +40,8 @@ import FinalResultDetailPage from '../features/finalResults/FinalResultDetailPag
 import MonitoringPage from '../features/monitoring/MonitoringPage.jsx';
 import GradeConfigurationsPage from '../features/gradeConfigurations/GradeConfigurationsPage.jsx';
 import AuditLogsPage from '../features/auditLogs/AuditLogsPage.jsx';
+import DepartmentsPage from '../features/departments/DepartmentsPage.jsx';
+import ImportPage from '../features/imports/ImportPage.jsx';
 
 import MyPlacementPage from '../features/student/MyPlacementPage.jsx';
 import SupportLetterPage from '../features/student/SupportLetterPage.jsx';
@@ -67,6 +72,14 @@ const router = createBrowserRouter(
         element: <PublicOnly><LoginPage /></PublicOnly>,
       },
       {
+        path: '/forgot-password',
+        element: <PublicOnly><ForgotPasswordPage /></PublicOnly>,
+      },
+      {
+        path: '/reset-password',
+        element: <PublicOnly><ResetPasswordPage /></PublicOnly>,
+      },
+      {
         path: '/verify/:code',
         element: <PublicOnly><VerifyPage /></PublicOnly>,
       },
@@ -77,6 +90,7 @@ const router = createBrowserRouter(
     children: [
       { path: '/dashboard', element: <DashboardPage /> },
       { path: '/profile', element: <ProfilePage /> },
+      { path: '/change-password', element: <ChangePasswordPage /> },
       { path: '/notifications', element: <NotificationsPage /> },
 
       {
@@ -132,6 +146,8 @@ const router = createBrowserRouter(
       { path: '/monitoring', element: <RequireRole roles={MANAGER_ROLES}><MonitoringPage /></RequireRole> },
       { path: '/grade-configurations', element: <RequireRole roles={MANAGER_ROLES}><GradeConfigurationsPage /></RequireRole> },
       { path: '/audit-logs', element: <RequireRole roles={MANAGER_ROLES}><AuditLogsPage /></RequireRole> },
+      { path: '/departments', element: <RequireRole roles={['COORDINATOR']}><DepartmentsPage /></RequireRole> },
+      { path: '/imports', element: <RequireRole roles={['COORDINATOR']}><ImportPage /></RequireRole> },
 
       { path: '/student/my-placement', element: <RequireRole roles={['STUDENT']}><MyPlacementPage /></RequireRole> },
       { path: '/student/support-letter', element: <RequireRole roles={['STUDENT']}><SupportLetterPage /></RequireRole> },

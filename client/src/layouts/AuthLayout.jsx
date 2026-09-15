@@ -21,7 +21,7 @@ export default function AuthLayout() {
           <Outlet />
         </main>
         <footer className="mt-6 text-center text-xs text-indigo-200">
-          UIMMS &middot; Placement, monitoring &amp; assessment
+          UIMMS &middot; Placement, monitoring &amp; assessment &copy; All right reserved 
         </footer>
       </div>
       <ToastContainer />

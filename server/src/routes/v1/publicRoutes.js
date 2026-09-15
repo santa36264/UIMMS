@@ -8,6 +8,7 @@ import {
   tokenParamsSchema,
   submitMagicLinkEvaluationSchema,
 } from '../../validators/magicLinkValidators.js';
+import { servePhotoFile } from '../../services/photoService.js';
 
 /**
  * /api/v1/public
@@ -18,6 +19,7 @@ import {
  *   GET  /public/support-letters/:verificationCode     PUBLIC  verify support letter
  *   GET  /public/company-evaluations/:token            PUBLIC  token-bound eval form
  *   POST /public/company-evaluations/:token            PUBLIC  token-bound eval submit
+ *   GET  /public/profile-photos/:filename              PUBLIC  capability-style photo (random name)
  */
 const router = Router();
 
@@ -42,5 +44,9 @@ router.post(
   validate(submitMagicLinkEvaluationSchema),
   magicLinkController.submit
 );
+
+router.get('/profile-photos/:filename', publicVerificationLimiter, (req, res, next) => {
+  servePhotoFile(req.params.filename, req, res).catch(next);
+});
 
 export default router;

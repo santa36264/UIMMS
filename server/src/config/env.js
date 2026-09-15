@@ -53,6 +53,26 @@ const env = {
   MAX_FILE_SIZE_BYTES: intOr(process.env.MAX_FILE_SIZE_BYTES, 10 * 1024 * 1024),
   // Uploaded document storage directory (outside public/web roots).
   DOCUMENTS_DIR: process.env.DOCUMENTS_DIR || path.resolve(__dirname, '../../storage/documents'),
+  // Profile photo storage + limits (outside web roots).
+  PHOTO_DIR: process.env.PHOTO_DIR || path.resolve(__dirname, '../../storage/profile-photos'),
+  PHOTO_MAX_BYTES: intOr(process.env.PHOTO_MAX_BYTES, 2 * 1024 * 1024),
+  // Bulk-import uploads (Phase 4).
+  IMPORT_DIR: process.env.IMPORT_DIR || path.resolve(__dirname, '../../storage/imports'),
+  IMPORT_MAX_BYTES: intOr(process.env.IMPORT_MAX_BYTES, 15 * 1024 * 1024),
+  IMPORT_MAX_ROWS: intOr(process.env.IMPORT_MAX_ROWS, 5000),
+  // Password reset link lifetime (milliseconds).
+  RESET_TOKEN_TTL_MS: intOr(process.env.RESET_TOKEN_TTL_MS, 60 * 60 * 1000),
+  // Outbound mail (optional). When no host is configured, reset links are
+  // delivered through server-side logging (dev) and returned directly in
+  // development responses — production always requires SMTP configuration.
+  MAIL: {
+    HOST: process.env.MAIL_HOST || '',
+    PORT: intOr(process.env.MAIL_PORT, 587),
+    SECURE: boolOr(process.env.MAIL_SECURE, false),
+    USER: process.env.MAIL_USER || '',
+    PASS: process.env.MAIL_PASS || '',
+    FROM: process.env.MAIL_FROM || 'UIMMS <no-reply@uimms.invalid>',
+  },
   // Magic-link evaluation token lifetime (operational, configurable; hours).
   EVALUATION_TOKEN_TTL_HOURS: intOr(process.env.EVALUATION_TOKEN_TTL_HOURS, 168),
 };

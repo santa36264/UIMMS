@@ -732,7 +732,12 @@ function ResultTab({ placementId, isManager }) {
     try {
       setData(await getFinalResultByPlacement(placementId));
     } catch (err) {
-      setError(getErrorMessage(err));
+      // 404 means no final result has been calculated yet — treat as empty, not an error
+      if (err?.response?.status === 404) {
+        setData(null);
+      } else {
+        setError(getErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -748,6 +753,7 @@ function ResultTab({ placementId, isManager }) {
   const calculate = async () => {
     setBusy(true);
     try {
+      await calculateFinalResult(placementId);
       toastSuccess('Result calculated');
       await load();
     } catch (err) {

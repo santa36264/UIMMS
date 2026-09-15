@@ -1,0 +1,922 @@
+========================================================================
+UIMMS — COMPLETE SYSTEM ANALYSIS
+University Internship Management and Monitoring System
+========================================================================
+
+STACK:
+  Backend  : Node.js + Express + Prisma ORM + MySQL
+  Frontend : React 18 + Vite + Tailwind CSS + Zustand + Axios
+  Auth     : JWT (HS256 access tokens + SHA-256-hashed refresh sessions)
+  Scope    : One university, five roles, full internship lifecycle
+
+========================================================================
+SECTION 1 — SYSTEM PURPOSE
+========================================================================
+
+UIMMS manages the entire lifecycle of a university student's internship:
+from finding an organization and requesting a placement, through company
+acceptance, daily logbook, weekly reports, academic supervision visits,
+company and academic evaluations, an oral defense session, and finally
+a calculated and approved final grade.
+
+The system serves five distinct actors: Student, Company Supervisor,
+Academic Supervisor, Internship Coordinator, and Head of Department.
+Each actor has a role-scoped view of the same shared data. All
+authorization is enforced server-side — the frontend is UX only.
+
+========================================================================
+SECTION 2 — THE FIVE ACTORS
+========================================================================
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2.1  STUDENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Represents the university student who needs an internship placement.
+Only ever sees their own data — cannot access another student's records.
+
+What they can do:
+  - Browse the organization directory and published opportunities
+  - Submit a placement request for a self-found organization
+    (DRAFT → SUBMITTED → reviewed by Coordinator)
+  - Cancel or withdraw their own request
+  - View their current and historical placements (status, timeline)
+  - Submit and resubmit company acceptance documents
+  - Write daily logbook entries (create, edit, delete own DRAFT entries)
+  - Create, edit, and submit weekly reports
+  - View their own attendance records (read-only)
+  - Upload placement documents (acceptance letter, host agreement, etc.)
+  - View and download their support letter (QR-verifiable)
+  - View evaluation status (company eval, academic eval, final result)
+  - Submit their final internship report
+  - View and read their own notifications
+  - Edit their own profile (firstName, lastName, phone)
+
+What they cannot do:
+  - Approve their own acceptance or activate their own placement
+  - Edit another student's records
+  - View coordinator/management data
+  - Record another student's attendance
+
+Sidebar navigation (STUDENT):
+  Overview    :  Dashboard
+  Placement   :  Placement Requests | My Placements
+  People      :  Opportunities
+  Logbook     :  Logbook | Weekly Reports | Attendance
+  Assessment  :  Final Results
+  Student     :  My Placement | Documents | Support Letter |
+                  Evaluation Status | Final Report
+  Account     :  Profile | Notifications
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2.2  COMPANY SUPERVISOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+A supervisor employed at a host organization. One account can supervise
+many UIMMS students across academic years. Scope is locked to students
+in their organization's placements only.
+
+What they can do:
+  - View their own profile and organization details
+  - View the list of UIMMS students assigned to their placements
+  - View their supervised placements in detail
+  - Submit or resubmit company acceptance information for a placement
+  - Review, approve, or return student weekly reports
+  - Record and update attendance for supervised students
+  - Create, update, and submit company evaluations (DRAFT → SUBMITTED)
+  - Alternatively complete evaluations via a secure magic-link token
+    (no system account needed for this path)
+  - Browse published internship opportunities
+  - Manage own profile and read their notifications
+
+What they cannot do:
+  - Create or manage organizations or other supervisor accounts
+  - Activate a placement (that belongs to the Coordinator)
+  - Access students from other organizations
+  - View academic supervisor assignments or grades
+
+Sidebar navigation (COMPANY_SUPERVISOR):
+  Overview    :  Dashboard
+  Placement   :  Placements
+  People      :  My Students | Opportunities
+  Logbook     :  Weekly Reports | Attendance
+  Assessment  :  Evaluations
+  Account     :  Profile | Notifications
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2.3  ACADEMIC SUPERVISOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+A university staff member who monitors the academic quality of
+internships. Can only access placements where they have an APPROVED
+SupervisorAssignment.
+
+What they can do:
+  - View their list of active assignments (/supervisor-assignments/me)
+  - View placement details for assigned students
+  - Record physical/phone/online/other supervision visits
+  - Review student logbook entries and weekly reports
+  - Approve or return weekly reports
+  - Record and update attendance for assigned students
+  - Create, update, and submit academic evaluations (DRAFT → SUBMITTED)
+  - View and participate in defense sessions as a panel member
+  - Contribute defense scores as a panel member
+  - Review and update final reports for assigned students
+  - Manage own profile and notifications
+
+What they cannot do:
+  - Approve supervisor assignments (that is HOD's job)
+  - Access placements not assigned to them
+  - Create organizations or manage company supervisors
+
+Sidebar navigation (ACADEMIC_SUPERVISOR):
+  Overview    :  Dashboard
+  Placement   :  Placements
+  People      :  My Assignments
+  Logbook     :  Weekly Reports | Supervision Visits | Attendance
+  Assessment  :  Evaluations | Defense Sessions
+  Account     :  Profile | Notifications
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2.4  COORDINATOR (Internship Coordinator)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The operational manager of the internship program. Has the broadest
+access — manages organizations, drives all placement lifecycle
+transitions, and coordinates the assignment process.
+
+What they can do:
+  Organizations & Companies:
+    - Create, update, and deactivate organizations
+    - Manage organization contacts
+    - Create and manage company supervisor accounts
+    - Create, update internship opportunities
+  Placements:
+    - Review and approve/reject student placement requests
+    - Create placements directly or from approved requests
+    - Drive all placement status transitions
+    - Generate support letters (PDF with QR code)
+    - Review, verify, reject, and activate company acceptance submissions
+    - View all acceptance submissions list
+  Supervision:
+    - Propose academic supervisor assignments
+    - Propose supervisor reassignments
+    - View supervisor workload
+  HOD Management:
+    - Create HOD user accounts and assign departments
+    - Update and activate/deactivate HOD profiles
+      (ONLY the Coordinator manages HOD profiles — not HOD themselves)
+  Progress & Assessment:
+    - Record and update attendance
+    - Mark evaluations as REVIEWED → PUBLISHED
+    - Generate magic-link evaluation tokens for company supervisors
+    - Create and manage defense sessions (panel, scoring)
+    - Calculate and recalculate final results
+    - Review/approve final reports
+  Governance:
+    - Manage grade configurations (company/academic/defense weights)
+    - View and export audit logs
+    - View all analytics dashboards
+  General:
+    - All catalog reads (departments, academic years, semesters)
+    - View and manage notifications
+
+Sidebar navigation (COORDINATOR):
+  Overview    :  Dashboard
+  Placement   :  Placement Requests | Placements | Acceptances
+  People      :  Organizations | Company Supervisors | Opportunities |
+                  Supervisor Assignments | Department Heads
+  Logbook     :  Weekly Reports | Attendance
+  Assessment  :  Evaluations | Defense Sessions | Final Results
+  Governance  :  Monitoring | Grade Configurations | Audit Logs
+  Account     :  Profile | Notifications
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2.5  HOD (Head of Department)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Provides departmental oversight and is the approval authority for
+supervisor assignment proposals. Department scope is enforced
+server-side via HodProfile.departmentId — cannot access another
+department's data.
+
+What they can do:
+  - Review and APPROVE / REJECT / ADJUST academic supervisor assignment
+    proposals for their own department
+  - All the same organization and placement management as COORDINATOR
+    (create, update, drive lifecycle transitions, generate support letters)
+  - Manage company supervisors and opportunities
+  - Drive full placement status lifecycle
+  - Record and update attendance
+  - Manage defense sessions (create, panel, scoring)
+  - Approve/reject evaluations
+  - Calculate final results
+  - View analytics (department-scoped)
+  - View and export audit logs (department-scoped)
+  - Manage grade configurations
+  - Review/approve final reports
+
+What they CANNOT do that COORDINATOR can:
+  - Create/manage HOD profiles (strictly COORDINATOR-only)
+
+Sidebar navigation (HOD):
+  Overview    :  Dashboard
+  Placement   :  Placement Requests | Placements
+  People      :  Organizations | Company Supervisors | Opportunities |
+                  Supervisor Assignments
+  Logbook     :  Weekly Reports | Attendance
+  Assessment  :  Evaluations | Defense Sessions | Final Results
+  Governance  :  Monitoring | Grade Configurations | Audit Logs
+  Account     :  Profile | Notifications
+
+========================================================================
+SECTION 3 — COMPLETE REST API CATALOG
+========================================================================
+
+Base path: /api/v1/
+Auth levels: PUBLIC=no token | AUTHENTICATED=any valid token |
+             role names = token + that role required
+
+─────────────────────────────────────────
+3.1  HEALTH & AUTHENTICATION
+─────────────────────────────────────────
+Method  Path                        Auth           Purpose
+GET     /health                     PUBLIC         Server health check
+POST    /auth/login                 PUBLIC*        Login (email+password)
+POST    /auth/refresh               PUBLIC*        Rotate refresh token
+POST    /auth/logout                AUTHENTICATED  Revoke refresh session
+GET     /auth/me                    AUTHENTICATED  Current user + roles
+
+(*) Rate-limited endpoints
+
+─────────────────────────────────────────
+3.2  PUBLIC (no login required)
+─────────────────────────────────────────
+Method  Path                                    Auth    Purpose
+GET     /public/support-letters/:code           PUBLIC  Verify letter by QR token
+GET     /public/company-evaluations/:token      PUBLIC  Load magic-link eval form
+POST    /public/company-evaluations/:token      PUBLIC  Submit magic-link evaluation
+
+─────────────────────────────────────────
+3.3  USER PROFILE
+─────────────────────────────────────────
+Method  Path         Auth           Purpose
+GET     /users/me    AUTHENTICATED  Get own profile
+PATCH   /users/me    AUTHENTICATED  Update firstName, lastName, phone
+
+─────────────────────────────────────────
+3.4  CATALOGS (read-only reference data)
+─────────────────────────────────────────
+Method  Path                      Auth           Purpose
+GET     /departments              AUTHENTICATED  List departments
+GET     /academic-years           AUTHENTICATED  List academic years
+GET     /semesters                AUTHENTICATED  List semesters
+(also accessible via /catalogs/departments etc.)
+
+─────────────────────────────────────────
+3.5  ORGANIZATIONS
+─────────────────────────────────────────
+Method  Path                                       Auth              Purpose
+GET     /organizations                             AUTHENTICATED     List / search orgs
+GET     /organizations/:id                         AUTHENTICATED     Org detail
+POST    /organizations                             COORDINATOR, HOD  Create org
+PATCH   /organizations/:id                         COORDINATOR, HOD  Update / deactivate
+GET     /organizations/:id/contacts                AUTHENTICATED     List contacts
+POST    /organizations/:id/contacts                COORDINATOR, HOD  Add contact
+PATCH   /organizations/:id/contacts/:contactId     COORDINATOR, HOD  Update contact
+
+─────────────────────────────────────────
+3.6  COMPANY SUPERVISORS
+─────────────────────────────────────────
+Method  Path                              Auth                  Purpose
+GET     /company-supervisors/me           COMPANY_SUPERVISOR    Own profile
+GET     /company-supervisors/me/students  COMPANY_SUPERVISOR    Supervised students
+GET     /company-supervisors/me/placements COMPANY_SUPERVISOR   Own placements
+GET     /company-supervisors              COORDINATOR, HOD      List all
+GET     /company-supervisors/:id          COORDINATOR, HOD      Get by ID
+POST    /company-supervisors              COORDINATOR, HOD      Create account + profile
+PATCH   /company-supervisors/:id          COORDINATOR, HOD      Update
+PATCH   /company-supervisors/:id/status   COORDINATOR, HOD      Activate / deactivate
+
+─────────────────────────────────────────
+3.7  PLACEMENT REQUESTS
+─────────────────────────────────────────
+Method  Path                                Auth                       Purpose
+POST    /placement-requests                 STUDENT                    Create DRAFT request
+GET     /placement-requests                 STUDENT(own)/COORD,HOD     List requests
+GET     /placement-requests/:id             STUDENT(own)/COORD,HOD     Get detail
+PATCH   /placement-requests/:id             STUDENT(own DRAFT)         Edit fields
+POST    /placement-requests/:id/submit      STUDENT                    DRAFT → SUBMITTED
+POST    /placement-requests/:id/cancel      STUDENT / COORD, HOD       Cancel
+POST    /placement-requests/:id/start-review COORDINATOR, HOD          → UNDER_REVIEW
+POST    /placement-requests/:id/approve     COORDINATOR, HOD           → APPROVED
+POST    /placement-requests/:id/reject      COORDINATOR, HOD           → REJECTED
+
+─────────────────────────────────────────
+3.8  PLACEMENTS
+─────────────────────────────────────────
+Method  Path                          Auth                         Purpose
+GET     /placements                   AUTHENTICATED (scope)        List placements
+GET     /placements/:id               AUTHENTICATED (scope)        Placement detail
+POST    /placements                   COORDINATOR, HOD             Create directly
+POST    /placements/from-request      COORDINATOR, HOD             Create from request
+PATCH   /placements/:id               COORDINATOR, HOD             Update fields
+POST    /placements/:id/status        COORDINATOR, HOD             Controlled transition
+GET     /placements/:id/status-history AUTHENTICATED               Status history log
+
+─────────────────────────────────────────
+3.9  SUPPORT LETTERS
+─────────────────────────────────────────
+Method  Path                                  Auth               Purpose
+POST    /placements/:id/support-letter        COORDINATOR, HOD   Generate letter + PDF
+GET     /placements/:id/support-letter        AUTHENTICATED      Get letter metadata
+GET     /placements/:id/support-letter/download AUTHENTICATED    Download PDF
+
+─────────────────────────────────────────
+3.10  COMPANY ACCEPTANCE
+─────────────────────────────────────────
+Method  Path                                         Auth                          Purpose
+GET     /placements/acceptance-submissions           COORDINATOR                   List all submissions
+GET     /placements/:id/acceptance/status            AUTHENTICATED                 Quick status check
+GET     /placements/:id/acceptance                   AUTHENTICATED                 Get acceptance record
+GET     /placements/:id/acceptance/detail            COORDINATOR                   Full detail
+POST    /placements/:id/acceptance                   STUDENT, COMPANY_SUPERVISOR   Submit acceptance
+POST    /placements/:id/acceptance/resubmit          STUDENT, COMPANY_SUPERVISOR   Resubmit after rejection
+POST    /placements/:id/acceptance/review            COORDINATOR                   → UNDER_REVIEW
+POST    /placements/:id/acceptance/verify            COORDINATOR                   Verify acceptance
+POST    /placements/:id/acceptance/reject            COORDINATOR                   Reject acceptance
+POST    /placements/:id/acceptance/activate          COORDINATOR                   Activate placement
+
+─────────────────────────────────────────
+3.11  SUPERVISOR ASSIGNMENTS
+─────────────────────────────────────────
+Method  Path                                          Auth                   Purpose
+GET     /supervisor-assignments/me                    ACADEMIC_SUPERVISOR    Own assignments
+GET     /supervisor-assignments/eligible-supervisors  COORDINATOR, HOD       Eligible supervisors + workload
+GET     /supervisor-assignments/workload              COORDINATOR, HOD       Workload per supervisor
+GET     /supervisor-assignments                       COORDINATOR, HOD       List all proposals
+GET     /supervisor-assignments/:id                   COORDINATOR, HOD       Get detail
+POST    /supervisor-assignments                       COORDINATOR            Propose assignment
+POST    /supervisor-assignments/:id/reassign          COORDINATOR            Propose reassignment
+POST    /supervisor-assignments/:id/approve           HOD                    Approve (dept-scoped)
+POST    /supervisor-assignments/:id/reject            HOD                    Reject (dept-scoped)
+POST    /supervisor-assignments/:id/adjust            HOD                    Change supervisor (dept-scoped)
+GET     /placements/:id/supervisor-assignment         STUDENT                View own assigned supervisor
+
+─────────────────────────────────────────
+3.12  HOD PROFILES
+─────────────────────────────────────────
+Method  Path                        Auth          Purpose
+GET     /hod-profiles               COORDINATOR   List HOD profiles
+GET     /hod-profiles/:id           COORDINATOR   Get profile
+POST    /hod-profiles               COORDINATOR   Create HOD user + profile
+PATCH   /hod-profiles/:id           COORDINATOR   Update department assignment
+PATCH   /hod-profiles/:id/status    COORDINATOR   Activate / deactivate
+
+─────────────────────────────────────────
+3.13  DAILY ACTIVITIES / LOGBOOK
+─────────────────────────────────────────
+Method  Path                        Auth                   Purpose
+GET     /daily-activities           AUTHENTICATED (scope)  List activities
+GET     /daily-activities/:id       AUTHENTICATED          Get one
+POST    /daily-activities           STUDENT                Create entry
+PATCH   /daily-activities/:id       STUDENT (own DRAFT)    Edit
+DELETE  /daily-activities/:id       STUDENT (own DRAFT)    Delete
+
+─────────────────────────────────────────
+3.14  WEEKLY REPORTS
+─────────────────────────────────────────
+Method  Path                           Auth                         Purpose
+GET     /weekly-reports                AUTHENTICATED (scope)        List reports
+GET     /weekly-reports/:id            AUTHENTICATED                Get one
+POST    /weekly-reports                STUDENT                      Create DRAFT
+PATCH   /weekly-reports/:id            STUDENT (own DRAFT)          Edit
+POST    /weekly-reports/:id/submit     STUDENT                      → SUBMITTED
+POST    /weekly-reports/:id/approve    COMPANY_SUPERVISOR           → APPROVED
+POST    /weekly-reports/:id/return     COMPANY_SUPERVISOR           → RETURNED + reason
+
+─────────────────────────────────────────
+3.15  SUPERVISION VISITS
+─────────────────────────────────────────
+Method  Path                     Auth                         Purpose
+GET     /supervision-visits      AUTHENTICATED (scope)        List visits
+GET     /supervision-visits/:id  AUTHENTICATED                Get one
+POST    /supervision-visits      ACADEMIC_SUPERVISOR          Record visit
+PATCH   /supervision-visits/:id  ACADEMIC_SUPERVISOR (own)    Update
+
+─────────────────────────────────────────
+3.16  ATTENDANCE
+─────────────────────────────────────────
+Method  Path              Auth                                        Purpose
+GET     /attendance       AUTHENTICATED (scope)                       List records
+GET     /attendance/:id   AUTHENTICATED                               Get one
+POST    /attendance       COORDINATOR, HOD, COMPANY_SUPERVISOR, AS    Record attendance
+PATCH   /attendance/:id   COORDINATOR, HOD, COMPANY_SUPERVISOR, AS    Update record
+
+─────────────────────────────────────────
+3.17  INTERNSHIP PROGRESS
+─────────────────────────────────────────
+Method  Path                                   Auth                  Purpose
+GET     /internship-progress/:placementId      AUTHENTICATED (scope) Progress summary
+
+─────────────────────────────────────────
+3.18  EVALUATION TEMPLATES
+─────────────────────────────────────────
+Method  Path                        Auth           Purpose
+GET     /evaluation-templates       AUTHENTICATED  List active templates
+GET     /evaluation-templates/:id   AUTHENTICATED  Get template + criteria
+
+─────────────────────────────────────────
+3.19  EVALUATIONS
+─────────────────────────────────────────
+Method  Path                        Auth                            Purpose
+GET     /evaluations                AUTHENTICATED (scope)           List evaluations
+GET     /evaluations/:id            AUTHENTICATED (scope)           Get one
+POST    /evaluations                COMPANY_SUPERVISOR, ACAD_SUPER  Create (DRAFT)
+PATCH   /evaluations/:id            COMPANY_SUPERVISOR, ACAD_SUPER  Update DRAFT
+POST    /evaluations/:id/submit     COMPANY_SUPERVISOR, ACAD_SUPER  → SUBMITTED
+POST    /evaluations/:id/review     COORDINATOR                     → REVIEWED
+POST    /evaluations/:id/publish    COORDINATOR                     → PUBLISHED
+
+─────────────────────────────────────────
+3.20  DEFENSE SESSIONS
+─────────────────────────────────────────
+Method  Path                                          Auth               Purpose
+GET     /defense-sessions                             AUTHENTICATED      List sessions
+GET     /defense-sessions/:id                         AUTHENTICATED      Get session
+POST    /defense-sessions                             COORDINATOR, HOD   Create session
+PATCH   /defense-sessions/:id                         COORDINATOR, HOD   Update metadata
+POST    /defense-sessions/:id/start                   COORDINATOR, HOD   → IN_PROGRESS
+POST    /defense-sessions/:id/complete                COORDINATOR, HOD   → COMPLETED
+POST    /defense-sessions/:id/cancel                  COORDINATOR, HOD   → CANCELLED
+GET     /defense-sessions/:id/panel-members           AUTHENTICATED      List panel
+POST    /defense-sessions/:id/panel-members           COORDINATOR, HOD   Add panel member
+DELETE  /defense-sessions/:id/panel-members/:memberId COORDINATOR, HOD   Remove member
+GET     /defense-sessions/:id/scores                  AUTHENTICATED      List scores
+POST    /defense-sessions/:id/scores                  panel member*      Record score
+PATCH   /defense-sessions/:id/scores/:scoreId         own member*        Update score
+
+(*) Any authenticated user; service verifies actual panel membership
+
+─────────────────────────────────────────
+3.21  FINAL RESULTS
+─────────────────────────────────────────
+Method  Path                                    Auth               Purpose
+GET     /final-results                          AUTHENTICATED      List (role-scoped)
+GET     /final-results/config                   COORDINATOR, HOD   Active grade config
+GET     /final-results/:id                      AUTHENTICATED      Get one
+GET     /placements/:id/final-result            AUTHENTICATED      Get by placement
+POST    /placements/:id/final-result/calculate  COORDINATOR, HOD   Calculate / recalculate
+
+─────────────────────────────────────────
+3.22  NOTIFICATIONS
+─────────────────────────────────────────
+Method  Path                        Auth           Purpose
+GET     /notifications              AUTHENTICATED  Own notifications (paginated)
+GET     /notifications/:id          AUTHENTICATED  Get one
+PATCH   /notifications/read-all     AUTHENTICATED  Mark all read
+PATCH   /notifications/:id/read     AUTHENTICATED  Mark one read
+
+─────────────────────────────────────────
+3.23  DOCUMENTS
+─────────────────────────────────────────
+Method  Path                        Auth                  Purpose
+GET     /placements/:id/documents   AUTHENTICATED (scope)  List placement docs
+POST    /placements/:id/documents   AUTHENTICATED (scope)  Upload (multipart)
+GET     /documents/:id              AUTHENTICATED (scope)  Metadata
+GET     /documents/:id/file         AUTHENTICATED (scope)  Download file (stream)
+PATCH   /documents/:id              COORDINATOR, HOD       Verify / reject
+
+─────────────────────────────────────────
+3.24  FINAL REPORTS
+─────────────────────────────────────────
+Method  Path                           Auth                           Purpose
+GET     /placements/:id/final-report   AUTHENTICATED (scope)          Get report
+POST    /placements/:id/final-report   STUDENT (own)                  Submit report
+PATCH   /final-reports/:id             STUDENT(draft) / COORD,HOD,AS  Review / update
+
+─────────────────────────────────────────
+3.25  GRADE CONFIGURATIONS
+─────────────────────────────────────────
+Method  Path                           Auth               Purpose
+GET     /grade-configurations          COORDINATOR, HOD   List all configs
+GET     /grade-configurations/current  COORDINATOR, HOD   Active config
+GET     /grade-configurations/:id      COORDINATOR, HOD   Get by ID
+POST    /grade-configurations          COORDINATOR, HOD   Create
+PATCH   /grade-configurations/:id      COORDINATOR, HOD   Update / toggle active
+
+─────────────────────────────────────────
+3.26  OPPORTUNITIES
+─────────────────────────────────────────
+Method  Path                Auth           Purpose
+GET     /opportunities      AUTHENTICATED  Browse all opportunities
+GET     /opportunities/:id  AUTHENTICATED  Get detail
+POST    /opportunities      service-gated  Create (COORD, HOD, CS own org)
+PATCH   /opportunities/:id  service-gated  Update (org-scoped)
+
+─────────────────────────────────────────
+3.27  ANALYTICS
+─────────────────────────────────────────
+Method  Path                       Auth               Purpose
+GET     /analytics/placements      COORDINATOR, HOD   Counts by status
+GET     /analytics/organizations   COORDINATOR, HOD   Top orgs by placement
+GET     /analytics/supervisors     COORDINATOR, HOD   Supervisor workload
+GET     /analytics/departments     COORDINATOR, HOD   Placements per department
+GET     /analytics/completion      COORDINATOR, HOD   Active/completed + rate
+GET     /analytics/grades          COORDINATOR, HOD   Grade distribution + pass rate
+
+─────────────────────────────────────────
+3.28  AUDIT LOGS
+─────────────────────────────────────────
+Method  Path              Auth               Purpose
+GET     /audit-logs       COORDINATOR, HOD   List audit entries (dept-scoped HOD)
+GET     /audit-logs/export COORDINATOR, HOD  Export as CSV
+
+─────────────────────────────────────────
+3.29  MAGIC-LINK TOKEN
+─────────────────────────────────────────
+Method  Path                               Auth               Purpose
+POST    /placements/:id/evaluation-tokens  COORDINATOR, HOD   Generate magic-link token
+
+========================================================================
+SECTION 4 — COMPLETE INTERNSHIP LIFECYCLE
+========================================================================
+
+The lifecycle has 12 phases. Every status change is transactional,
+creates an immutable status-history row, and is audited.
+
+PHASE 1 — PLACEMENT REQUEST
+  Student creates PlacementRequest (DRAFT)
+    → edits and submits (SUBMITTED)
+    → Coordinator starts review (UNDER_REVIEW)
+    → Coordinator APPROVES or REJECTS
+      APPROVED: may auto-create a Placement in the same DB transaction
+      REJECTED: request stays historical (never deleted), reason stored
+  Parallel path: Student can cancel (CANCELLED) at DRAFT/SUBMITTED
+                 Student can withdraw (WITHDRAWN) at SUBMITTED/UNDER_REVIEW
+
+PHASE 2 — PLACEMENT CREATION
+  Either created automatically from an approved request:
+    POST /placements/from-request
+    source = STUDENT_FOUND, opportunityId = null
+  Or created directly by Coordinator/HOD:
+    POST /placements
+    source = OPPORTUNITY, linked to an InternshipOpportunity
+  Initial status: DRAFT → REQUESTED (Coordinator drives this)
+
+PHASE 3 — PLACEMENT REVIEW & APPROVAL
+  REQUESTED → UNDER_REVIEW → APPROVED (all Coordinator/HOD)
+  Every transition via POST /placements/:id/status
+
+PHASE 4 — SUPPORT LETTER GENERATION
+  Coordinator/HOD:  POST /placements/:id/support-letter
+  Creates SupportLetter record:
+    - Unique letterNumber
+    - Unique opaque qrToken (SHA-256 resistant to guessing)
+    - PDF generated via PdfService
+    - Document of type SUPPORT_LETTER saved to disk
+  Placement: APPROVED → LETTER_GENERATED
+  Publicly verifiable (no login):
+    GET /public/support-letters/:qrToken
+
+PHASE 5 — COMPANY ACCEPTANCE
+  Student or Company Supervisor:
+    POST /placements/:id/acceptance → status: SUBMITTED
+  Coordinator reviews:
+    POST /placements/:id/acceptance/review  → UNDER_REVIEW
+  Coordinator verifies:
+    POST /placements/:id/acceptance/verify  → VERIFIED
+  Or rejects (student/CS can resubmit):
+    POST /placements/:id/acceptance/reject  → REJECTED
+  Coordinator activates:
+    POST /placements/:id/acceptance/activate → placement → ACTIVE
+  Placement path: LETTER_GENERATED → COMPANY_ACCEPTED → ACTIVE
+
+PHASE 6 — ACADEMIC SUPERVISOR ASSIGNMENT
+  Coordinator proposes:
+    POST /supervisor-assignments → status: PROPOSED
+  HOD approves (department-scoped, enforced via HodProfile):
+    POST /supervisor-assignments/:id/approve → APPROVED
+  Or HOD rejects or adjusts (changes supervisor before approving)
+  Reassignment: old assignment → CANCELLED, new proposal → PROPOSED
+  Student views assigned supervisor:
+    GET /placements/:id/supervisor-assignment
+
+PHASE 7 — ACTIVE INTERNSHIP MONITORING (while ACTIVE)
+  Student:
+    - Daily logbook entries (POST /daily-activities)
+    - Weekly reports (POST /weekly-reports → /submit)
+  Company Supervisor:
+    - Approves or returns weekly reports
+    - Records attendance
+  Academic Supervisor:
+    - Records supervision visits (POST /supervision-visits)
+    - Reviews logbook and weekly reports
+    - Records attendance
+  All parties upload documents via POST /placements/:id/documents
+  Progress summary: GET /internship-progress/:placementId
+
+PHASE 8 — EVALUATION
+  Company evaluation:
+    Option A (account): CS creates DRAFT → updates scores → submits
+    Option B (magic-link): Coordinator generates token
+      POST /placements/:id/evaluation-tokens
+      CS accesses GET /public/company-evaluations/:token
+      CS submits   POST /public/company-evaluations/:token
+  Academic evaluation:
+    Academic Supervisor creates DRAFT → updates scores → submits
+  Coordinator marks REVIEWED → PUBLISHED
+  Scores stored per EvaluationCriterion (unique per evaluation)
+  Score must not exceed criterion.maxScore (enforced server-side)
+
+PHASE 9 — DEFENSE SESSION
+  Coordinator/HOD creates DefenseSession (SCHEDULED)
+    - Assigns academicYearId and departmentId
+    - Adds DefensePanelMember records
+  Session: SCHEDULED → IN_PROGRESS → COMPLETED
+  Each panel member submits DefenseScore records for each student
+  Scores updateable while session is not yet COMPLETED
+
+PHASE 10 — FINAL REPORT
+  Student: POST /placements/:id/final-report (uploads document)
+  Status: SUBMITTED → UNDER_REVIEW → APPROVED
+  Revision loop if REVISION_REQUIRED: student resubmits → UNDER_REVIEW
+  Reviewer: COORDINATOR, HOD, ACADEMIC_SUPERVISOR
+
+PHASE 11 — FINAL RESULT CALCULATION
+  Coordinator/HOD: POST /placements/:id/final-result/calculate
+  Server reads active GradeConfiguration:
+    companyWeight, academicWeight, defenseWeight, minimumPassScore
+    (default seed: 40% / 20% / 40% — configurable, never hard-coded)
+  Aggregates published component scores → FinalResult (CALCULATED)
+    companyScore, academicScore, defenseScore, finalScore, grade
+  Approval chain (NEEDS UNIVERSITY CONFIRMATION):
+    Academic advisor approval → HOD approval → APPROVED → PUBLISHED
+  Recalculation only allowed while status is not APPROVED/PUBLISHED
+
+PHASE 12 — COMPLETION
+  Coordinator sets: POST /placements/:id/status → COMPLETED
+  (sets completedAt timestamp)
+  Alternative terminal statuses:
+    TRANSFERRED — moved to another department/supervisor
+    FAILED       — student failed the internship
+    CANCELLED    — cancelled by coordinator
+    WITHDRAWN    — withdrawn by student
+
+========================================================================
+SECTION 5 — ALL FRONTEND ROUTES
+========================================================================
+
+Route                             Allowed roles                     Component
+─────────────────────────────────────────────────────────────────────────────
+PUBLIC (no auth required):
+  /login                         Public (redirects if logged in)    LoginPage
+  /verify/:code                  Public (redirects if logged in)    VerifyPage
+  /evaluate/company/:token       Public, no auth                    CompanyEvaluationTokenPage
+  *                              Public                             NotFoundPage
+
+AUTHENTICATED (any role):
+  /dashboard                     Any                                DashboardPage
+  /profile                       Any                                ProfilePage
+  /notifications                 Any                                NotificationsPage
+  /opportunities                 Any                                OpportunitiesPage
+
+PLACEMENT (STUDENT, COORDINATOR, HOD):
+  /placement-requests            STUDENT, COORDINATOR, HOD          PlacementRequestsPage
+  /placement-requests/:id        STUDENT, COORDINATOR, HOD          PlacementRequestDetailPage
+
+PLACEMENTS (all roles):
+  /placements                    ALL 5 ROLES                        PlacementsPage
+  /placements/create-from-request COORDINATOR, HOD                  CreatePlacementFromRequestPage
+  /placements/:id                ALL 5 ROLES                        PlacementDetailPage
+
+COORDINATOR-ONLY:
+  /acceptance-submissions        COORDINATOR                        AcceptanceSubmissionsPage
+  /hod-profiles                  COORDINATOR                        HodProfilesPage
+
+MANAGEMENT (COORDINATOR + HOD):
+  /organizations                 COORDINATOR, HOD                   OrganizationsPage
+  /organizations/:id             COORDINATOR, HOD                   OrganizationDetailPage
+  /company-supervisors           COORDINATOR, HOD                   CompanySupervisorsPage
+  /company-supervisors/:id       COORDINATOR, HOD                   CompanySupervisorDetailPage
+  /supervisor-assignments        COORDINATOR, HOD                   SupervisorAssignmentsPage
+  /supervisor-assignments/:id    COORDINATOR, HOD                   SupervisorAssignmentDetailPage
+  /monitoring                    COORDINATOR, HOD                   MonitoringPage
+  /grade-configurations          COORDINATOR, HOD                   GradeConfigurationsPage
+  /audit-logs                    COORDINATOR, HOD                   AuditLogsPage
+
+ROLE-SPECIFIC:
+  /company-supervisors/me        COMPANY_SUPERVISOR                 CompanySupervisorsPage
+  /supervisor-assignments/me     ACADEMIC_SUPERVISOR                MyAssignmentsPage
+  /logbook                       STUDENT                            LogbookPage
+  /supervision-visits            ACADEMIC_SUPERVISOR                SupervisionVisitsPage
+
+MULTI-ROLE:
+  /weekly-reports                STUDENT, CS, AS, COORDINATOR, HOD  WeeklyReportsPage
+  /attendance                    ALL 5 ROLES                        AttendancePage
+  /evaluations                   CS, AS, COORDINATOR, HOD           EvaluationsPage
+  /evaluations/:id               CS, AS, COORDINATOR, HOD           EvaluationDetailPage
+  /defense-sessions              COORDINATOR, HOD, AS               DefenseSessionsPage
+  /defense-sessions/:id          COORDINATOR, HOD, AS               DefenseSessionDetailPage
+  /final-results                 COORDINATOR, HOD, STUDENT          FinalResultsPage
+  /final-results/:id             COORDINATOR, HOD, STUDENT          FinalResultDetailPage
+
+STUDENT-ONLY:
+  /student/my-placement          STUDENT                            MyPlacementPage
+  /student/documents             STUDENT                            DocumentsPage
+  /student/support-letter        STUDENT                            SupportLetterPage
+  /student/evaluation-status     STUDENT                            EvaluationStatusPage
+  /student/final-report          STUDENT                            FinalReportPage
+
+========================================================================
+SECTION 6 — DATABASE MODELS (34 total)
+========================================================================
+
+Auth / Users:
+  User                  Core account (email, passwordHash, isActive, roles)
+  Role                  Role registry (one per UserRole enum value)
+  UserRoleAssignment    Many-to-many: User ↔ Role
+  RefreshToken          Server-side refresh sessions (SHA-256 hash only)
+
+University Structure:
+  Department            Academic department (name, code, isActive)
+  AcademicYear          Academic year (name, startDate, endDate)
+  Semester              Semester within an academic year
+
+Profiles:
+  StudentProfile        Student data (studentId, programName, level, dept)
+  CompanySupervisorProfile  Links User → Organization; isPrimary, isActive
+  AcademicSupervisorProfile Links User → Department; specialization
+  HodProfile            Links User → Department; dept ownership for HOD
+
+Organizations:
+  Organization          Persistent company/NGO/gov (isVerified, isActive)
+  OrganizationContact   Contact persons (not necessarily system users)
+  InternshipOpportunity Published internship slot (slots, dates, status)
+
+Placement Lifecycle:
+  Placement             CENTRAL record: Student ↔ Org ↔ Year ↔ Department
+  PlacementStatusHistory Immutable audit trail of every status change
+  PlacementRequest      Student-found org request (reviewed by Coordinator)
+  SupervisorAssignment  Academic supervisor linked to placement; history kept
+
+Monitoring:
+  SupervisionVisit      Academic supervisor visit record (type, summary)
+  DailyActivity         Student logbook entry (date, activities, status)
+  WeeklyReport          Student weekly summary (unique per placement+week)
+  AttendanceRecord      Daily attendance (unique per placement+date)
+
+Documents:
+  Document              File metadata (name, path, type, status)
+  SupportLetter         Official university letter (letterNumber, qrToken)
+
+Evaluation:
+  EvaluationTemplate    Reusable form definition (COMPANY/ACADEMIC/DEFENSE)
+  EvaluationCriterion   Scored criterion (maxScore, weight, order)
+  Evaluations           Evaluation instance (type, status, totalScore)
+  EvaluationScore       Score for one criterion in one evaluation
+  EvaluationToken       Magic-link token for unauthenticated company eval
+
+Assessment:
+  FinalReport           Student final report (DRAFT→SUBMITTED→APPROVED)
+  DefenseSession        Oral defense event (date, location, panel, status)
+  DefensePanelMember    Panel member in a defense session
+  DefenseScore          Score given by a panel member to a student
+  FinalResult           Computed final grade with approval chain
+  GradeConfiguration    Configurable weights (company/academic/defense %)
+
+Communication:
+  Notification          In-app notifications (type, isRead, placement link)
+  AuditLog              System-wide immutable audit trail
+
+========================================================================
+SECTION 7 — ALL STATUS ENUMS
+========================================================================
+
+PlacementStatus (13):
+  DRAFT → REQUESTED → UNDER_REVIEW → APPROVED → LETTER_GENERATED
+  → COMPANY_ACCEPTED → ACTIVE → COMPLETED
+  Side exits: REJECTED, CANCELLED, TRANSFERRED, WITHDRAWN, FAILED
+
+PlacementRequestStatus (6):
+  DRAFT → SUBMITTED → UNDER_REVIEW → APPROVED / REJECTED / CANCELLED
+
+SupervisorAssignmentStatus (4):
+  PROPOSED → APPROVED / REJECTED / CANCELLED
+
+DailyActivityStatus (5):
+  DRAFT → SUBMITTED → REVIEWED → APPROVED / REJECTED
+
+WeeklyReportStatus (5):
+  DRAFT → SUBMITTED → COMPANY_REVIEW → APPROVED / RETURNED
+
+AttendanceStatus (4):
+  PRESENT | ABSENT | LATE | EXCUSED
+
+DocumentType (8):
+  SUPPORT_LETTER | ACCEPTANCE_LETTER | HOST_AGREEMENT | LOGBOOK
+  FINAL_REPORT | COMPANY_EVALUATION | CLEARANCE_FORM | OTHER
+
+DocumentStatus (4):
+  UPLOADED → PENDING_REVIEW → VERIFIED / REJECTED
+
+EvaluationType (3):
+  COMPANY | ACADEMIC | DEFENSE
+
+EvaluationStatus (4):
+  DRAFT → SUBMITTED → REVIEWED → PUBLISHED
+
+FinalReportStatus (6):
+  DRAFT → SUBMITTED → UNDER_REVIEW → APPROVED / REVISION_REQUIRED / REJECTED
+
+DefenseSessionStatus (4):
+  SCHEDULED → IN_PROGRESS → COMPLETED / CANCELLED
+
+FinalResultStatus (4):
+  DRAFT → CALCULATED → APPROVED → PUBLISHED
+
+OrganizationType (4):
+  COMPANY | NGO | GOVERNMENT | OTHER
+
+VisitType (4):
+  PHYSICAL | PHONE | ONLINE | OTHER
+
+UserRole (5):
+  STUDENT | COMPANY_SUPERVISOR | ACADEMIC_SUPERVISOR | COORDINATOR | HOD
+
+PlacementSource (2):
+  OPPORTUNITY | STUDENT_FOUND
+
+AcademicLevel (5):
+  YEAR_1 | YEAR_2 | YEAR_3 | YEAR_4 | YEAR_5
+
+========================================================================
+SECTION 8 — KEY SECURITY RULES
+========================================================================
+
+  1. All authorization is server-side only — frontend guards are UX only.
+
+  2. JWT access tokens: short-lived (15 min), HS256-signed, minimal payload.
+     Refresh tokens: stored as SHA-256 hash only; family-based rotation;
+     reuse of a rotated token revokes the entire family.
+
+  3. STUDENT can only access their own records. Server filters by
+     StudentProfile.userId on every query.
+
+  4. COMPANY_SUPERVISOR can only access placements where they are the
+     assigned companySupervisorId of that specific placement.
+
+  5. ACADEMIC_SUPERVISOR can only access placements with an APPROVED
+     SupervisorAssignment linking to their profile.
+
+  6. HOD department isolation: every HOD action is scoped by
+     HodProfile.departmentId loaded server-side — client-provided
+     departmentId is never trusted.
+
+  7. IDOR prevention: unauthorized resource lookups return 404 (not 403)
+     so resource existence is never leaked.
+
+  8. Mass assignment prevention: all Zod schemas use .strict() — unknown
+     fields cause 422. Server-controlled fields (id, timestamps, approval
+     actors) are never accepted from the client.
+
+  9. Grade calculation happens entirely server-side reading the active
+     GradeConfiguration. Client-submitted scores, weights, or grades
+     are never accepted.
+
+  10. Support letter QR tokens are opaque, cryptographically random,
+      unique, and never expose internal database IDs.
+
+========================================================================
+SECTION 9 — IMPORTANT BUSINESS RULES
+========================================================================
+
+  Organizations are persistent across academic years and departments.
+  Never duplicate them per year.
+
+  Company supervisor accounts are persistent. Leaving a company sets
+  isActive = false. Historical placements, evaluations, and supervision
+  records are preserved forever — never deleted.
+
+  Rejected placement requests are never deleted. Full history is kept.
+
+  Supervisor assignment history is preserved. Reassignment cancels the
+  old row (CANCELLED) and creates a new PROPOSED row.
+
+  Weekly reports are unique per (placementId, weekNumber).
+  Attendance is unique per (placementId, attendanceDate).
+  Evaluation scores are unique per (evaluationId, criterionId).
+
+  Grade weights are configurable, never hard-coded. The default seed
+  (40% company / 20% academic / 40% defense) is a placeholder pending
+  university confirmation.
+
+  Internship duration is not globally hard-coded. Each placement has
+  its own startDate and expectedEndDate.
+
+  Supervisor workload limits are configurable, not hard-coded.
+
+  Only one GradeConfiguration should be active at a time (enforced
+  at service layer, not DB constraint).
+
+  Approval authority for final results is marked
+  NEEDS UNIVERSITY CONFIRMATION in all documentation.
+
+========================================================================
+END OF COMPLETE SYSTEM ANALYSIS
+========================================================================

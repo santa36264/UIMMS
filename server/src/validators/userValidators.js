@@ -17,4 +17,19 @@ export const updateProfileSchema = z
   })
   .strict();
 
-export default { updateProfileSchema };
+/**
+ * PATCH /users/:id/roles — Coordinator adds/removes a supplemental role.
+ * Phase 2 (multi-role): an account holding HOD may also act as an Academic
+ * Supervisor. Only the AS role is manageable here; HOD is managed via
+ * /hod-profiles. Roles are NEVER client-chosen beyond this enum.
+ */
+export const updateUserRoleSchema = z
+  .object({
+    role: z.enum(['ACADEMIC_SUPERVISOR'], { errorMap: () => ({ message: 'Only ACADEMIC_SUPERVISOR may be toggled via this endpoint' }) }),
+    action: z.enum(['add', 'remove'], {
+      errorMap: () => ({ message: 'action must be "add" or "remove"' }),
+    }),
+  })
+  .strict();
+
+export default { updateProfileSchema, updateUserRoleSchema };

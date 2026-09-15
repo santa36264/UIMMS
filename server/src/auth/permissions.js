@@ -25,6 +25,11 @@ export const Permissions = {
   GRADE_CONFIG_MANAGE: 'grade-configuration:manage',
   DEFENSE_MANAGE: 'defense:manage',
   FINAL_RESULT_CALCULATE: 'final-result:calculate',
+  // Phase A (System-fix): Coordinator can create/manage departments.
+  // HOD must NOT have this permission.
+  DEPARTMENT_MANAGE: 'department:manage',
+  // Phase 4 (System-fix): bulk onboarding is COORDINATOR-only.
+  IMPORT: 'import:manage',
 };
 
 const ROLE_PERMISSIONS = {
@@ -43,6 +48,8 @@ const ROLE_PERMISSIONS = {
     Permissions.GRADE_CONFIG_MANAGE,
     Permissions.DEFENSE_MANAGE,
     Permissions.FINAL_RESULT_CALCULATE,
+    Permissions.DEPARTMENT_MANAGE,      // Phase A — COORDINATOR only
+    Permissions.IMPORT,                  // Phase 4 — COORDINATOR only
   ],
   HOD: [
     Permissions.AUDIT_VIEW,

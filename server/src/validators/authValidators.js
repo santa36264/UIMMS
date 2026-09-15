@@ -29,4 +29,32 @@ export const logoutSchema = z
   })
   .strict();
 
-export default { loginSchema, refreshSchema, logoutSchema };
+// ─── Phase 3 — password management ───────────────────────────────────────────
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'currentPassword is required').max(maxLength),
+    newPassword: z
+      .string()
+      .min(minLength, `Password must be at least ${minLength} characters`)
+      .max(maxLength),
+  })
+  .strict();
+
+export const forgotPasswordSchema = z
+  .object({
+    email: z.email('Invalid email address').max(255),
+  })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(1, 'token is required').max(256),
+    newPassword: z
+      .string()
+      .min(minLength, `Password must be at least ${minLength} characters`)
+      .max(maxLength),
+  })
+  .strict();
+
+export default { loginSchema, refreshSchema, logoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema };

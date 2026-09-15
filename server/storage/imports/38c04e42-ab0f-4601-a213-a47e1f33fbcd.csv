@@ -1,0 +1,4 @@
+firstName,lastName,email,studentId,departmentCode,programName,academicLevel
+X,Dup,r.x@uimms.edu,DUP-9,UNKNOWN,P,YEAR_9
+,NoFirst,,,CE,,
+ok,ok,not-an-email,OK-9,CE,P,third year

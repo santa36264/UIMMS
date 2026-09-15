@@ -25,12 +25,14 @@ import { placementFinalReportRouter, finalReportRouter } from './finalReportRout
 import gradeConfigRoutes from './gradeConfigRoutes.js';
 import opportunityRoutes from './opportunityRoutes.js';
 import catalogRoutes from './catalogRoutes.js';
+import departmentRoutes from './departmentRoutes.js';
 import analyticsRoutes from './analyticsRoutes.js';
 import auditLogRoutes from './auditLogRoutes.js';
 import magicLinkRoutes from './magicLinkRoutes.js';
+import exportRoutes from './exportRoutes.js';
+import importRoutes from './importRoutes.js';
 import publicRoutes from './publicRoutes.js';
 import {
-  departmentAliasRouter,
   academicYearAliasRouter,
   semesterAliasRouter,
 } from './catalogAliasRoutes.js';
@@ -114,8 +116,9 @@ router.use('/opportunities', opportunityRoutes);
 
 // Master Fixation — read-only catalogs (departments / years / semesters)
 router.use('/catalogs', catalogRoutes);
+// Phase A — department CRUD (reads open, writes COORDINATOR+DEPARTMENT_MANAGE)
+router.use('/departments', departmentRoutes);
 // Stage 05 contract alias routes — same handlers, flat paths
-router.use('/departments', departmentAliasRouter);
 router.use('/academic-years', academicYearAliasRouter);
 router.use('/semesters', semesterAliasRouter);
 
@@ -127,5 +130,11 @@ router.use('/audit-logs', auditLogRoutes);
 
 // Master Fixation — company evaluation magic-link tokens (POST generate)
 router.use('/placements', magicLinkRoutes);
+
+// Phase 3 — data export (CSV downloads; COORDINATOR / HOD, HOD dept-scoped)
+router.use('/exports', exportRoutes);
+
+// Phase 4 — bulk onboarding (COORDINATOR-only; CSV import engine)
+router.use('/import', importRoutes);
 
 export default router;

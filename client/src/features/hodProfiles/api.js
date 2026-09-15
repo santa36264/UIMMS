@@ -20,3 +20,7 @@ export function updateHodProfile(id, payload) {
 export function setHodProfileStatus(id, isActive) {
   return api.patch(`/hod-profiles/${id}/status`, { isActive }).then((body) => body.data);
 }
+
+export function setUserRole(userId, role, action) {
+  return api.patch(`/users/${userId}/roles`, { role, action }).then((body) => body.data);
+}
