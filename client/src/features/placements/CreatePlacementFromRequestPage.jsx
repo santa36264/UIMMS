@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listPlacementRequests } from '../placementRequests/api';
 import { createPlacementFromRequest } from './api';
-import { getOrganization } from '../organizations/api';
 import PageHeader from '../../components/ui/PageHeader';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -12,13 +11,22 @@ import { CenterSpinner } from '../../components/ui/Spinner';
 import { getErrorMessage } from '../../services/api';
 import { toastError, toastSuccess } from '../../components/ui/Toast';
 
+function requestLabel(r) {
+  const org     = r.organization?.name || '—';
+  const student = r.student?.user
+    ? `${r.student.user.firstName} ${r.student.user.lastName}`
+    : null;
+  const dept    = r.requestedDepartment?.name || r.student?.department?.name || null;
+  const date    = r.submittedAt ? new Date(r.submittedAt).toLocaleDateString() : '';
+  return [student, org, dept, date].filter(Boolean).join(' · ');
+}
+
 export default function CreatePlacementFromRequestPage() {
   const navigate = useNavigate();
-  const [requests, setRequests] = useState([]);
-  const [orgNames, setOrgNames] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [selected, setSelected] = useState('');
+  const [requests,  setRequests]  = useState([]);
+  const [loading,   setLoading]   = useState(true);
+  const [error,     setError]     = useState('');
+  const [selected,  setSelected]  = useState('');
   const [startDate, setStartDate] = useState('');
   const [expectedEndDate, setExpectedEndDate] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,21 +37,7 @@ export default function CreatePlacementFromRequestPage() {
       setError('');
       try {
         const body = await listPlacementRequests({ status: 'APPROVED', limit: 100 });
-        const items = body.data || [];
-        setRequests(items);
-        const nameMap = {};
-        await Promise.all(
-          items.map(async (r) => {
-            if (!r.organizationId) return;
-            try {
-              const org = await getOrganization(r.organizationId);
-              nameMap[r.organizationId] = org?.name || '—';
-            } catch {
-              nameMap[r.organizationId] = '—';
-            }
-          })
-        );
-        setOrgNames(nameMap);
+        setRequests(body.data || []);
       } catch (err) {
         setError(getErrorMessage(err));
       } finally {
@@ -85,7 +79,7 @@ export default function CreatePlacementFromRequestPage() {
             <option value="">Select a request</option>
             {requests.map((r) => (
               <option key={r.id} value={r.id}>
-                {orgNames[r.organizationId] || r.id.slice(0, 8)} · {r.reviewedAt ? new Date(r.reviewedAt).toLocaleDateString() : ''}
+                {requestLabel(r)}
               </option>
             ))}
           </Select>

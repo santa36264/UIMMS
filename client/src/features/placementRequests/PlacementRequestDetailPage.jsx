@@ -8,6 +8,7 @@ import {
   approvePlacementRequest,
   rejectPlacementRequest,
 } from './api';
+import { createPlacementFromRequest } from '../placements/api';
 import PlacementRequestFormModal from './PlacementRequestFormModal';
 import { useAuthStore } from '../../stores/authStore';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
@@ -17,22 +18,20 @@ import Modal from '../../components/ui/Modal';
 import { Textarea } from '../../components/ui/Form';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import StatusBadge from '../../components/ui/StatusBadge';
-import OrgNameCell from '../../components/domain/OrgNameCell';
 import { CenterSpinner } from '../../components/ui/Spinner';
 import { ErrorState } from '../../components/ui/EmptyState';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
 
-const DETAIL_FIELDS = [
-  ['Academic year', 'academicYearId'],
-  ['Department', 'requestedDepartmentId'],
-  ['Status', 'status'],
-  ['Submitted at', 'submittedAt'],
-  ['Reviewed at', 'reviewedAt'],
-  ['Rejection reason', 'rejectionReason'],
-  ['Created at', 'createdAt'],
-];
+function Field({ label, children }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium text-slate-500">{label}</dt>
+      <dd className="text-sm text-slate-800">{children || <span className="text-slate-400">—</span>}</dd>
+    </div>
+  );
+}
 
 export default function PlacementRequestDetailPage() {
   const { id } = useParams();
@@ -49,6 +48,9 @@ export default function PlacementRequestDetailPage() {
   const [reasonModal, setReasonModal] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');
+  const [createPlacementModal, setCreatePlacementModal] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [expectedEndDate, setExpectedEndDate] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -88,13 +90,21 @@ export default function PlacementRequestDetailPage() {
   if (!data) return null;
 
   const status = data.status;
+  const studentName = data.student?.user
+    ? `${data.student.user.firstName} ${data.student.user.lastName}`
+    : null;
+  const studentNumber = data.student?.studentId || null;
 
   return (
     <div>
       <PageHeader
         backTo={() => navigate('/placement-requests')}
         title="Placement request"
-        subtitle={`Ref ${data.id.slice(0, 8)}…`}
+        subtitle={
+          isManager && studentName
+            ? `${studentName}${studentNumber ? ` · ${studentNumber}` : ''}`
+            : `Submitted ${data.submittedAt ? formatDateTime(data.submittedAt) : '—'}`
+        }
         actions={
           <>
             {isStudent && ['DRAFT', 'SUBMITTED'].includes(status) && (
@@ -122,6 +132,11 @@ export default function PlacementRequestDetailPage() {
                 </Button>
               </>
             )}
+            {isManager && status === 'APPROVED' && (
+              <Button variant="primary" onClick={() => setCreatePlacementModal(true)} disabled={!!busy}>
+                Create Placement
+              </Button>
+            )}
             {(isStudent || isManager) && ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW'].includes(status) && (
               <Button variant="secondary" onClick={() => setConfirm('cancel')} disabled={!!busy}>
                 Cancel
@@ -135,27 +150,41 @@ export default function PlacementRequestDetailPage() {
         <Card>
           <CardHeader title="Request details" />
           <CardBody>
-            <div className="mb-3">
-              <span className="text-xs font-medium text-slate-500">Organization</span>
-              <div className="text-sm text-slate-800">
-                <OrgNameCell organizationId={data.organizationId} />
-              </div>
-            </div>
             <dl className="grid gap-3 sm:grid-cols-2">
-              {DETAIL_FIELDS.map(([label, key]) => (
-                <div key={key}>
-                  <dt className="text-xs font-medium text-slate-500">{label}</dt>
-                  <dd className="text-sm text-slate-800">
-                    {key === 'status' ? (
-                      <StatusBadge status={data[key]} />
-                    ) : data[key] ? (
-                      key.includes('At') ? formatDateTime(data[key]) : data[key]
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                  </dd>
-                </div>
-              ))}
+              {isManager && studentName && (
+                <Field label="Student">
+                  <span className="font-medium">{studentName}</span>
+                  {studentNumber && <span className="ml-2 text-xs text-slate-400">{studentNumber}</span>}
+                </Field>
+              )}
+              <Field label="Organization">
+                {data.organization?.name || '—'}
+              </Field>
+              <Field label="Department">
+                {data.requestedDepartment?.name
+                  ? `${data.requestedDepartment.name}${data.requestedDepartment.code ? ` (${data.requestedDepartment.code})` : ''}`
+                  : data.student?.department?.name || '—'}
+              </Field>
+              <Field label="Academic year">
+                {data.academicYear?.name || '—'}
+              </Field>
+              <Field label="Status">
+                <StatusBadge status={data.status} />
+              </Field>
+              <Field label="Submitted at">
+                {data.submittedAt ? formatDateTime(data.submittedAt) : '—'}
+              </Field>
+              <Field label="Reviewed at">
+                {data.reviewedAt ? formatDateTime(data.reviewedAt) : '—'}
+              </Field>
+              {isManager && data.reviewedBy && (
+                <Field label="Reviewed by">
+                  {`${data.reviewedBy.firstName} ${data.reviewedBy.lastName}`}
+                </Field>
+              )}
+              <Field label="Created at">
+                {formatDateTime(data.createdAt)}
+              </Field>
             </dl>
           </CardBody>
         </Card>
@@ -186,7 +215,11 @@ export default function PlacementRequestDetailPage() {
         onSaved={() => { setEditOpen(false); load(); }}
       />
 
-      <Modal open={reasonModal} onClose={() => setReasonModal(false)} title="Reject request" size="sm"
+      <Modal
+        open={reasonModal}
+        onClose={() => setReasonModal(false)}
+        title="Reject request"
+        size="sm"
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setReasonModal(false)} disabled={!!busy}>Cancel</Button>
@@ -219,6 +252,69 @@ export default function PlacementRequestDetailPage() {
         message="This action cannot be undone."
         loading={busy === 'cancel'}
       />
+
+      <Modal
+        open={createPlacementModal}
+        onClose={() => setCreatePlacementModal(false)}
+        title="Create Placement"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCreatePlacementModal(false)} disabled={!!busy}>Cancel</Button>
+            <Button
+              variant="primary"
+              loading={busy === 'createPlacement'}
+              disabled={!startDate || !expectedEndDate}
+              onClick={async () => {
+                setBusy('createPlacement');
+                try {
+                  const placement = await createPlacementFromRequest({
+                    placementRequestId: data.id,
+                    startDate,
+                    expectedEndDate,
+                  });
+                  toastSuccess('Placement created successfully');
+                  setCreatePlacementModal(false);
+                  navigate(`/placements/${placement.id}`);
+                } catch (err) {
+                  toastError(getErrorMessage(err));
+                } finally {
+                  setBusy('');
+                }
+              }}
+            >
+              Create
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Start date <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="date"
+              required
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Expected end date <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="date"
+              required
+              value={expectedEndDate}
+              onChange={(e) => setExpectedEndDate(e.target.value)}
+              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

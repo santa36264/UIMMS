@@ -50,7 +50,7 @@ export const createOrganizationSchema = z
     region: z.string().trim().max(100).optional(),
     country: z.string().trim().max(100).default('Turkey'),
     phone: z.string().trim().max(30).optional(),
-    email: z.email('Invalid email address').max(255).optional(),
+    email: z.string().trim().email('Invalid email address').max(255).optional().or(z.literal('')),
     website: z.string().trim().max(255).optional(),
     description: z.string().trim().max(2000).optional(),
   })
@@ -67,7 +67,7 @@ export const updateOrganizationSchema = z
     region: z.string().trim().max(100).optional(),
     country: z.string().trim().max(100).optional(),
     phone: z.string().trim().max(30).optional(),
-    email: z.email('Invalid email address').max(255).optional(),
+    email: z.string().trim().email('Invalid email address').max(255).optional().or(z.literal('')),
     website: z.string().trim().max(255).optional(),
     description: z.string().trim().max(2000).optional(),
     isActive: z.boolean().optional(),

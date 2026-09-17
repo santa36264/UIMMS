@@ -327,7 +327,11 @@ function ReportFields({ form, setForm, placements, err, noPlacement }) {
       {!noPlacement && (
         <Select label="Placement" required value={form.placementId || ''} onChange={(e) => setForm((f) => ({ ...f, placementId: e.target.value }))}>
           <option value="">Select placement</option>
-          {placements.map((p) => <option key={p.id} value={p.id}>{p.id.slice(0, 8)} · {p.status}</option>)}
+          {placements.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.organization?.name || 'Placement'} · {p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}
+            </option>
+          ))}
         </Select>
       )}
       <Input type="number" label="Week number" required min={1} value={form.weekNumber || ''} onChange={(e) => setForm((f) => ({ ...f, weekNumber: e.target.value }))} />

@@ -79,6 +79,24 @@ export async function getOrganization(id) {
 export async function createOrganization(payload, actor, req) {
   const prisma = getPrisma();
 
+  // Normalize empty email to null
+  const emailToUse = payload.email?.trim() || null;
+
+  // Check global email uniqueness across Users AND Organizations
+  if (emailToUse) {
+    const [existingUser, existingOrg] = await Promise.all([
+      prisma.user.findUnique({ where: { email: emailToUse.toLowerCase() } }),
+      prisma.organization.findFirst({ where: { email: emailToUse.toLowerCase() } }),
+    ]);
+    
+    if (existingUser) {
+      throw new AppError('Email address is already in use by a user account', { status: 409, code: 'CONFLICT' });
+    }
+    if (existingOrg) {
+      throw new AppError('Email address is already in use by another organization', { status: 409, code: 'CONFLICT' });
+    }
+  }
+
   // Server-controlled defaults: isVerified=false, isActive=true (never client-set).
   const organization = await prisma.organization.create({
     data: {
@@ -91,7 +109,7 @@ export async function createOrganization(payload, actor, req) {
       region: payload.region,
       country: payload.country,
       phone: payload.phone,
-      email: payload.email,
+      email: emailToUse,
       website: payload.website,
       description: payload.description,
     },
@@ -119,6 +137,28 @@ export async function updateOrganization(id, payload, actor, req) {
     throw new AppError('Organization not found', { status: 404, code: 'NOT_FOUND' });
   }
 
+  // Normalize empty email to null
+  const emailToUse = payload.email !== undefined 
+    ? (payload.email?.trim() || null) 
+    : undefined;
+
+  // Check global email uniqueness if email is being changed
+  if (emailToUse !== undefined && emailToUse !== existing.email) {
+    if (emailToUse) {
+      const [existingUser, existingOrg] = await Promise.all([
+        prisma.user.findUnique({ where: { email: emailToUse.toLowerCase() } }),
+        prisma.organization.findFirst({ where: { email: emailToUse.toLowerCase() } }),
+      ]);
+      
+      if (existingUser) {
+        throw new AppError('Email address is already in use by a user account', { status: 409, code: 'CONFLICT' });
+      }
+      if (existingOrg && existingOrg.id !== id) {
+        throw new AppError('Email address is already in use by another organization', { status: 409, code: 'CONFLICT' });
+      }
+    }
+  }
+
   const data = {
     name: payload.name,
     legalName: payload.legalName,
@@ -129,7 +169,7 @@ export async function updateOrganization(id, payload, actor, req) {
     region: payload.region,
     country: payload.country,
     phone: payload.phone,
-    email: payload.email,
+    email: emailToUse,
     website: payload.website,
     description: payload.description,
   };

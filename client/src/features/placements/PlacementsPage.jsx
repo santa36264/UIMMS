@@ -7,7 +7,6 @@ import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
-import OrgNameCell from '../../components/domain/OrgNameCell';
 import { Select } from '../../components/ui/Form';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate } from '../../utils/format';
@@ -83,10 +82,17 @@ export default function PlacementsPage() {
                       onClick={() => navigate(`/placements/${p.id}`)}
                     >
                       {isManager && (
-                        <td className="px-2 py-2.5 text-slate-600">{p.studentId.slice(0, 8)}…</td>
+                        <td className="px-2 py-2.5">
+                          <p className="font-medium text-slate-800">
+                            {p.student?.user
+                              ? `${p.student.user.firstName} ${p.student.user.lastName}`
+                              : p.studentId?.slice(0, 8) + '…'}
+                          </p>
+                          <p className="text-xs text-slate-400">{p.student?.studentId || ''}</p>
+                        </td>
                       )}
-                      <td className="px-2 py-2.5">
-                        <OrgNameCell organizationId={p.organizationId} />
+                      <td className="px-2 py-2.5 font-medium text-slate-800">
+                        {p.organization?.name || p.organizationId?.slice(0, 8) + '…'}
                       </td>
                       <td className="px-2 py-2.5 text-slate-600">{formatDate(p.startDate)}</td>
                       <td className="px-2 py-2.5 text-slate-600">{formatDate(p.expectedEndDate)}</td>

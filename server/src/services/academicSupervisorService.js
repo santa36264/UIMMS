@@ -133,10 +133,10 @@ export async function createAcademicSupervisor(actor, data, req) {
     throw new AppError('Department not found or inactive', { status: 404, code: 'NOT_FOUND' });
   }
 
-  // Validate password
-  const pwResult = validatePasswordStrength(data.temporaryPassword);
-  if (!pwResult.valid) {
-    throw new AppError(pwResult.message, { status: 422, code: 'VALIDATION_ERROR' });
+  // Validate password strength
+  const pwErrors = validatePasswordStrength(data.temporaryPassword);
+  if (pwErrors.length > 0) {
+    throw new AppError(pwErrors.join('. '), { status: 422, code: 'VALIDATION_ERROR' });
   }
 
   // Check email uniqueness
@@ -160,7 +160,6 @@ export async function createAcademicSupervisor(actor, data, req) {
         email:             data.email.trim().toLowerCase(),
         phone:             data.phone?.trim() ?? null,
         passwordHash,
-        mustChangePassword: true,
         isActive:          true,
         roleAssignments: {
           create: { roleId: roleRecord.id },

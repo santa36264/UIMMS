@@ -129,7 +129,6 @@ export default function CompanySupervisorDetailPage() {
               ['Organization', supervisor.organizationName],
               ['Job title', supervisor.jobTitle],
               ['Primary contact', supervisor.isPrimary ? 'Yes' : 'No'],
-              ['User account', supervisor.userId],
               ['Created', formatDateTime(supervisor.createdAt)],
             ].map(([label, value]) => (
               <div key={label}>

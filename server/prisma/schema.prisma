@@ -399,7 +399,7 @@ model Organization {
   region           String?          @db.VarChar(100)
   country          String?          @default("Turkey") @db.VarChar(100)
   phone            String?          @db.VarChar(30)
-  email            String?          @db.VarChar(255)
+  email            String?          @unique @db.VarChar(255)
   website          String?          @db.VarChar(255)
   description      String?          @db.Text
   isVerified       Boolean          @default(false)

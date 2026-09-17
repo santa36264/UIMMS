@@ -59,6 +59,7 @@ const REQUEST_SELECT = {
   // Nested relations needed for list display
   organization:        { select: { id: true, name: true, city: true } },
   requestedDepartment: { select: { id: true, name: true, code: true } },
+  academicYear:        { select: { id: true, name: true } },
   student: {
     select: {
       id: true,
@@ -154,6 +155,7 @@ function toResponse(request) {
     // Nested — present when REQUEST_SELECT includes them
     organization:        request.organization        ?? undefined,
     requestedDepartment: request.requestedDepartment ?? undefined,
+    academicYear:        request.academicYear        ?? undefined,
     student:             request.student             ?? undefined,
     reviewedBy:          request.reviewedBy          ?? undefined,
   };
@@ -264,7 +266,10 @@ export async function listRequests(user, query) {
 
 export async function getRequest(id, user) {
   const prisma = getPrisma();
-  const request = await prisma.placementRequest.findUnique({ where: { id } });
+  const request = await prisma.placementRequest.findUnique({
+    where: { id },
+    select: REQUEST_SELECT,
+  });
   if (!request) {
     throw new AppError('Placement request not found', { status: 404, code: 'NOT_FOUND' });
   }

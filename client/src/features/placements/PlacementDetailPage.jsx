@@ -151,14 +151,20 @@ function OverviewTab({ placement, acceptance, letter }) {
         <CardBody>
           <dl className="grid gap-3 sm:grid-cols-2">
             <Field label="Organization">
-              <OrgNameCell organizationId={placement.organizationId} />
+              {placement.organization?.name || placement.organizationId}
             </Field>
             <Field label="Placement source">{placement.placementSource || '—'}</Field>
             <Field label="Start date">{formatDate(placement.startDate)}</Field>
             <Field label="Expected end date">{formatDate(placement.expectedEndDate)}</Field>
             <Field label="Actual end date">{formatDate(placement.actualEndDate)}</Field>
-            <Field label="Department">{placement.departmentId.slice(0, 8)}…</Field>
-            <Field label="Academic year">{placement.academicYearId.slice(0, 8)}…</Field>
+            <Field label="Department">
+              {placement.department?.name
+                ? `${placement.department.name}${placement.department.code ? ` (${placement.department.code})` : ''}`
+                : '—'}
+            </Field>
+            <Field label="Academic year">
+              {placement.academicYear?.name || '—'}
+            </Field>
             <Field label="Approved at">{formatDateTime(placement.approvedAt)}</Field>
             <Field label="Completed at">{formatDateTime(placement.completedAt)}</Field>
           </dl>

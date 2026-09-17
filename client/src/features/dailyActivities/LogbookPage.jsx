@@ -120,7 +120,11 @@ export default function LogbookPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Select className="w-72" value={placementId} onChange={(e) => applyPlacement(e.target.value)}>
           <option value="">All my placements</option>
-          {placements.map((p) => <option key={p.id} value={p.id}>{p.status}</option>)}
+          {placements.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.organization?.name || 'Placement'} · {p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}
+            </option>
+          ))}
         </Select>
         <LogbookEntryModal placements={placements} online={online} onSaved={() => { refresh(); loadQueue(); }} />
       </div>
@@ -244,7 +248,11 @@ function LogbookEntryModal({ placements, online, onSaved }) {
         <div className="space-y-3">
           <Select label="Placement" required value={form.placementId || ''} onChange={(e) => setForm((f) => ({ ...f, placementId: e.target.value }))}>
             <option value="">Select placement</option>
-            {placements.map((p) => <option key={p.id} value={p.id}>{p.id.slice(0, 8)} · {p.status}</option>)}
+            {placements.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.organization?.name || 'Placement'} · {p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}
+              </option>
+            ))}
           </Select>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input type="date" label="Date" required value={form.activityDate || ''} onChange={(e) => setForm((f) => ({ ...f, activityDate: e.target.value }))} />
