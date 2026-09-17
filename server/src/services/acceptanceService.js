@@ -1,6 +1,7 @@
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import { initClearance } from './clearanceService.js';
 import {
   notifyAcceptanceSubmitted,
   notifyAcceptanceVerified,
@@ -288,7 +289,7 @@ export async function submitAcceptance(placementId, payload, user, req) {
       placementId,
       type: 'ACCEPTANCE_LETTER',
       fileName: payload.fileName,
-      filePath: payload.filePath || 'pending-upload',
+      filePath: 'pending-upload',   // always server-set; never taken from client
       mimeType: payload.mimeType,
       fileSize: payload.fileSize || 0,
       uploadedByUserId: user.id,
@@ -357,7 +358,7 @@ export async function resubmitAcceptance(placementId, payload, user, req) {
     where: { id: existing.id },
     data: {
       fileName: payload.fileName,
-      filePath: payload.filePath || 'pending-upload',
+      filePath: 'pending-upload',   // always server-set; never taken from client
       mimeType: payload.mimeType,
       fileSize: payload.fileSize || 0,
       status: 'UPLOADED',
@@ -747,6 +748,9 @@ export async function activatePlacement(placementId, user, req) {
         reason: 'Placement activated after company acceptance',
       },
     });
+
+    // Phase I — initialise clearance records for the newly active placement
+    await initClearance(placementId, tx);
   });
 
   await writeAuditLog({

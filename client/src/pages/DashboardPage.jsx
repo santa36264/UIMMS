@@ -8,7 +8,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import { useAuthStore } from '../stores/authStore';
 import { listPlacements } from '../features/placements/api';
 import { listOwnPlacements, listOwnStudents } from '../features/companySupervisors/api';
-import { listAssignments } from '../features/supervisorAssignments/api';
+import { listAssignments, listMyAssignments } from '../features/supervisorAssignments/api';
 import { listPlacementRequests } from '../features/placementRequests/api';
 import { listDefenseSessions } from '../features/defense/api';
 import { listEvaluations } from '../features/evaluations/api';
@@ -95,9 +95,9 @@ export default function DashboardPage() {
       tasks.push({ key: 'requests', promise: listPlacementRequests({ limit: LIMIT }) });
     }
 
-    // Academic supervisor: own assignments.
+    // Academic supervisor: own assignments (uses /me endpoint — scoped to their role).
     if (isAS) {
-      tasks.push({ key: 'assignments', promise: listAssignments({ limit: LIMIT }) });
+      tasks.push({ key: 'assignments', promise: listMyAssignments({ limit: LIMIT }) });
     }
 
     // Company supervisor: supervised students.

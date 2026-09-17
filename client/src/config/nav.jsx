@@ -112,10 +112,12 @@ export function NavItemsForRoles(roles) {
 
   const orgItems = [];
   if (has('COORDINATOR', 'HOD')) {
+    orgItems.push({ to: '/students', label: 'Students', icon: Icons.users });
     orgItems.push({ to: '/organizations', label: 'Organizations', icon: Icons.building });
     orgItems.push({ to: '/company-supervisors', label: 'Company Supervisors', icon: Icons.users });
     orgItems.push({ to: '/opportunities', label: 'Opportunities', icon: Icons.briefcase });
     orgItems.push({ to: '/supervisor-assignments', label: 'Supervisor Assignments', icon: Icons.users });
+    orgItems.push({ to: '/academic-advisors', label: 'Academic Advisors', icon: Icons.users });
   }
   if (has('COORDINATOR')) {
     orgItems.push({ to: '/hod-profiles', label: 'Department Heads', icon: Icons.users });
@@ -138,6 +140,7 @@ export function NavItemsForRoles(roles) {
   }
   if (has('STUDENT', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR', 'COORDINATOR', 'HOD')) {
     logbookItems.push({ to: '/weekly-reports', label: 'Weekly Reports', icon: Icons.report });
+    logbookItems.push({ to: '/progress-reports', label: 'Monthly Reports', icon: Icons.report });
   }
   if (has('ACADEMIC_SUPERVISOR')) {
     logbookItems.push({ to: '/supervision-visits', label: 'Supervision Visits', icon: Icons.book });
@@ -177,7 +180,12 @@ export function NavItemsForRoles(roles) {
   }
   if (has('COORDINATOR')) {
     governanceItems.push({ to: '/departments', label: 'Departments', icon: Icons.building });
+    governanceItems.push({ to: '/internship-configurations', label: 'Internship Config', icon: Icons.clip });
+    governanceItems.push({ to: '/branding-config', label: 'University Branding', icon: Icons.file });
     governanceItems.push({ to: '/imports', label: 'Bulk Import', icon: Icons.users });
+  }
+  if (has('HOD') && !has('COORDINATOR')) {
+    governanceItems.push({ to: '/students', label: 'Bulk Import', icon: Icons.users });
   }
   if (governanceItems.length) groups.push({ label: 'Governance', items: governanceItems });
 

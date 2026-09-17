@@ -95,11 +95,11 @@ export function normalizeHeaders(headerRow) {
 }
 
 const LEVEL_ALIASES = {
-  year_1: 'YEAR_1', year1: 'YEAR_1', '1': 'YEAR_1', first_year: 'YEAR_1', one: 'YEAR_1',
-  year_2: 'YEAR_2', year2: 'YEAR_2', '2': 'YEAR_2', second_year: 'YEAR_2',
-  year_3: 'YEAR_3', year3: 'YEAR_3', '3': 'YEAR_3', third_year: 'YEAR_3',
-  year_4: 'YEAR_4', year4: 'YEAR_4', '4': 'YEAR_4', fourth_year: 'YEAR_4',
-  year_5: 'YEAR_5', year5: 'YEAR_5', '5': 'YEAR_5', fifth_year: 'YEAR_5',
+  year_1: 'YEAR_1', year1: 'YEAR_1', '1': 'YEAR_1', first_year: 'YEAR_1', one: 'YEAR_1', 'year 1': 'YEAR_1',
+  year_2: 'YEAR_2', year2: 'YEAR_2', '2': 'YEAR_2', second_year: 'YEAR_2', 'year 2': 'YEAR_2',
+  year_3: 'YEAR_3', year3: 'YEAR_3', '3': 'YEAR_3', third_year: 'YEAR_3', 'year 3': 'YEAR_3',
+  year_4: 'YEAR_4', year4: 'YEAR_4', '4': 'YEAR_4', fourth_year: 'YEAR_4', 'year 4': 'YEAR_4',
+  year_5: 'YEAR_5', year5: 'YEAR_5', '5': 'YEAR_5', fifth_year: 'YEAR_5', 'year 5': 'YEAR_5',
 };
 
 const GENDER_ALIASES = {
@@ -236,8 +236,12 @@ const FILE_EXTENSION_ALLOW = new Set(['.csv']);
  * Run an import from an uploaded multer file.
  * Returns { job, rows } where rows include rowNumber/status/data/errors and,
  * for real (non-dry-run) successes, the generated temp password.
+ *
+ * When the caller is HOD (and not also COORDINATOR), every row's departmentCode
+ * is overridden server-side with the HOD's own department code — a HOD can
+ * never import students into another department via a crafted CSV column.
  */
-export async function runImport({ type, file, userId, req, dryRun = false }) {
+export async function runImport({ type, file, userId, req, dryRun = false, user }) {
   if (!file) {
     throw new AppError('No file provided (field name: file)', { status: 400, code: 'BAD_REQUEST' });
   }
@@ -247,6 +251,25 @@ export async function runImport({ type, file, userId, req, dryRun = false }) {
   }
   if (!(type in ROW_SCHEMAS)) {
     throw new AppError('Unknown import type', { status: 400, code: 'BAD_REQUEST' });
+  }
+
+  // HOD dept enforcement: if the caller is HOD (and NOT COORDINATOR), resolve
+  // their department code server-side and override every row's departmentCode.
+  // This makes it impossible for a HOD to import into another department by
+  // placing a different departmentCode in the CSV.
+  const roles = user?.roles || [];
+  const isHodOnly = roles.includes('HOD') && !roles.includes('COORDINATOR');
+  let hodDeptCode = null;
+  if (isHodOnly) {
+    const prisma = getPrisma();
+    const hodProfile = await prisma.hodProfile.findUnique({
+      where: { userId },
+      select: { isActive: true, department: { select: { code: true } } },
+    });
+    if (!hodProfile || !hodProfile.isActive) {
+      throw new AppError('HOD profile not found or inactive', { status: 403, code: 'FORBIDDEN' });
+    }
+    hodDeptCode = hodProfile.department.code;
   }
 
   const prisma = getPrisma();
@@ -311,6 +334,12 @@ export async function runImport({ type, file, userId, req, dryRun = false }) {
         raw.academicLevel = normalizeAcademicLevel(raw.academicLevel) || raw.academicLevel;
       }
       if (raw.gender) raw.gender = normalizeGender(raw.gender) || raw.gender;
+
+      // HOD dept enforcement: override departmentCode with the HOD's own dept
+      // so a HOD can never import into another department via a crafted CSV.
+      if (hodDeptCode) {
+        raw.departmentCode = hodDeptCode;
+      }
 
       const parsed = schema.safeParse(raw);
       expectedCount += 1;

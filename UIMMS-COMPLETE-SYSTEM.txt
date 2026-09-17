@@ -1,0 +1,1479 @@
+================================================================================
+UIMMS — UNIVERSITY INTERNSHIP MANAGEMENT AND MONITORING SYSTEM
+Complete System Reference Document
+================================================================================
+Prepared from full codebase analysis (Stages 01–17 + Fixation + System-fix
+Phases A–I). Covers: what the system does, boundaries, actor profiles, database
+structures, real-world internship workflow comparison, multi-department scenarios,
+yearly cohort management, known gaps, and predictions for scale.
+================================================================================
+
+TABLE OF CONTENTS
+─────────────────
+ 1.  System Overview & Purpose
+ 2.  Core Design Principles
+ 3.  Technology Stack
+ 4.  System Boundaries — What Is Included vs Excluded
+ 5.  Actors (Roles) — Who They Are and What They Do
+      5.1  COORDINATOR
+      5.2  HOD (Head of Department)
+      5.3  ACADEMIC_SUPERVISOR
+      5.4  COMPANY_SUPERVISOR
+      5.5  STUDENT
+ 6.  Actor Database & Profile Structures
+ 7.  The Complete Internship Lifecycle — Step by Step
+ 8.  How the Real University Internship Works vs This System
+ 9.  Multi-Department / Multi-Semester Handling
+      9.1  The 20-Department Scenario
+      9.2  Different Departments Interning at Different Times
+      9.3  Same Department, Staggered Cohorts
+10.  Yearly Student Cohort Management
+11.  Data Isolation & Security Model
+12.  Key Business Rules (Confirmed + Configurable)
+13.  Document Workflow (Official Letters, QR, Clearance)
+14.  Offline Capability
+15.  What the System Does NOT Include (Gaps & Boundaries)
+16.  Predictions for Scale & Edge Cases
+17.  Configuration Reference
+18.  Seeded Demo Accounts
+================================================================================
+
+
+================================================================================
+1. SYSTEM OVERVIEW & PURPOSE
+================================================================================
+
+UIMMS replaces fragmented paper-based university internship administration with
+a single, centralized, digital, auditable system. It covers every stage from
+a student identifying a host company through to a final grade, clearance, and
+the university's institutional record of the internship.
+
+Scope: ONE university. All students, all participating departments, all host
+organizations, and all supervisors belong to the same institution. There is no
+multi-university tenancy.
+
+The system is NOT a job board, a payroll system, or a learning management
+system. It manages the administrative and academic governance of internships
+that a university requires students to complete as part of their degree.
+
+
+================================================================================
+2. CORE DESIGN PRINCIPLES
+================================================================================
+
+a) Paperless but legally equivalent
+   Every paper form has a digital equivalent with workflow, authorization,
+   audit trail, and document/history. The goal is NOT just a PDF of a paper
+   form — it is a controlled digital process with approvals and traceability.
+
+b) No invented university policy
+   Rules that vary by institution (internship duration, grade weights, pass
+   thresholds, required documents, clearance offices) are CONFIGURABLE, not
+   hard-coded. When a rule is unconfirmed it is documented as pending.
+
+c) Server is always authoritative
+   The React frontend is a UX layer only. Every authorization, calculation,
+   score, grade, status transition, and scope check happens on the server.
+
+d) History is never destroyed
+   Rejected requests, replaced supervisor assignments, old evaluations, and
+   deactivated accounts are preserved forever. Physical deletion never happens
+   on business records.
+
+e) Department isolation
+   A HOD can only see their own department's students and placements. This is
+   enforced server-side using HodProfile.departmentId — never from a client-
+   supplied parameter.
+
+f) Organizations are persistent
+   One "ABD Software" company is one database record across all years, all
+   departments, all cohorts. You never create "ABD Software 2025" and
+   "ABD Software 2026" as separate rows.
+
+
+================================================================================
+3. TECHNOLOGY STACK
+================================================================================
+
+Layer           Technology
+─────────────   ──────────────────────────────────────────────────────────
+Frontend        React 18 · Vite · React Router v6 · Zustand · Axios
+                Tailwind CSS · Recharts · vite-plugin-pwa
+Offline         IndexedDB (idb.js) · Service Worker (Workbox)
+Backend         Node.js 18+ · Express · ES Modules
+Auth            JWT HS256 (15 min access) + refresh tokens (7 days)
+                Argon2id password hashing (64 MiB / 3 cost / parallelism 4)
+                SHA-256 hashed refresh session store with family rotation
+                and reuse detection
+ORM             Prisma 5 (MySQL provider)
+Database        MySQL 8 / MariaDB 10.4+
+Validation      Zod (server-side, authoritative; client-side is UX only)
+Security        Helmet · CORS · express-rate-limit · audit logging
+PDF             PDFKit (support letter generation, branding config driven)
+File Storage    Local disk with abstracted StorageProvider interface
+                (supports future migration to S3 or object storage)
+
+
+================================================================================
+4. SYSTEM BOUNDARIES — WHAT IS INCLUDED VS EXCLUDED
+================================================================================
+
+INCLUDED
+────────
+• Student registration via controlled bulk CSV import (never self-registration)
+• Academic supervisor / staff bulk import
+• Department CRUD managed by Coordinator
+• HOD account management (Coordinator creates, assigns to department)
+• Organization (company) management — persistent across years
+• Internship opportunity publishing
+• Student placement request workflow (university-listed OR student-found orgs)
+• Support letter generation with official reference number and QR code
+• Company acceptance workflow (upload signed letter, coordinator verify)
+• Placement lifecycle state machine (14 states)
+• Academic supervisor assignment (Coordinator proposes → HOD approves)
+• Daily logbook (offline-first with IndexedDB queue)
+• Weekly progress reports with company supervisor review cycle
+• Monthly / milestone progress reports
+• Academic supervision visit records
+• Attendance recording
+• Company evaluation (registered account OR magic-link token)
+• Academic evaluation (template-driven, configurable criteria)
+• Defense session management with panel members and scores
+• Final result calculation (configurable weights from GradeConfiguration)
+• Clearance workflow (Company, Department, University — three types)
+• In-app notifications (workflow-triggered, server-derived recipients)
+• Audit log (append-only, 80+ event types)
+• Analytics and monitoring dashboards (role-scoped)
+• CSV/XLSX export (students, placements, final results)
+• University branding configuration (header, reference prefix)
+• Internship configuration (per-department/year reporting rules)
+• Profile photo upload
+• Password change / forgot password / reset password
+• Role switcher (HOD + Academic Supervisor dual role)
+• Public QR support letter verification (no login needed)
+
+NOT INCLUDED (see Section 15 for full details)
+• Email / SMS delivery (infrastructure not configured)
+• Payroll / stipend payment processing
+• Student free self-registration
+• Multi-university tenancy
+• GPS / biometric / QR attendance
+• Digital cryptographic signatures (signature image only)
+• Direct integration with university ERP / student information system
+• Mobile native app (responsive PWA only)
+• Video conferencing / meeting links
+• Real-time chat between actors
+• Assignment submission / LMS integration
+
+
+================================================================================
+5. ACTORS (ROLES) — WHO THEY ARE AND WHAT THEY DO
+================================================================================
+
+There are exactly 5 operational roles. A single user account can hold multiple
+roles (e.g. an instructor who is both HOD and Academic Supervisor). The role
+switcher in the header changes the UI view; backend authorization is always
+derived from the user's actual assigned roles in the database.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.1  COORDINATOR  (UIL Coordinator / Internship Program Administrator)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHO: The central university internship office administrator. One or more
+     per university. Has university-wide operational scope.
+
+WHAT THEY DO:
+
+University Structure
+  ✓ Create and manage departments (name, code, description, active/inactive)
+  ✓ Create HOD accounts and assign them to departments
+  ✓ Change or revoke a HOD's department assignment
+  ✓ Add ACADEMIC_SUPERVISOR role to an existing HOD account (dual-role)
+
+Student & Staff Onboarding
+  ✓ Import student cohorts from CSV (name, studentId, email, department,
+    program, academic level, phone, gender)
+  ✓ Import academic supervisor / staff from CSV
+  ✓ Download CSV templates
+  ✓ Preview (dry-run) an import before committing
+  ✓ Review per-row import errors and temp passwords
+
+Organization Management
+  ✓ Create persistent organization records
+  ✓ Add / update organization contacts
+  ✓ Register company supervisor accounts
+  ✓ Activate / deactivate company supervisors
+  ✓ Publish internship opportunities
+
+Placement Workflow
+  ✓ Review and approve / reject placement requests
+  ✓ Create placements directly (or convert approved requests)
+  ✓ Manage the full placement status machine (all transitions)
+  ✓ Generate support letters (official PDF with reference number + QR)
+  ✓ Review submitted company acceptance documents
+  ✓ Verify or reject acceptance documents
+  ✓ Activate a placement (final step before internship starts)
+  ✓ Propose academic supervisor assignments
+  ✓ Reassign academic supervisors
+
+Monitoring & Assessment
+  ✓ Monitor all active placements university-wide
+  ✓ Review weekly reports, monthly/milestone reports, attendance
+  ✓ Generate company evaluation magic-link tokens
+  ✓ Review / publish evaluations (all types)
+  ✓ Schedule defense sessions and manage panel
+  ✓ Calculate final results
+
+Configuration
+  ✓ Configure grade weights (company / academic / defense)
+  ✓ Configure internship program rules per department / academic year
+  ✓ Configure university branding (name, college, address, reference prefix)
+  ✓ Manage clearance requirements
+
+Data & Audit
+  ✓ Export student roster, placements, final results (CSV)
+  ✓ View complete audit log with filters and CSV export
+  ✓ View analytics dashboards (university-wide)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.2  HOD  (Head of Department)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHO: The academic department head. Belongs to exactly one active department at
+     a time. Can also hold ACADEMIC_SUPERVISOR role simultaneously.
+
+WHAT THEY DO (own department only — server-enforced):
+
+  ✓ View all placements, requests, and students in their department
+  ✓ Review and approve / reject / adjust academic supervisor proposals
+  ✓ Approve or reject final results (authority pending university confirmation)
+  ✓ Export department-scoped student roster, placements, grades (CSV)
+  ✓ View department analytics and monitoring dashboards
+  ✓ View department-scoped audit log entries
+  ✓ Read internship configurations for their department
+  ✓ Grant or reject department clearance for placements
+
+WHAT THEY CANNOT DO:
+  ✗ Create departments (Coordinator only)
+  ✗ Access another department's students, placements, evaluations, or grades
+  ✗ Import students into another department
+  ✗ Activate placements (Coordinator only)
+  ✗ Change their own department assignment
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.3  ACADEMIC_SUPERVISOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHO: A university faculty member assigned to supervise specific students during
+     their internship. Access is limited to students they are APPROVED to
+     supervise (via SupervisorAssignment with status = APPROVED).
+
+WHAT THEY DO:
+
+  ✓ View assigned students' placements, daily activities, weekly reports,
+    attendance, monthly/milestone reports, supervision visits, final reports
+  ✓ Record supervision visits (physical, phone, online, other)
+  ✓ Review/approve/return weekly reports for assigned students
+  ✓ Review/approve/return monthly/milestone progress reports
+  ✓ Perform academic evaluation (template-driven criteria scoring)
+  ✓ Participate as defense panel member (when added by Coordinator/HOD)
+  ✓ Submit defense scores (as panel member)
+  ✓ Approve/return final reports for assigned students
+  ✓ Provide mentor sign-off on progress reports
+  ✓ View their own supervisor assignments and workload
+
+WHAT THEY CANNOT DO:
+  ✗ Access students who are not in their APPROVED assignments
+  ✗ Assign themselves to students
+  ✗ Approve their own assignment
+  ✗ Create or manage departments
+  ✗ Calculate final grades (server only)
+  ✗ Activate placements
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.4  COMPANY_SUPERVISOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHO: An employee of a host organization who mentors one or more UIMMS students.
+     Their account is persistent — they do NOT get a new account per student
+     per year. One supervisor can mentor many students across different
+     departments and academic years.
+
+WHAT THEY DO:
+
+  ✓ View authorized students/placements (their organization only)
+  ✓ Review and approve/return student weekly reports
+  ✓ Record student attendance
+  ✓ Submit company evaluation for assigned students (registered account)
+  ✓ Submit company evaluation via a secure magic-link token (no login needed)
+  ✓ Submit / resubmit company acceptance document for a placement
+  ✓ View placement progress
+
+WHAT THEY CANNOT DO:
+  ✗ Access students from other organizations
+  ✗ Access students from another university (UIMMS is single-university)
+  ✗ Activate placements
+  ✗ Approve final results or grades
+  ✗ Manage academic supervisor assignments
+  ✗ Create departments or import students
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.5  STUDENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHO: An enrolled student in a department. Accounts are NEVER self-created —
+     they are imported by Coordinator or HOD via CSV bulk import.
+     Each student has a permanent profile linked to one department.
+
+WHAT THEY DO:
+
+  ✓ Submit placement requests (choose from published opportunities or find
+    their own organization)
+  ✓ Track their placement request status and rejection reasons
+  ✓ View their support letter status and download the PDF
+  ✓ Upload company acceptance document
+  ✓ View placement activation status
+  ✓ Record daily logbook entries (with offline capability)
+  ✓ Submit weekly progress reports
+  ✓ Create and submit monthly / milestone progress reports
+  ✓ View their academic supervisor's identity and assignment
+  ✓ View their attendance records
+  ✓ Upload placement documents (acceptance letter, host agreement, logbook,
+    final report, company evaluation, clearance form)
+  ✓ Submit final internship report
+  ✓ View company and academic evaluation status (not DRAFT)
+  ✓ View defense session and result when published
+  ✓ View clearance status
+  ✓ Change their own password
+  ✓ Upload / change their profile photo
+
+WHAT THEY CANNOT DO:
+  ✗ Create their own account
+  ✗ View another student's records (hard IDOR prevention)
+  ✗ Activate their own placement
+  ✗ Approve acceptance documents
+  ✗ Submit evaluations as supervisor
+  ✗ Modify final grades or evaluation scores
+  ✗ Access department-level data (analytics, audit logs, grade configurations)
+
+
+================================================================================
+6. ACTOR DATABASE & PROFILE STRUCTURES
+================================================================================
+
+Every actor shares the common User table. Role-specific profile records are
+separate models linked 1:1 to the User.
+
+─────────────────────────────────────────────
+USER (users table) — all roles
+─────────────────────────────────────────────
+id                  UUID PK
+firstName           VARCHAR(100)
+lastName            VARCHAR(100)
+email               VARCHAR(255) UNIQUE
+phone               VARCHAR(30) nullable
+passwordHash        VARCHAR(255)   — Argon2id, never plaintext
+isActive            BOOLEAN default true
+passwordChangedAt   DATETIME nullable  — null → mustChangePassword = true
+photoUrl            VARCHAR(512) nullable  — random UUID filename served via
+                                             capability-style endpoint
+createdAt / updatedAt
+
+Linked:
+  UserRoleAssignment (m:n with Role via userId+roleId @@unique)
+  RefreshToken (session store, SHA-256 hash only)
+  PasswordResetToken (SHA-256 hash, TTL, single-use)
+
+─────────────────────────────────────────────
+StudentProfile (student_profiles)
+─────────────────────────────────────────────
+id                  UUID PK
+userId              UUID UNIQUE FK → User
+studentId           VARCHAR(30) UNIQUE  — institutional student ID
+departmentId        UUID FK → Department
+programName         VARCHAR(200)
+academicLevel       ENUM (YEAR_1..YEAR_5)
+gender              VARCHAR(20) nullable  — only if institutionally required
+phone               VARCHAR(30) nullable
+
+A student can have MULTIPLE placements over time (one per year or attempt).
+They also have multiple PlacementRequests — historical rejections are kept.
+
+─────────────────────────────────────────────
+AcademicSupervisorProfile (academic_supervisor_profiles)
+─────────────────────────────────────────────
+id                  UUID PK
+userId              UUID UNIQUE FK → User
+departmentId        UUID FK → Department
+specialization      VARCHAR(200) nullable
+isActive            BOOLEAN default true
+
+Linked via:
+  SupervisorAssignment → Placement (one APPROVED per placement at a time;
+  historical REJECTED/CANCELLED rows are kept for audit)
+
+─────────────────────────────────────────────
+HodProfile (hod_profiles)
+─────────────────────────────────────────────
+id                  UUID PK
+userId              UUID UNIQUE FK → User
+departmentId        UUID FK → Department  — the HOD's authorized scope
+isActive            BOOLEAN default true
+
+This is the ONLY source of HOD department authority. The server never trusts
+a departmentId supplied by the client for HOD scope checks.
+
+─────────────────────────────────────────────
+CompanySupervisorProfile (company_supervisor_profiles)
+─────────────────────────────────────────────
+id                  UUID PK
+userId              UUID UNIQUE FK → User
+organizationId      UUID FK → Organization
+jobTitle            VARCHAR(100) nullable
+isPrimary           BOOLEAN default false  — primary contact for the org
+isActive            BOOLEAN default true
+
+If a supervisor leaves: isActive = false.
+Historical placements, evaluations, and visits remain intact and attributable.
+
+─────────────────────────────────────────────
+Department (departments)
+─────────────────────────────────────────────
+id                  UUID PK
+name                VARCHAR(200)
+code                VARCHAR(20) UNIQUE
+description         TEXT nullable
+isActive            BOOLEAN default true
+
+One record per academic department. Never duplicated per year.
+Only COORDINATOR can create or modify departments.
+
+─────────────────────────────────────────────
+Organization (organizations)
+─────────────────────────────────────────────
+id                  UUID PK
+name                VARCHAR(200)
+legalName           VARCHAR(300) nullable
+organizationType    ENUM (COMPANY, NGO, GOVERNMENT, OTHER)
+industry            VARCHAR(100) nullable
+address / city / region / country / phone / email / website
+isVerified          BOOLEAN  — manually verified by Coordinator
+isActive            BOOLEAN
+
+Persistent across ALL academic years and departments.
+Linked to: contacts, company supervisors, opportunities, placements, requests.
+
+─────────────────────────────────────────────
+Placement (placements) — the CENTRAL HUB
+─────────────────────────────────────────────
+id                  UUID PK
+studentId           UUID FK → StudentProfile
+organizationId      UUID FK → Organization
+academicYearId      UUID FK → AcademicYear
+semesterId          UUID FK → Semester nullable
+departmentId        UUID FK → Department
+companySupervisorId UUID FK → CompanySupervisorProfile nullable
+opportunityId       UUID FK → InternshipOpportunity nullable
+startDate           DATETIME
+expectedEndDate     DATETIME
+actualEndDate       DATETIME nullable
+status              PlacementStatus (14 values — see lifecycle section)
+placementSource     ENUM (OPPORTUNITY, STUDENT_FOUND)
+approvedAt          DATETIME nullable
+completedAt         DATETIME nullable
+
+Everything hangs off the Placement:
+  PlacementStatusHistory  (immutable transition log)
+  SupervisorAssignment    (PROPOSED/APPROVED/REJECTED/CANCELLED history)
+  SupportLetter           (1 per placement)
+  Document                (many)
+  DailyActivity           (many logbook entries)
+  WeeklyReport            (one per week number)
+  AttendanceRecord        (one per date)
+  SupervisionVisit        (many)
+  Evaluations             (COMPANY + ACADEMIC + DEFENSE)
+  FinalReport             (1 per placement)
+  FinalResult             (1 per placement)
+  DefenseScore            (many from panel members)
+  ProgressReport          (monthly/milestone)
+  ClearanceRecord         (3 types: COMPANY, DEPARTMENT, UNIVERSITY)
+
+─────────────────────────────────────────────
+AcademicYear + Semester
+─────────────────────────────────────────────
+AcademicYear:  id / name (e.g. "2025/2026") / startDate / endDate / isActive
+Semester:      id / name / academicYearId / startDate / endDate / isActive
+
+These are used to group placements by academic calendar period.
+Placements reference an AcademicYear (required) and optionally a Semester.
+
+─────────────────────────────────────────────
+GradeConfiguration
+─────────────────────────────────────────────
+id                  UUID PK
+name                VARCHAR(100)
+companyWeight       Float  — e.g. 0.4 (40%)
+academicWeight      Float  — e.g. 0.2 (20%)
+defenseWeight       Float  — e.g. 0.4 (40%)
+minimumPassScore    Float  — e.g. 60.0
+isActive            BOOLEAN
+effectiveFrom       DATETIME
+effectiveTo         DATETIME nullable
+
+Weights must sum to 1.0. Final score is calculated server-side only.
+No letter grade is assigned until university policy is confirmed.
+
+─────────────────────────────────────────────
+InternshipConfiguration
+─────────────────────────────────────────────
+id                  UUID PK
+name                VARCHAR(200)
+departmentId        UUID nullable  — null = applies to all departments
+academicYearId      UUID nullable  — null = all years
+requiredReportTypes VARCHAR  — e.g. "DAILY,WEEKLY,MONTHLY"
+reportingFrequency  VARCHAR  — DAILY / WEEKLY / MONTHLY / MILESTONE / ALL
+requiredDocuments   TEXT (JSON list of DocumentType values) nullable
+clearanceRequirements TEXT (JSON) nullable
+isActive            BOOLEAN
+effectiveFrom / effectiveTo
+createdByUserId
+
+Priority resolution: (dept + year) beats (dept only) beats (year only) beats global.
+
+─────────────────────────────────────────────
+UniversityBrandingConfig
+─────────────────────────────────────────────
+id, universityName, collegeName, address, phone, email, website
+logoFilePath, stampFilePath, authorizedSignaturePath
+referencePrefix          — e.g. "KIOT/UIL"
+referenceStartNumber     — sequence starting point
+referenceCurrentNumber   — increments atomically per letter issued
+isActive, createdByUserId
+
+Used by pdfService to generate official document headers.
+Stamp/signature paths are never returned to non-admin users.
+
+─────────────────────────────────────────────
+ImportJob + ImportRow
+─────────────────────────────────────────────
+ImportJob:  id / importType (STUDENTS|STAFF) / fileName / fileSize / status
+            (PENDING|PROCESSING|COMPLETED|FAILED) / dryRun / expectedCount
+            / importedCount / errorCount / createdById / startedAt / completedAt
+ImportRow:  id / jobId / rowNumber / status (SUCCESS|ERROR) / data (JSON)
+            / errors (JSON array of messages)
+
+Row data for successful real imports includes tempPassword (shown once to
+coordinator; hashed in the DB, must be changed on first login).
+
+─────────────────────────────────────────────
+EvaluationTemplate + EvaluationCriterion + Evaluations + EvaluationScore
+─────────────────────────────────────────────
+EvaluationTemplate:  name / evaluationType (COMPANY|ACADEMIC|DEFENSE)
+                     totalPoints / isActive
+EvaluationCriterion: evaluationTemplateId / name / description / maxScore
+                     weight / displayOrder / isRequired
+Evaluations:         placementId / evaluationType / evaluationTemplateId
+                     evaluatorUserId / companySupervisorId /
+                     academicSupervisorId / totalScore / comments /
+                     submittedAt / status (DRAFT|SUBMITTED|REVIEWED|PUBLISHED)
+EvaluationScore:     evaluationId / criterionId / score / comment
+                     @@unique([evaluationId, criterionId])
+
+Seeded company template (Appendix III rubric, 15 criteria, 100 pts total):
+  General Performance (25pts): Punctuality 5 / Reliability 5 / Independence 5
+    / Communication 5 / Professionalism 5
+  Personal Skills (25pts): Accuracy 5 / Speed of Work 5 / Engagement 3 /
+    Value to Organization 5 / Cooperation with Colleagues 7
+  Professional Skills (50pts): Technical Skills 5 / Organizational Skills 5 /
+    Project Support 5 / Responsibility/Task Fulfillment 15 / Team Quality 20
+
+Seeded academic template (4 criteria, 100 pts total):
+  Report Quality 30 / Learning Outcomes 30 / Supervision Engagement 20 /
+  Overall Performance 20
+
+─────────────────────────────────────────────
+ClearanceRecord
+─────────────────────────────────────────────
+placementId / clearanceType (COMPANY|DEPARTMENT|UNIVERSITY) / status
+(PENDING|CLEARED|REJECTED) / clearedByUserId / clearedAt / rejectionReason
+@@unique([placementId, clearanceType])
+
+Three records auto-created when a placement is activated (all PENDING).
+Who can clear each type:
+  COMPANY    → COMPANY_SUPERVISOR or COORDINATOR
+  DEPARTMENT → HOD (own dept) or COORDINATOR
+  UNIVERSITY → COORDINATOR only
+
+─────────────────────────────────────────────
+SupportLetter
+─────────────────────────────────────────────
+placementId UNIQUE / letterNumber UNIQUE / issueDate / generatedByUserId
+qrToken UNIQUE (random 32 bytes hex) / status / generatedAt
+
+letterNumber format: SL-YYYY-NNNNN (e.g. SL-2026-00001)
+qrToken: opaque, never predictable, used for public verification only.
+Public verification endpoint returns: valid flag + letterNumber + org name
++ placement status + issue date. NEVER returns student PII.
+
+─────────────────────────────────────────────
+AuditLog
+─────────────────────────────────────────────
+userId nullable / action VARCHAR(100) / entityType / entityId / oldValue (JSON)
+/ newValue (JSON) / ipAddress / userAgent / createdAt
+
+Append-only. 80+ AuditAction constants covering every significant event.
+Passwords, tokens, hashes, and secrets are NEVER logged.
+
+
+================================================================================
+7. THE COMPLETE INTERNSHIP LIFECYCLE — STEP BY STEP
+================================================================================
+
+This is the full journey of a single student internship through the system:
+
+STAGE 0 — BEFORE THE INTERNSHIP YEAR
+──────────────────────────────────────
+
+  1. Coordinator creates departments (or they exist from previous years)
+  2. Coordinator creates HOD accounts and assigns each to a department
+  3. Coordinator imports student cohorts via CSV (for new academic year)
+     → Students receive temp passwords → must change on first login
+  4. Coordinator imports academic supervisors via CSV
+  5. Coordinator (or HOD) creates/updates organizations in the system
+  6. Coordinator creates/registers company supervisor accounts
+  7. Coordinator publishes internship opportunities (optional — students can
+     also find their own organizations)
+  8. Coordinator creates an InternshipConfiguration for the year/department
+     defining required report types, reporting frequency, clearance rules
+  9. Coordinator configures GradeConfiguration (component weights)
+ 10. Coordinator configures UniversityBrandingConfig (name, reference prefix)
+
+STAGE 1 — PLACEMENT REQUEST
+─────────────────────────────
+ 11. Student logs in (first login → forced password change)
+ 12. Student browses published opportunities OR finds own organization
+ 13. Student submits a PlacementRequest:
+       { academicYearId, departmentId, organizationId, reason? }
+     Status: DRAFT → SUBMITTED
+ 14. System notifies COORDINATOR of new submission
+ 15. Coordinator opens the request, moves to UNDER_REVIEW
+ 16. Coordinator approves OR rejects (with reason)
+     - If REJECTED: request stays as historical record; student can submit
+       another request to a different organization
+     - If APPROVED → Coordinator creates Placement from the request
+       (REQUESTED status) with start/end dates
+
+STAGE 2 — SUPPORT LETTER
+──────────────────────────
+ 17. Coordinator transitions placement to APPROVED (after any other checks)
+ 18. Coordinator generates support letter:
+       → Unique letterNumber (SL-YYYY-NNNNN) + random QR token
+       → PDF generated with branding (university name, college, address)
+       → Placement status → LETTER_GENERATED
+     System notifies student
+ 19. Student downloads and prints the letter to present to the company
+
+STAGE 3 — COMPANY ACCEPTANCE
+──────────────────────────────
+ 20. Company accepts the student and returns a signed/stamped acceptance letter
+ 21. Student (or company supervisor) uploads the acceptance document:
+       POST /placements/:id/acceptance  { fileName, mimeType, fileSize }
+     Document stored as DocumentType=ACCEPTANCE_LETTER, status=UPLOADED
+     System notifies coordinators
+ 22. Coordinator reviews the document:
+       POST /placements/:id/acceptance/review → status PENDING_REVIEW
+ 23. Coordinator verifies (OR rejects with reason):
+       - REJECT: student must resubmit corrected document
+       - VERIFY: Document status=VERIFIED; Placement → COMPANY_ACCEPTED
+     System notifies student
+ 24. Coordinator activates the placement:
+       POST /placements/:id/acceptance/activate
+       → Placement status → ACTIVE
+       → 3 ClearanceRecord rows auto-created (all PENDING)
+     System notifies student, academic supervisor, company supervisors
+
+STAGE 4 — ACADEMIC SUPERVISOR ASSIGNMENT
+──────────────────────────────────────────
+ 25. Coordinator proposes an academic supervisor:
+       POST /supervisor-assignments { placementId, academicSupervisorId }
+     Status: PROPOSED
+     System notifies HOD of the proposal
+ 26. HOD reviews workload, approves / adjusts / rejects:
+     - ADJUST: HOD replaces proposed supervisor with another (all in one step)
+     - APPROVE: assignment becomes ACTIVE for that supervisor
+     - REJECT: coordinator must propose again
+     System notifies student (supervisor assigned) and supervisor (new assignment)
+
+STAGE 5 — ACTIVE INTERNSHIP
+─────────────────────────────
+ 27. Student records daily logbook entries:
+     - Online: saved directly to server
+     - Offline (PWA): saved to IndexedDB queue → synced on reconnect
+ 28. Student creates weekly reports summarizing activities
+ 29. Company supervisor reviews weekly reports → APPROVE or RETURN with reason
+     System notifies student when returned or approved
+ 30. Student creates monthly progress reports (if InternshipConfiguration
+     requires MONTHLY type)
+ 31. Academic supervisor reviews/approves/returns monthly reports
+     Academic supervisor can perform mentor sign-off (Appendix V requirement)
+ 32. Academic supervisor records supervision visits (PHYSICAL/PHONE/ONLINE)
+ 33. Attendance is recorded by coordinator, academic supervisor, or company
+     supervisor (one record per placement per date — unique constraint)
+
+STAGE 6 — EVALUATIONS
+───────────────────────
+ 34. Company supervisor submits evaluation (all 15 Appendix III criteria):
+     Option A: Logged in as registered COMPANY_SUPERVISOR
+     Option B: Coordinator generates a magic-link token (POST .../magic-link)
+               → single-use, time-limited URL sent to company contact
+               → company fills form with no login required
+               → token invalidated after submission
+     Status flow: DRAFT → SUBMITTED → REVIEWED → PUBLISHED
+ 35. Academic supervisor submits evaluation (4 criteria, 100 pts)
+     Same status flow
+ 36. Coordinator or HOD reviews and publishes evaluations
+     System notifies student when published
+
+STAGE 7 — FINAL REPORT
+────────────────────────
+ 37. Student uploads FINAL_REPORT document, then submits final report:
+       POST /placements/:id/final-report { documentId, comments }
+     Status: SUBMITTED
+ 38. Academic supervisor / Coordinator reviews and approves or requests revision
+     System notifies student
+
+STAGE 8 — DEFENSE
+───────────────────
+ 39. Coordinator schedules defense session:
+       POST /defense-sessions { academicYearId, departmentId, defenseDate,
+                                location, maxScore }
+ 40. Coordinator adds panel members (Academic Supervisors + HOD users)
+ 41. Panel members score each student's defense:
+       POST /defense-sessions/:id/scores { placementId, score, comments }
+     Server validates score ≤ session.maxScore (never trusts client max)
+     Totals and percentages computed server-side only
+
+STAGE 9 — FINAL RESULT
+────────────────────────
+ 42. Coordinator (or HOD) calculates final result:
+       POST /placements/:id/final-result/calculate
+     Server reads active GradeConfiguration:
+       finalScore = (companyScore% × companyWeight) +
+                   (academicScore% × academicWeight) +
+                   (defenseScore% × defenseWeight)
+     All scores are percentages derived from actual criteria totals vs maxima.
+     Letter grade: not assigned until university policy is confirmed.
+     Grade: null in the database until policy is set.
+ 43. Approval chain (authority pending confirmation):
+     Advisor approves → HOD approves → status PUBLISHED
+     System notifies student when calculated
+
+STAGE 10 — CLEARANCE
+──────────────────────
+ 44. Company supervisor grants company clearance:
+       POST /placements/:id/clearance/COMPANY/grant
+ 45. HOD grants department clearance:
+       POST /placements/:id/clearance/DEPARTMENT/grant
+ 46. Coordinator grants university clearance:
+       POST /placements/:id/clearance/UNIVERSITY/grant
+ 47. When all 3 are CLEARED → allCleared = true
+     Placement can now be marked COMPLETED
+
+STAGE 11 — COMPLETION
+───────────────────────
+ 48. Coordinator transitions placement → COMPLETED:
+       POST /placements/:id/status { status: "COMPLETED" }
+     PlacementStatusHistory records the transition.
+     All records remain permanently in the database.
+
+
+================================================================================
+8. HOW THE REAL UNIVERSITY INTERNSHIP WORKS vs THIS SYSTEM
+================================================================================
+
+PAPER PROCESS                          DIGITAL EQUIVALENT IN UIMMS
+─────────────────────────────────────  ──────────────────────────────────────────
+Student walks in, requests a letter    Online placement request workflow with
+to take to a company                   status tracking and coordinator review
+
+Coordinator types a letter, stamps it  System generates PDF with branding config,
+and signs it                           sequential reference number (SL-YYYY-NNNNN),
+                                       QR verification code embedded
+
+Company gives student a signed         Student or company supervisor uploads
+acceptance letter                      the scanned/digital acceptance document;
+                                       coordinator verifies it in the system
+
+Student hands in handwritten logbook   Online daily activity entries; offline
+each week                              PWA for field conditions; synced when
+                                       back online with idempotency guard
+
+Supervisor signs weekly log sheet      Company supervisor reviews in the system
+                                       and approves/returns with comments
+
+Monthly report submitted to advisor    Monthly/milestone progress reports with
+via physical form                      DRAFT → SUBMITTED → REVIEWED → APPROVED
+                                       workflow; mentor sign-off tracked
+
+Supervisor visits and fills a form     SupervisionVisit records created online
+                                       (date, type, location, observations)
+
+Company fills an evaluation form       15-criterion Appendix III form either via
+and submits to department              registered company account or magic-link
+                                       (no login needed for company)
+
+Defense assessment score sheets        DefenseSession with panel members;
+collected manually                     each panel member scores online; totals
+                                       and percentages computed server-side
+
+HOD signs off on grade sheet           Approval chain in FinalResult workflow;
+                                       configurable weights from GradeConfiguration
+
+Student collects signatures from       3-type digital clearance workflow
+3 different offices for clearance      (COMPANY/DEPARTMENT/UNIVERSITY)
+
+Grade submitted to registrar           CSV/XLSX export: Student ID | Name |
+                                       Dept | Org | Company Score | Academic
+                                       Score | Defense Score | Final Score |
+                                       Grade | Status
+
+Archive in filing cabinet              Every record in MySQL with full status
+                                       history, audit log, and document metadata
+
+
+LIMITATIONS vs REAL PROCESS:
+─────────────────────────────
+1. The system does NOT send emails automatically (mail server not configured).
+   Password reset links are logged in dev mode. This means notification
+   delivery is in-app only — no push, no email, no SMS.
+
+2. Signature images on PDFs are "authorized signature" images, NOT
+   cryptographic digital signatures. The legal equivalence is not claimed.
+
+3. The PDF support letter has a QR code placeholder (verification URL is
+   embedded as text) — no actual QR image is rendered in the PDF because
+   a QR library is not installed. Verification still works via URL.
+
+4. Branding config (logo, stamp, signature file paths) is stored but the
+   pdfService only uses text fields (universityName, collegeName, etc.).
+   Logo/stamp images are NOT yet rendered in the PDF.
+
+
+================================================================================
+9. MULTI-DEPARTMENT / MULTI-SEMESTER HANDLING
+================================================================================
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9.1  The 20-Department Scenario
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Suppose the university has 20 departments:
+  CE, SE, IS, EE, ME, CE, ChE, Civil, Arch, Math, Physics, Chemistry,
+  Bio, Agri, Econ, Acct, Law, Lang, Art, Nursing ...
+
+Each department has its own HOD account assigned via HodProfile.
+Each department can have multiple academic supervisors.
+Each department can have students in internship at different times of year.
+
+The system handles this through:
+
+  1. Department isolation:
+     HOD of CE only sees CE students/placements. HOD of EE only sees EE data.
+     The COORDINATOR sees all 20 departments simultaneously.
+
+  2. Per-department InternshipConfiguration:
+     CE might do internship in Summer semester with DAILY+WEEKLY reports.
+     Nursing might do internship in Spring with MONTHLY+MILESTONE reports.
+     Each configuration record has:
+       departmentId = CE / academicYearId = 2025/2026
+     The `resolveForPlacement()` function picks the best-matching config:
+       Priority: (dept+year) > (dept only) > (year only) > global fallback
+
+  3. Per-department DefenseSessions:
+     Defense sessions are scoped by departmentId. CE holds its defense in
+     December, EE in June — completely independent scheduling.
+
+  4. Per-department Analytics:
+     HOD sees only their department's charts. Coordinator sees university-wide
+     aggregated view with department breakdown.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9.2  Different Departments Interning at Different Times
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Real scenario:
+  - CE and SE intern in Summer (July–September)
+  - Nursing and Agri intern in Spring (February–April)
+  - EE interns in Fall (October–December) in some years
+
+How UIMMS handles this:
+
+a) AcademicYear = 2025/2026 (one record for the whole year)
+   Semesters = Fall 2025 / Spring 2026 / Summer 2026
+
+b) Each Placement records:
+   - academicYearId = 2025/2026
+   - semesterId = Summer 2026 (or Spring 2026, etc.)
+   - startDate / expectedEndDate  ← actual dates, not hard-coded duration
+
+c) InternshipConfiguration:
+   - CE: effectiveFrom = 2026-07-01, effectiveTo = 2026-09-30,
+         departmentId = CE ID, reportingFrequency = WEEKLY
+   - Nursing: effectiveFrom = 2026-02-01, effectiveTo = 2026-04-30,
+              departmentId = Nursing ID, reportingFrequency = MONTHLY
+
+d) When CE students are doing internship (July), Nursing HOD sees NO
+   active placements in their department (it's not their semester).
+   When Nursing starts (February), CE might have zero active placements.
+
+e) The system does NOT prevent multiple departments from being ACTIVE
+   simultaneously. A coordinator sees all ACTIVE placements across all
+   departments in the monitoring dashboard — filtered as needed.
+
+f) Analytics endpoints accept an optional departmentId filter so the
+   coordinator can see "CE placements only" or "all departments" at will.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9.3  Same Department, Staggered Cohorts
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Suppose CE has 100 students but only 50 can intern in Summer Semester A
+and the other 50 in Summer Semester B (different cohorts same year):
+
+Each cohort gets its own Placement records with:
+  - academicYearId = same (2025/2026)
+  - semesterId = Summer 2026 Cohort A or Summer 2026 Cohort B
+    (create two Semester records if needed)
+  - startDate / expectedEndDate differ between cohorts
+
+The supervisor assignment, logbook, reports, evaluations, and defense
+are all scoped per Placement, so each student's journey is fully independent
+even within the same department in the same year.
+
+A single academic supervisor can be assigned to students in BOTH cohorts —
+their workload is computed per academic year (count of APPROVED assignments
+where placement.academicYearId = target year).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PREDICTION: What Happens at Scale with 20 Departments
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+With 20 departments, ~500 students/year interning:
+
+  - Coordinator sees 500 active placements — filtered by department/status
+  - Each of 20 HODs sees only their ~25 students
+  - NotificationService delivers to the correct department HODs only
+    (listHodUserIdsByDepartment filters by departmentId)
+  - Analytics queries use Prisma GROUP BY and aggregation — one query
+    regardless of how many departments exist
+  - The AuditLog HOD scope resolver (resolveHodScopedEntities) loads only
+    placements in the HOD's department before filtering audit rows
+
+Potential bottleneck: resolveHodScopedEntities loads ALL placement IDs for
+the department and then queries each related model separately. With 500
+placements per department this becomes multiple queries × 9 models.
+At large scale, this should be rewritten to use a single JOIN-based query.
+
+Supervisor workload calculation uses Prisma `groupBy` with a single query —
+scales well regardless of number of supervisors or students.
+
+Import at scale: IMPORT_MAX_ROWS = 5000 (configurable). Importing 500
+students takes ~500 individual Prisma transactions (one per row). This is
+intentional for per-row error isolation but is slow. At scale, consider
+batched transactions (50 rows per transaction).
+
+
+================================================================================
+10. YEARLY STUDENT COHORT MANAGEMENT
+================================================================================
+
+YEAR TRANSITION PROCESS
+────────────────────────
+
+Every academic year requires:
+
+STEP 1: Create the new AcademicYear record
+  Coordinator: POST /api/v1/academic-years (or use admin panel)
+  Example: { name: "2026/2027", startDate: "2026-09-01", endDate: "2027-06-30" }
+
+STEP 2: Create Semesters for the new year
+  Example: Fall 2026, Spring 2027, Summer 2027
+  Existing semesters from previous years remain linked to old placements.
+
+STEP 3: Import the new student cohort
+  Coordinator downloads the CSV template for "students"
+  Fills it with new Year-1 students (or Year-3 students doing internship this year)
+  Uploads via /import/students with dryRun=true first → review errors
+  Confirms real import → temp passwords generated → handed to HODs for distribution
+  New students have passwordChangedAt=null → forced to change on first login
+
+STEP 4: Update returning students' academic level (if needed)
+  Currently the system does not auto-advance academic level (YEAR_1→YEAR_2).
+  This would need to be done via a bulk update or re-import (future enhancement).
+
+STEP 5: Create InternshipConfiguration for the new year
+  If rules are the same as last year: create a new config with the new
+  academicYearId referencing the same settings
+  If rules changed for a department: update that department's config only
+
+STEP 6: Update GradeConfiguration if weights changed
+  Create a new GradeConfiguration with effectiveFrom = new year start
+  The old configuration remains for historical placements.
+
+STEP 7: Coordinator creates placement requests window
+  Students browse opportunities / submit requests for the new year
+
+HISTORICAL DATA HANDLING
+─────────────────────────
+
+From 2025/2026, ALL of these are preserved forever:
+  - Placement records (with full status history)
+  - EvaluationTemplates and Criteria (templates are reused year after year)
+  - Organization records (same company hosts students year after year)
+  - CompanySupervisorProfile (same supervisor across years)
+  - AcademicSupervisorProfile and their assignment history
+  - FinalResult, Evaluations, DefenseScore, AuditLog
+
+What IS per-year (scoped by academicYearId):
+  - PlacementRequests
+  - Placements (the actual internship record)
+  - DefenseSessions
+  - New import jobs
+
+What NEVER expires / is per-student-for-life:
+  - User account
+  - StudentProfile (studentId, department, program)
+  - All historical placements linked to that student
+
+STUDENT WHO FAILS / RE-DOES INTERNSHIP
+───────────────────────────────────────
+If a student fails (status=FAILED or REJECTED) they can submit a new
+PlacementRequest in a new academic year. The old placement remains historical.
+assertActivePlacementForStudent() only blocks creating a SECOND placement
+if the student has a CURRENTLY non-terminal placement (not COMPLETED/FAILED/etc.).
+
+STUDENT WHO TRANSFERS DEPARTMENT
+──────────────────────────────────
+The StudentProfile.departmentId would need to be updated (currently via a
+direct DB update or a future admin endpoint). All historical placements retain
+their original departmentId. The new placement would use the new departmentId.
+
+SUPERVISOR WORKLOAD ACROSS YEARS
+──────────────────────────────────
+Workload is calculated as:
+  COUNT(SupervisorAssignment WHERE status=APPROVED AND placement.academicYearId = X)
+So a supervisor who had 20 students in 2025/2026 starts fresh in 2026/2027
+(workload = 0 until new assignments are made).
+The limit (if any) is configured in InternshipConfiguration or GradeConfiguration,
+not hard-coded.
+
+
+================================================================================
+11. DATA ISOLATION & SECURITY MODEL
+================================================================================
+
+LAYER 1 — Authentication
+  Every request (except PUBLIC endpoints) requires a valid JWT Bearer token.
+  Token lifetime: 15 minutes (access) + 7 days (refresh).
+  Refresh rotation: each use creates a new session. Reuse of a rotated token
+  revokes the entire session family (theft detection).
+
+LAYER 2 — Role Authorization (RBAC)
+  requireRole(...) — checked before any business logic
+  requirePermission(perm) — fine-grained permission registry
+  Both are enforced in Express middleware before controllers run.
+
+LAYER 3 — Resource Ownership (Data Scope)
+  Every resource endpoint calls one of:
+    getStudentProfileForUser(userId)   — student sees only own records
+    assertCompanySupervisorPlacementScope(placementId, orgId)
+    assertAcademicSupervisorPlacementScope(placementId, asProfileId)
+    getHodProfileForUser(user) + assertHodDepartmentScope(user, deptId)
+  These all derive scope from the DATABASE, not from client-provided IDs.
+
+LAYER 4 — Database Constraints (Final Backstop)
+  Unique constraints prevent duplicate weekly reports, attendance, scores,
+  clearance records, support letters, final results.
+  Foreign keys prevent orphaned records.
+
+IDOR PREVENTION
+  requireResourceAccess(check) returns 404 for both absent AND unauthorized
+  resources (existence is never revealed to unauthorized callers).
+
+MASS ASSIGNMENT PREVENTION
+  Zod .strict() schemas reject any unknown fields.
+  Controllers/services only copy explicitly allowlisted fields into Prisma.
+  Fields like id, createdAt, passwordHash, approvalTimestamps are NEVER
+  accepted from client input.
+
+
+================================================================================
+12. KEY BUSINESS RULES (CONFIRMED + CONFIGURABLE)
+================================================================================
+
+CONFIRMED (implemented as code rules):
+  ✓ Organizations are persistent — never duplicated per year
+  ✓ Company supervisors are persistent — leaving = isActive=false, not delete
+  ✓ Students cannot create their own accounts
+  ✓ HOD cannot create departments
+  ✓ HOD cannot access another department's data
+  ✓ Placement cannot become ACTIVE without a verified acceptance document
+  ✓ Students cannot activate their own placements
+  ✓ Supervisor assignment requires Coordinator propose + HOD approve
+  ✓ Weekly reports: one per (placement, weekNumber) — unique constraint
+  ✓ Attendance: one per (placement, date) — unique constraint
+  ✓ Monthly progress reports: one per (placement, reportType, monthNumber)
+  ✓ Support letters: one per placement — no regeneration without new decision
+  ✓ Evaluation scores: one per (evaluation, criterion) — no duplicates
+  ✓ Final result: one per placement — APPROVED/PUBLISHED blocks recalculation
+  ✓ Final score calculated server-side from weights in active GradeConfiguration
+  ✓ Offline logbook: client IDs prevent duplicate inserts on retry
+  ✓ Magic-link tokens: single-use, SHA-256 hashed, time-limited
+  ✓ Refresh tokens: rotation, reuse detection, family revocation
+  ✓ Historical records preserved indefinitely
+
+CONFIGURABLE (set via admin UI, not code):
+  ◆ Internship duration (from placement startDate / expectedEndDate)
+  ◆ Reporting frequency and required report types (InternshipConfiguration)
+  ◆ Grade weights — company / academic / defense (GradeConfiguration)
+  ◆ Pass/fail threshold (GradeConfiguration.minimumPassScore)
+  ◆ Supervisor workload limit (not yet enforced — displayed only)
+  ◆ Required documents (InternshipConfiguration.requiredDocuments)
+  ◆ Clearance requirements per department
+  ◆ University branding, reference number prefix/sequence
+  ◆ JWT lifetimes, rate limits, password policy, file size limits (env vars)
+
+PENDING UNIVERSITY CONFIRMATION (not yet implemented):
+  ? Final grade approval authority (who can publish a FinalResult)
+  ? Letter-grade boundaries (A/B/C/D/F scale)
+  ? Legal validity of digital signature/stamp on official documents
+  ? Email/SMS delivery infrastructure
+  ? HOD authority to approve final results
+  ? Monthly report requirement for short (< 45 day) placements
+  ? Clearance offices (which specific offices are required)
+  ? Supervisor maximum workload number
+
+
+================================================================================
+13. DOCUMENT WORKFLOW (OFFICIAL LETTERS, QR, CLEARANCE)
+================================================================================
+
+SUPPORT LETTER
+  Trigger:     Placement in APPROVED/LETTER_GENERATED/COMPANY_ACCEPTED/ACTIVE
+  Generated by: COORDINATOR only
+  Content:     universityName (from branding config), letterNumber,
+               student name/ID/department, organization, dates, QR code URL
+  Storage:     PDF file in server/storage/support-letters/ (random UUID name)
+  Reference:   SL-YYYY-NNNNN (sequential per calendar year)
+  QR token:    32 random bytes hex → embedded as verification URL in PDF
+  Public verify: GET /public/support-letters/:token
+                Returns only: valid, letterNumber, placementStatus,
+                organization.name, issueDate — no PII
+  Idempotency: One per placement. Second attempt → 409 CONFLICT.
+
+ACCEPTANCE LETTER (company-signed document)
+  Submitted by: Student or CompanySupervisor (JSON body: fileName, mimeType)
+  File:         Stored separately via documents route (MIME-validated)
+  Workflow:     UPLOADED → PENDING_REVIEW → VERIFIED (coordinator)
+                        └→ REJECTED (with reason, student must resubmit)
+
+CLEARANCE RECORDS
+  Auto-created: When placement is activated (3 records, all PENDING)
+  COMPANY:      Cleared by CompanySupervisor or Coordinator
+  DEPARTMENT:   Cleared by HOD (own dept) or Coordinator
+  UNIVERSITY:   Cleared by Coordinator only
+  Status:       PENDING → CLEARED / REJECTED (with reason)
+  All-cleared:  allCleared=true when all 3 are CLEARED
+
+DOCUMENT STORAGE (all types)
+  MIME allowlist: application/pdf, image/png, image/jpeg
+  Max size:       10 MB (configurable)
+  Filename:       UUID.ext (never original filename on disk)
+  Access:         Authorized download endpoints only — never static public URL
+  Path security:  basename() validation, no path traversal possible
+
+
+================================================================================
+14. OFFLINE CAPABILITY
+================================================================================
+
+Scope: Student daily logbook ONLY (other pages degrade gracefully when offline)
+
+IndexedDB object store: dailyActivities (key: autoincrement localId)
+Each queued entry has:
+  payload   — the full createActivity request body
+  state     — LOCAL_DRAFT | QUEUED | SYNCING | SYNCED | FAILED
+  attempts  — retry counter
+  error     — last error message if failed
+  createdAt — local timestamp
+
+Sync behavior:
+  On reconnect / login / manual "Sync now" → syncPendingActivities() runs
+  Network/5xx errors → keep PENDING (retry later)
+  4xx errors (validation, 403) → mark FAILED (show reason, do not retry)
+  401 → trigger normal refresh flow first
+
+Idempotency limitation (documented):
+  The sync endpoint does NOT use clientGeneratedId for deduplication in the
+  current implementation. A lost response after a successful server-side
+  create could cause a duplicate on retry. The window is narrow (only network
+  errors retry) but it is a known limitation.
+
+Auth secrets: NEVER stored in IndexedDB (tokens only in localStorage).
+
+PWA:
+  vite-plugin-pwa generates a service worker with Workbox
+  App shell precached (~844 KiB, 8 entries)
+  Private API responses are NOT cached (authentication required for all data)
+
+
+================================================================================
+15. WHAT THE SYSTEM DOES NOT INCLUDE (GAPS & BOUNDARIES)
+================================================================================
+
+INFRASTRUCTURE GAPS
+───────────────────
+1. Email/SMS delivery is not implemented.
+   - Password reset links are logged in dev mode, returned in API dev response
+   - In production, no SMTP = no password recovery email delivery
+   - Notification delivery is in-app only (database records, polled by frontend)
+   - FIX: Configure MAIL_HOST/USER/PASS in server/.env
+
+2. PDF logo / stamp / signature images are NOT rendered.
+   - The branding config stores logoFilePath, stampFilePath, authorizedSignaturePath
+   - pdfService.js uses only text fields (universityName, collegeName, address)
+   - FIX: Load and embed images using PDFKit .image() call
+
+3. QR code image in PDF is a placeholder text "[QR Code]", not an actual QR.
+   - The URL is embedded as text and a link — scannable only if printed with
+     a URL reader; not a true QR code image
+   - FIX: Install qrcode package and render actual QR image in PDFKit
+
+4. No export buttons for most list pages (except Audit Logs CSV).
+   - Export endpoints exist: GET /exports/students, /placements, /final-results
+   - Client pages do not have "Export CSV" download buttons connected yet
+   - FIX: Add download button on relevant list pages
+
+FEATURE GAPS
+─────────────
+5. Academic level (YEAR_1→YEAR_2) is not auto-advanced between years.
+   - Students' academicLevel stays as imported unless manually updated.
+   - No bulk "advance cohort" operation exists.
+
+6. Department name uniqueness is not enforced (only code is unique).
+   - You can create "Computer Engineering" twice with different codes.
+
+7. Opportunities are not linked to placements in the student discovery flow.
+   - Students can see opportunities but the placement request form currently
+     takes an organizationId. The link opportunity → organizationId must be
+     resolved by the student in the form.
+
+8. No "all clearances" coordinator view.
+   - The clearance page is per-placement (/placements/:id/clearance).
+   - There is no list page showing all pending clearances university-wide.
+
+9. No document versioning.
+   - The Document model has no version chain (versionOf self-relation not added).
+   - If a document is rejected and resubmitted, the old record is updated.
+
+10. No HOD list/catalog page for student management.
+    - HOD can see placements but there is no dedicated student list page
+      for HOD showing all students in their department.
+
+11. Supervisor workload limits are NOT enforced.
+    - The UI shows current workload counts.
+    - No hard limit prevents assigning a supervisor who has "too many" students.
+    - This is intentional (policy not confirmed by university).
+
+12. No real-time updates.
+    - Dashboard data is fetched on page load; no WebSocket / Server-Sent Events.
+    - Notifications are not push-delivered; header unread count polls on load.
+
+13. Defense evaluation type (DEFENSE in EvaluationType enum) is not fully
+    implemented as an Evaluation in Stage 13 sense.
+    - Defense scores use the DefenseScore model separately from the Evaluations model.
+    - You cannot create an Evaluations row with evaluationType=DEFENSE through
+      the standard evaluation endpoints (blocked with 422).
+
+14. No "export" page / dedicated export UI.
+    - Export happens through direct API calls with authenticated downloads.
+    - No dedicated Export Center page is built in the client.
+
+POLICY GAPS (cannot implement without university decision)
+───────────────────────────────────────────────────────────
+15. Letter grade boundaries (A/B/C/D/F) — grade field in FinalResult is null.
+16. Final result approval authority — who exactly approves and in what order.
+17. Digital stamp legal validity — system records stamps but cannot claim legality.
+18. Monthly report requirement for placements < 45 days.
+19. Maximum academic supervisor student load.
+20. Clearance office list (which specific administrative offices must sign off).
+
+
+================================================================================
+16. PREDICTIONS FOR SCALE & EDGE CASES
+================================================================================
+
+SCENARIO: 500 Students, 20 Departments, Different Internship Windows
+─────────────────────────────────────────────────────────────────────
+System behavior:
+  • Coordinator dashboard loads 500 placements (server paginates at max 100/page)
+  • Each HOD sees only their ~25 students — fast query with departmentId filter
+  • Analytics aggregations use DB-level COUNT/GROUP BY — O(1) queries regardless
+    of scale
+  • NotificationService.listHodUserIdsByDepartment queries only active HODs for
+    the target department — fast indexed lookup
+  • Audit log HOD scope resolver (resolveHodScopedEntities) loads placements by
+    departmentId then queries 9 related models — this becomes 10+ queries.
+    At 500 placements/dept it may be slow. Recommended: rewrite with JOINs.
+
+SCENARIO: Same Organization Hosts 30 Students from 5 Different Departments
+────────────────────────────────────────────────────────────────────────────
+  • One Organization record → 30 Placement records linked to it
+  • The organization's company supervisors each see only placements they are
+    linked to (not all 30 unless specifically assigned)
+  • Student from CE gets CE HOD, CE academic supervisor; student from EE gets
+    EE HOD, EE academic supervisor — completely independent
+  • Company supervisor may be assigned to students across departments simultaneously
+
+SCENARIO: Academic Supervisor is HOD (Dual Role)
+────────────────────────────────────────────────
+  • User has both HOD and ACADEMIC_SUPERVISOR roles in UserRoleAssignment
+  • HodProfile.departmentId = CE
+  • AcademicSupervisorProfile.departmentId = CE (same dept, derived from HodProfile)
+  • Role switcher in Header lets them switch view between HOD and Academic Supervisor
+  • When acting as ACADEMIC_SUPERVISOR: they can only see assigned students
+    (even if those students are in their own department — assignment required)
+  • When acting as HOD: they see all placements in CE
+  • HOD approval of an assignment where they are the proposed supervisor:
+    This is an edge case — the system allows it technically (it doesn't check
+    "you cannot approve your own assignment"). This is a university policy question.
+
+SCENARIO: Student Fails and Re-Does Internship Next Year
+─────────────────────────────────────────────────────────
+  • Old placement (FAILED) stays in database with all its history
+  • Student submits a NEW PlacementRequest for academicYear 2026/2027
+  • assertActivePlacementForStudent() allows this because FAILED is terminal
+  • New placement is created → goes through the full lifecycle again
+  • Student now has 2 placements linked to their StudentProfile
+  • Both appear in the coordinator's placement list (filterable by status/year)
+
+SCENARIO: Company Supervisor Leaves the Organization
+──────────────────────────────────────────────────────
+  • Coordinator sets CompanySupervisorProfile.isActive = false
+  • All historical placements, evaluations, and supervision records remain intact
+    and attributed to this supervisor
+  • The inactive supervisor cannot perform new actions (→ 403)
+  • Their evaluations remain PUBLISHED and count toward final grades
+  • A new company supervisor account is created for the organization
+  • New placements can be assigned to the new supervisor
+
+SCENARIO: HOD Changes Department
+──────────────────────────────────
+  • Coordinator updates HodProfile.departmentId
+  • This is audited (HOD_PROFILE_UPDATED)
+  • The HOD immediately sees the new department's data (next request)
+  • Old department's data is no longer accessible to them
+  • If they also have AcademicSupervisorProfile, it does NOT auto-update
+    to the new department (they keep old assignments, new ones are in new dept)
+
+SCENARIO: Placement Request Approved But No Active Supervisor to Assign
+──────────────────────────────────────────────────────────────────────────
+  • The system allows a placement to proceed without a supervisor assignment
+    (companySupervisorId and academic supervisor are both optional at creation)
+  • An unassigned ACTIVE placement will have no academic supervisor
+  • Students can still create logbook entries; company supervisor can review
+  • Academic evaluation cannot be submitted (no assignment → no evaluator)
+  • Defense scores can still be entered by panel members
+  • The coordinator sees "unassigned" placements in the monitoring dashboard
+    and should assign a supervisor before evaluations are due
+
+SCENARIO: Two Coordinators Working Simultaneously
+───────────────────────────────────────────────────
+  • Both have COORDINATOR role — university-wide scope
+  • Both can see and act on the same placements
+  • Status transitions use Prisma transactions:
+    e.g. two coordinators try to activate the same placement simultaneously
+    → one wins (atomic update), the other gets a 409 or finds status already ACTIVE
+  • No optimistic locking for general updates (last write wins for non-status fields)
+  • Support letter generation: first request creates the letter, second gets 409
+
+
+================================================================================
+17. CONFIGURATION REFERENCE
+================================================================================
+
+SERVER ENVIRONMENT (server/.env)
+─────────────────────────────────
+DATABASE_URL          mysql://USER:PASS@localhost:3306/uimms
+PORT                  5000
+NODE_ENV              development | production
+FRONTEND_URL          http://localhost:5173
+JWT_ACCESS_SECRET     (random secret, never commit)
+JWT_REFRESH_SECRET    (random secret, never commit)
+JWT_ACCESS_EXPIRES_IN 15m
+JWT_REFRESH_EXPIRES_IN 7d
+PASSWORD_MIN_LENGTH   8
+PASSWORD_MAX_LENGTH   128
+PASSWORD_REQUIRE_COMPLEXITY true
+MAX_FILE_SIZE_BYTES   10485760   (10 MB)
+PHOTO_MAX_BYTES       2097152    (2 MB)
+IMPORT_MAX_BYTES      15728640   (15 MB)
+IMPORT_MAX_ROWS       5000
+RESET_TOKEN_TTL_MS    3600000    (1 hour)
+EVALUATION_TOKEN_TTL_HOURS 168   (7 days)
+RATE_LIMIT_API_MAX    600        per 15 min
+RATE_LIMIT_LOGIN_MAX  20         per 15 min
+RATE_LIMIT_REFRESH_MAX 60        per 15 min
+MAIL_HOST             (SMTP hostname — empty = no email delivery)
+MAIL_PORT             587
+MAIL_USER / MAIL_PASS / MAIL_FROM
+DOCUMENTS_DIR         (default: server/storage/documents)
+PHOTO_DIR             (default: server/storage/profile-photos)
+IMPORT_DIR            (default: server/storage/imports)
+
+CLIENT ENVIRONMENT (client/.env)
+──────────────────────────────────
+VITE_API_BASE_URL     http://localhost:5000/api/v1
+
+
+================================================================================
+18. SEEDED DEMO ACCOUNTS
+================================================================================
+
+All accounts use password: Password123!
+
+Role                   Email
+─────────────────────────────────────────────────────────
+COORDINATOR            coordinator@uimms.edu
+HOD (CE dept)          hod@uimms.edu
+ACADEMIC_SUPERVISOR    academic.supervisor@uimms.edu
+COMPANY_SUPERVISOR     company.supervisor@uimms.edu
+STUDENT (SE, Year 3)   student@uimms.edu
+
+Seeded data:
+  Departments:  Computer Engineering (CE), Software Engineering (SE),
+                Information Systems (IS)
+  Academic Year: 2025/2026 (Fall + Spring semesters)
+  Organization:  Sample Tech Company (Istanbul, verified)
+  Grade Config:  Default 2025/2026 (40% company / 20% academic / 40% defense,
+                 pass threshold 60, effective Sep 2025 – Jun 2026)
+  Eval Templates: Company (15 criteria, Appendix III, 100pts)
+                  Academic (4 criteria, 100pts)
+
+BEFORE RUNNING THE SYSTEM:
+  1. MySQL must be running
+  2. cd server
+  3. npx prisma migrate dev --name phase_e_through_i
+  4. npx prisma generate
+  5. node prisma/seed.js      (or: npm run prisma:seed)
+  6. cd ..
+  7. npm run dev              (starts both client :5173 and server :5000)
+
+
+================================================================================
+END OF DOCUMENT
+================================================================================
+Written from full codebase analysis: 37 Prisma models, 163 server JS files,
+full client feature tree, all stage docs (01–17), System-fix.md (73 sections),
+audit-report.md, fixation.txt, and system-fix-audit.md.
+================================================================================

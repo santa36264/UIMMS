@@ -1,30 +1,31 @@
 import { useEffect, useState } from 'react';
 import { createPlacementRequest, updatePlacementRequest } from './api';
 import { listOrganizations } from '../organizations/api';
-import { loadAcademicYearOptions, loadDepartmentOptions } from '../../utils/options';
+import { loadAcademicYearOptions } from '../../utils/options';
+import { getUserMe } from '../users/api';
 import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
-import { Input, Textarea, Select } from '../../components/ui/Form';
+import { Textarea, Select } from '../../components/ui/Form';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess } from '../../components/ui/Toast';
 
 /**
- * Create/edit a placement request. Only students may submit requests.
- * Reference options are derived from real API data:
- *  - Organizations: GET /organizations
- *  - Academic year + department: distinct values from enriched resources
- *    that carry {id,name} (no catalog endpoints exist).
+ * Create/edit a placement request (students only).
+ *
+ * Department is ALWAYS the student's own department — derived from their
+ * profile server-side and shown read-only in the UI. The student cannot
+ * choose a different department.
  */
 export default function PlacementRequestFormModal({ open, onClose, existing, onSaved }) {
   const isEdit = Boolean(existing);
-  const [organizations, setOrganizations] = useState([]);
-  const [academicYears, setAcademicYears] = useState([]);
-  const [departments, setDepartments] = useState([]);
-  const [loadingOptions, setLoadingOptions] = useState(false);
-  const [form, setForm] = useState({});
-  const [errors, setErrors] = useState({});
-  const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [organizations,   setOrganizations]   = useState([]);
+  const [academicYears,   setAcademicYears]   = useState([]);
+  const [studentDept,     setStudentDept]     = useState(null);   // { id, name }
+  const [loadingOptions,  setLoadingOptions]  = useState(false);
+  const [form,            setForm]            = useState({});
+  const [errors,          setErrors]          = useState({});
+  const [submitting,      setSubmitting]      = useState(false);
+  const [notice,          setNotice]          = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -33,8 +34,7 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
     setForm({
       organizationId: existing?.organizationId || '',
       academicYearId: existing?.academicYearId || '',
-      departmentId: existing?.requestedDepartmentId || '',
-      reason: existing?.reason || '',
+      reason:         existing?.reason         || '',
     });
     loadOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -43,16 +43,17 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
   const loadOptions = async () => {
     setLoadingOptions(true);
     try {
-      const orgs = await listOrganizations({ limit: 100 });
-      setOrganizations(orgs.data || orgs || []);
-
-      // derive academic years + departments from real sources (options.js)
-      const [years, departments] = await Promise.all([
+      const [orgs, years, me] = await Promise.all([
+        listOrganizations({ limit: 100 }),
         loadAcademicYearOptions(),
-        loadDepartmentOptions(),
+        getUserMe(),
       ]);
+      setOrganizations(orgs.data || orgs || []);
       setAcademicYears(years);
-      setDepartments(departments);
+
+      // Derive the student's own department from their profile
+      const dept = me?.profile?.student?.department;
+      if (dept) setStudentDept(dept);
     } catch {
       setNotice('Could not load reference data.');
     } finally {
@@ -66,11 +67,11 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
     e.preventDefault();
     setErrors({});
     setSubmitting(true);
+    // departmentId is NOT sent — server always uses the student's own dept
     const payload = {
       organizationId: form.organizationId,
       academicYearId: form.academicYearId,
-      departmentId: form.departmentId,
-      reason: form.reason || undefined,
+      reason:         form.reason || undefined,
     };
     try {
       if (isEdit) {
@@ -78,8 +79,8 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
       } else {
         await createPlacementRequest(payload);
       }
+      toastSuccess(isEdit ? 'Request updated' : 'Draft created');
       onSaved();
-      toastSaved();
     } catch (err) {
       setErrors({ form: getErrorMessage(err) });
     } finally {
@@ -118,9 +119,7 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
         >
           <option value="">Select an organization</option>
           {organizations.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
+            <option key={o.id} value={o.id}>{o.name}</option>
           ))}
         </Select>
 
@@ -134,25 +133,27 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
           >
             <option value="">Select academic year</option>
             {academicYears.map((y) => (
-              <option key={y.id} value={y.id}>
-                {y.name}
-              </option>
+              <option key={y.id} value={y.id}>{y.name}</option>
             ))}
           </Select>
-          <Select
-            label="Department"
-            required
-            disabled={loadingOptions}
-            value={form.departmentId}
-            onChange={set('departmentId')}
-          >
-            <option value="">Select department</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
+
+          {/* Department is read-only — always the student's own department */}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Department <span className="text-slate-400">(auto)</span>
+            </label>
+            <div className="flex h-9 items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700">
+              {loadingOptions
+                ? <span className="text-slate-400 text-xs">Loading…</span>
+                : studentDept
+                  ? studentDept.name
+                  : <span className="text-slate-400 text-xs">Not assigned to a department</span>
+              }
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Requests are always submitted to your own department.
+            </p>
+          </div>
         </div>
 
         <Textarea
@@ -163,9 +164,9 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
           hint="Optional — explain what you expect to learn or why you chose this organization."
         />
 
-        {academicYears.length === 0 && (
+        {academicYears.length === 0 && !loadingOptions && (
           <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-500">
-            No academic year is linked to your account yet. Contact your internship coordinator if this list is empty.
+            No academic year is linked to your account yet. Contact your coordinator if this list is empty.
           </p>
         )}
       </form>

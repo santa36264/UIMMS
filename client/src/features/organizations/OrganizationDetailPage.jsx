@@ -38,6 +38,7 @@ export default function OrganizationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState({});    // org edit form
   const [contactModal, setContactModal] = useState(false);
   const [contactForm, setContactForm] = useState({});
   const [editingContact, setEditingContact] = useState(null);
@@ -82,7 +83,6 @@ export default function OrganizationDetailPage() {
       setBusy(false);
     }
   };
-
   const saveContact = async () => {
     setBusy(true);
     try {
@@ -119,10 +119,10 @@ export default function OrganizationDetailPage() {
             {org.isActive ? <StatusBadge status="ACTIVE" /> : <StatusBadge status="INACTIVE" />}
             {canManage && (
               <Button variant="secondary" onClick={() => {
-                const form = {};
-                for (const f of EDITABLE_FIELDS) form[f] = org[f] ?? '';
+                const f = {};
+                for (const field of EDITABLE_FIELDS) f[field] = org[field] ?? '';
+                setEditForm(f);
                 setEditOpen(true);
-                setContactForm(form);
               }}>
                 Edit
               </Button>
@@ -215,26 +215,26 @@ export default function OrganizationDetailPage() {
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setEditOpen(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={() => saveOrg(contactForm)} loading={busy}>Save</Button>
+            <Button onClick={() => saveOrg(editForm)} loading={busy}>Save</Button>
           </div>
         }
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Name" required value={contactForm.name || ''} onChange={(e) => setContactForm((f) => ({ ...f, name: e.target.value }))} />
-          <Input label="Legal name" value={contactForm.legalName || ''} onChange={(e) => setContactForm((f) => ({ ...f, legalName: e.target.value }))} />
-          <Select label="Type" value={contactForm.organizationType || ''} onChange={(e) => setContactForm((f) => ({ ...f, organizationType: e.target.value }))}>
+          <Input label="Name" required value={editForm.name || ''} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} />
+          <Input label="Legal name" value={editForm.legalName || ''} onChange={(e) => setEditForm((f) => ({ ...f, legalName: e.target.value }))} />
+          <Select label="Type" value={editForm.organizationType || ''} onChange={(e) => setEditForm((f) => ({ ...f, organizationType: e.target.value }))}>
             <option value="">Select type</option>
             {ORGANIZATION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
           </Select>
-          <Input label="Industry" value={contactForm.industry || ''} onChange={(e) => setContactForm((f) => ({ ...f, industry: e.target.value }))} />
-          <Input label="City" value={contactForm.city || ''} onChange={(e) => setContactForm((f) => ({ ...f, city: e.target.value }))} />
-          <Input label="Region" value={contactForm.region || ''} onChange={(e) => setContactForm((f) => ({ ...f, region: e.target.value }))} />
-          <Input label="Country" value={contactForm.country || ''} onChange={(e) => setContactForm((f) => ({ ...f, country: e.target.value }))} />
-          <Input label="Phone" value={contactForm.phone || ''} onChange={(e) => setContactForm((f) => ({ ...f, phone: e.target.value }))} />
-          <Input label="Email" type="email" value={contactForm.email || ''} onChange={(e) => setContactForm((f) => ({ ...f, email: e.target.value }))} />
-          <Input label="Website" value={contactForm.website || ''} onChange={(e) => setContactForm((f) => ({ ...f, website: e.target.value }))} />
-          <Textarea label="Address" rows={2} value={contactForm.address || ''} onChange={(e) => setContactForm((f) => ({ ...f, address: e.target.value }))} className="sm:col-span-2" />
-          <Textarea label="Description" rows={2} value={contactForm.description || ''} onChange={(e) => setContactForm((f) => ({ ...f, description: e.target.value }))} className="sm:col-span-2" />
+          <Input label="Industry" value={editForm.industry || ''} onChange={(e) => setEditForm((f) => ({ ...f, industry: e.target.value }))} />
+          <Input label="City" value={editForm.city || ''} onChange={(e) => setEditForm((f) => ({ ...f, city: e.target.value }))} />
+          <Input label="Region" value={editForm.region || ''} onChange={(e) => setEditForm((f) => ({ ...f, region: e.target.value }))} />
+          <Input label="Country" value={editForm.country || ''} onChange={(e) => setEditForm((f) => ({ ...f, country: e.target.value }))} />
+          <Input label="Phone" value={editForm.phone || ''} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} />
+          <Input label="Email" type="email" value={editForm.email || ''} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} />
+          <Input label="Website" value={editForm.website || ''} onChange={(e) => setEditForm((f) => ({ ...f, website: e.target.value }))} />
+          <Textarea label="Address" rows={2} value={editForm.address || ''} onChange={(e) => setEditForm((f) => ({ ...f, address: e.target.value }))} className="sm:col-span-2" />
+          <Textarea label="Description" rows={2} value={editForm.description || ''} onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))} className="sm:col-span-2" />
         </div>
       </Modal>
 

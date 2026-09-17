@@ -42,6 +42,10 @@ import GradeConfigurationsPage from '../features/gradeConfigurations/GradeConfig
 import AuditLogsPage from '../features/auditLogs/AuditLogsPage.jsx';
 import DepartmentsPage from '../features/departments/DepartmentsPage.jsx';
 import ImportPage from '../features/imports/ImportPage.jsx';
+import ProgressReportsPage from '../features/progressReports/ProgressReportsPage.jsx';
+import ClearancePage from '../features/clearance/ClearancePage.jsx';
+import BrandingConfigPage from '../features/brandingConfig/BrandingConfigPage.jsx';
+import InternshipConfigurationsPage from '../features/internshipConfigurations/InternshipConfigurationsPage.jsx';
 
 import MyPlacementPage from '../features/student/MyPlacementPage.jsx';
 import SupportLetterPage from '../features/student/SupportLetterPage.jsx';
@@ -51,6 +55,8 @@ import DocumentsPage from '../features/student/DocumentsPage.jsx';
 
 import CompanyEvaluationTokenPage from '../features/publicEvaluation/CompanyEvaluationTokenPage.jsx';
 import OpportunitiesPage from '../features/opportunities/OpportunitiesPage.jsx';
+import StudentsPage from '../features/students/StudentsPage.jsx';
+import AcademicSupervisorsPage from '../features/academicSupervisors/AcademicSupervisorsPage.jsx';
 
 const PLACEMENT_ROLES = ['STUDENT', 'COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR'];
 const REQUEST_ROLES = ['STUDENT', 'COORDINATOR', 'HOD'];
@@ -127,12 +133,16 @@ const router = createBrowserRouter(
 
       { path: '/hod-profiles', element: <RequireRole roles={['COORDINATOR']}><HodProfilesPage /></RequireRole> },
 
+      { path: '/academic-advisors', element: <RequireRole roles={['COORDINATOR', 'HOD']}><AcademicSupervisorsPage /></RequireRole> },
+
       { path: '/logbook', element: <RequireRole roles={['STUDENT']}><LogbookPage /></RequireRole> },
       { path: '/weekly-reports', element: <RequireRole roles={REVIEW_ROLES.concat('STUDENT')}><WeeklyReportsPage /></RequireRole> },
       { path: '/supervision-visits', element: <RequireRole roles={['ACADEMIC_SUPERVISOR']}><SupervisionVisitsPage /></RequireRole> },
       { path: '/attendance', element: <RequireRole roles={['STUDENT', 'COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR']}><AttendancePage /></RequireRole> },
 
       { path: '/opportunities', element: <RequireAuth><OpportunitiesPage /></RequireAuth> },
+
+      { path: '/students', element: <RequireRole roles={['HOD', 'COORDINATOR']}><StudentsPage /></RequireRole> },
 
       { path: '/evaluations', element: <RequireRole roles={REVIEW_ROLES}><EvaluationsPage /></RequireRole> },
       { path: '/evaluations/:id', element: <RequireRole roles={REVIEW_ROLES}><EvaluationDetailPage /></RequireRole> },
@@ -148,6 +158,12 @@ const router = createBrowserRouter(
       { path: '/audit-logs', element: <RequireRole roles={MANAGER_ROLES}><AuditLogsPage /></RequireRole> },
       { path: '/departments', element: <RequireRole roles={['COORDINATOR']}><DepartmentsPage /></RequireRole> },
       { path: '/imports', element: <RequireRole roles={['COORDINATOR']}><ImportPage /></RequireRole> },
+
+      // Phase E–I new routes
+      { path: '/progress-reports', element: <RequireRole roles={PLACEMENT_ROLES}><ProgressReportsPage /></RequireRole> },
+      { path: '/placements/:placementId/clearance', element: <RequireRole roles={['STUDENT','COORDINATOR','HOD','COMPANY_SUPERVISOR','ACADEMIC_SUPERVISOR']}><ClearancePage /></RequireRole> },
+      { path: '/branding-config', element: <RequireRole roles={['COORDINATOR']}><BrandingConfigPage /></RequireRole> },
+      { path: '/internship-configurations', element: <RequireRole roles={['COORDINATOR','HOD']}><InternshipConfigurationsPage /></RequireRole> },
 
       { path: '/student/my-placement', element: <RequireRole roles={['STUDENT']}><MyPlacementPage /></RequireRole> },
       { path: '/student/support-letter', element: <RequireRole roles={['STUDENT']}><SupportLetterPage /></RequireRole> },

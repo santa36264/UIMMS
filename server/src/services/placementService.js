@@ -407,14 +407,51 @@ export async function listPlacements(user, query) {
   let where = {};
 
   if (user.roles.includes('STUDENT') && !isManager(user)) {
+    // STUDENT: only their own placements
     const student = await getStudentProfile(user.id);
     where.studentId = student.id;
+  } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
+    // ACADEMIC_SUPERVISOR: only placements of students assigned to them
+    // Look up their AcademicSupervisorProfile first
+    const supervisorProfile = await prisma.academicSupervisorProfile.findFirst({
+      where: { userId: user.id, isActive: true },
+      select: { id: true },
+    });
+    if (!supervisorProfile) {
+      return { rows: [], meta: getPaginationMeta(0, page, limit) };
+    }
+    // Get all approved assignments for this supervisor
+    const assignments = await prisma.supervisorAssignment.findMany({
+      where: {
+        academicSupervisorId: supervisorProfile.id,
+        status: 'APPROVED',
+      },
+      select: { placementId: true },
+    });
+    const placementIds = assignments.map((a) => a.placementId);
+    if (placementIds.length === 0) {
+      return { rows: [], meta: getPaginationMeta(0, page, limit) };
+    }
+    where.id = { in: placementIds };
   } else if (isManager(user)) {
+    // HOD: always scope to own department — never trust client-supplied departmentId alone.
+    let effectiveDepartmentId = query.departmentId;
+    if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+      const hodProfile = await prisma.hodProfile.findUnique({
+        where: { userId: user.id },
+        select: { departmentId: true, isActive: true },
+      });
+      if (!hodProfile || !hodProfile.isActive) {
+        throw new AppError('HOD profile not found or inactive', { status: 403, code: 'FORBIDDEN' });
+      }
+      effectiveDepartmentId = hodProfile.departmentId; // override — cannot be widened
+    }
+
     where = {
       ...(query.studentId ? { studentId: query.studentId } : {}),
       ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}),
       ...(query.semesterId ? { semesterId: query.semesterId } : {}),
-      ...(query.departmentId ? { departmentId: query.departmentId } : {}),
+      ...(effectiveDepartmentId ? { departmentId: effectiveDepartmentId } : {}),
       ...(query.organizationId ? { organizationId: query.organizationId } : {}),
       ...(query.companySupervisorId ? { companySupervisorId: query.companySupervisorId } : {}),
       ...(query.status ? { status: query.status } : {}),

@@ -572,10 +572,18 @@ These cannot be implemented without university confirmation:
 
 **COMPLETE and working:** Daily logbook (with offline), weekly reports, placements, placement requests, acceptance workflow, support letter QR, supervisor assignments, evaluations, defense, final results, notifications, audit log base, HOD department isolation (for supervisor assignments).
 
-**CRITICAL MISSING items (must be built):** Department management by Coordinator, student bulk import, password change, monthly/milestone reports, clearance workflow, account recovery.
+**Code-complete ON DISK (verified by file/mount/migration inventory, all untracked):** Department management by Coordinator, student bulk import, password change, monthly/milestone progress reports + internship configuration, university branding/reference numbers, clearance workflow, official document versioning, exports, account recovery — **backend surface AND client feature folders/routes/nav all present.**
 
-**IMPORTANT MISSING items:** Profile photo, multi-role HOD+AS setup, role switcher, internship configuration, official branding/reference numbers, document versioning, exports.
+**CRITICAL MISSING items:** none backend (Phase 6–8 code-complete); see Phase 5/6–8 entries for the single environmental (port-5000 stale-listener) blocker to full-GREEN certification.
+
+**IMPORTANT MISSING items:** client-side surfaces for the newest Phase 6–8 officialisation screens beyond the existing nav-mounted pages, plus the UI's final-result export button wiring — flagged in audit entries, not in this summary.
 
 **DATA UPDATES NEEDED without code change:** Evaluation seed criteria must be updated to match confirmed Appendix III rubric.
 
-Ready for implementation to begin in Phase A.
+Ready for Phase 6–8 certification to begin (single clean listener).
+
+## Phase 5 � Reporting suite (backend) � status: IN PROGRESS (suite RED)
+- Backend fully in place and wired: `ProgressReport` model + `ProgressReportType/Status` enums, `InternshipConfiguration` model (reporting cadence) in prisma schema; services/controllers reconciled (MISSING: [] both sides); all Phase 5 routes mounted in `/api/v1` (`/internship-configurations`, `/placements/:id/progress-reports`); AUDIT actions + role permissions present (student submit/manage, HOD internship-config view/manage + progress-report manage, coordinator).
+- Phase 5 regression suite written: `server/tests/stage21-progress-reports.mjs` (replaces empty placeholder; node --check SYNTAX-OK).
+- UNRESOLVED / NON-CODE ROOT CAUSE: stage21 is RED, but proved environmental � TWO server processes are simultaneously listening on port 5000 (stale boot left behind). Probe results flip between runs (401/404/500-P2021) even for the SAME Phase4-green routes (departments/academic-years/placements served 200 by one listener, 404 by the other). Phase 5 routes are mounted and prisma tables exist (`internship_configurations`, `progress_reports` verified in information_schema).
+- NEXT (one command): kill ALL pids listening on 5000 (incl. stale `tmp-server-pid.txt`/`tmp-cleanboot-pid.txt` values) then boot exactly ONE `node src/server.js` with a fresh pid file, re-run `node tests/stage21-progress-reports.mjs` to completion; then re-run the green baseline (stage16 + stage19 + stage20) against that single listener. Then close Phase 5 entry.

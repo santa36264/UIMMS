@@ -21,6 +21,7 @@ async function importHandler(req, res, next, type) {
       type,
       file: req.file,
       userId: req.user.id,
+      user: req.user,
       req,
       dryRun,
     });

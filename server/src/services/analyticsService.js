@@ -34,7 +34,7 @@ async function deptWhere(user, departmentId) {
 
 export async function placementSummary({ user, departmentId }) {
   const prisma = getPrisma();
-  const where = deptWhere(user, departmentId);
+  const where = await deptWhere(user, departmentId);
 
   const [total, byStatus, dates] = await Promise.all([
     prisma.placement.count({ where }),
@@ -63,7 +63,7 @@ export async function placementSummary({ user, departmentId }) {
 
 export async function organizationsSummary({ user, departmentId }) {
   const prisma = getPrisma();
-  const where = deptWhere(user, departmentId);
+  const where = await deptWhere(user, departmentId);
 
   const rows = await prisma.organization.findMany({
     where: { placements: { some: where } },
@@ -76,7 +76,7 @@ export async function organizationsSummary({ user, departmentId }) {
 
 export async function supervisorsSummary({ user, departmentId }) {
   const prisma = getPrisma();
-  const where = deptWhere(user, departmentId);
+  const where = await deptWhere(user, departmentId);
 
   const company = await prisma.companySupervisorProfile.findMany({
     where: { placements: { some: where }, isActive: true },
@@ -124,7 +124,7 @@ export async function departmentsSummary() {
 
 export async function completionSummary({ user, departmentId }) {
   const prisma = getPrisma();
-  const where = deptWhere(user, departmentId);
+  const where = await deptWhere(user, departmentId);
   const [total, completed, active] = await Promise.all([
     prisma.placement.count({ where }),
     prisma.placement.count({ where: { ...where, status: 'COMPLETED' } }),
@@ -140,7 +140,7 @@ export async function completionSummary({ user, departmentId }) {
 
 export async function gradeSummary({ user, departmentId }) {
   const prisma = getPrisma();
-  const where = deptWhere(user, departmentId);
+  const where = await deptWhere(user, departmentId);
 
   const rows = await prisma.finalResult.findMany({
     where: { placement: where },

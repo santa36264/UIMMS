@@ -20,3 +20,7 @@ export function updateDepartment(id, payload) {
 export function setDepartmentStatus(id, isActive) {
   return api.patch(`/departments/${id}/status`, { isActive }).then((body) => body.data);
 }
+
+export function deleteDepartment(id) {
+  return api.delete(`/departments/${id}`).then((body) => body.data);
+}

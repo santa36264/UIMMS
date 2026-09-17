@@ -43,6 +43,9 @@ export const createHodProfileSchema = z
 export const updateHodProfileSchema = z
   .object({
     departmentId: uuid.optional(),
+    firstName:    z.string().trim().min(1).max(100).optional(),
+    lastName:     z.string().trim().min(1).max(100).optional(),
+    email:        z.email('Invalid email address').max(255).optional(),
   })
   .strict();
 

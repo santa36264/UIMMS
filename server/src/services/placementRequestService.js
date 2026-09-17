@@ -56,6 +56,18 @@ const REQUEST_SELECT = {
   rejectionReason: true,
   createdAt: true,
   updatedAt: true,
+  // Nested relations needed for list display
+  organization:        { select: { id: true, name: true, city: true } },
+  requestedDepartment: { select: { id: true, name: true, code: true } },
+  student: {
+    select: {
+      id: true,
+      studentId: true,
+      department: { select: { id: true, name: true, code: true } },
+      user: { select: { id: true, firstName: true, lastName: true, email: true } },
+    },
+  },
+  reviewedBy: { select: { id: true, firstName: true, lastName: true } },
 };
 
 const ALLOWED_TRANSITIONS = {
@@ -139,6 +151,11 @@ function toResponse(request) {
     rejectionReason: request.rejectionReason,
     createdAt: request.createdAt,
     updatedAt: request.updatedAt,
+    // Nested — present when REQUEST_SELECT includes them
+    organization:        request.organization        ?? undefined,
+    requestedDepartment: request.requestedDepartment ?? undefined,
+    student:             request.student             ?? undefined,
+    reviewedBy:          request.reviewedBy          ?? undefined,
   };
 }
 
@@ -150,18 +167,22 @@ export async function createRequest(userId, payload, actor, req) {
   const prisma = getPrisma();
   const student = await getStudentProfile(userId);
 
+  // Always use the student's own department — never trust client-supplied departmentId.
+  // A student MUST NOT be able to submit a request to another department by
+  // editing the payload.
+  const departmentId = student.departmentId;
+  await assertDepartment(departmentId);
   await assertAcademicYear(payload.academicYearId);
-  await assertDepartment(payload.departmentId);
   const organizationId = await resolveOrganizationId(payload.organizationId, payload.opportunityId);
 
   const request = await prisma.placementRequest.create({
     data: {
-      studentId: student.id,
+      studentId:             student.id,
       organizationId,
-      academicYearId: payload.academicYearId,
-      requestedDepartmentId: payload.departmentId,
-      reason: payload.reason,
-      status: 'DRAFT',
+      academicYearId:        payload.academicYearId,
+      requestedDepartmentId: departmentId,   // always the student's own dept
+      reason:                payload.reason,
+      status:                'DRAFT',
     },
     select: REQUEST_SELECT,
   });
@@ -201,11 +222,24 @@ export async function listRequests(user, query) {
     const student = await getStudentProfile(user.id);
     where = { studentId: student.id };
   } else {
+    // HOD: always scope to own department — never trust client-supplied departmentId.
+    let effectiveDepartmentId = query.departmentId;
+    if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+      const hodProfile = await prisma.hodProfile.findUnique({
+        where: { userId: user.id },
+        select: { departmentId: true, isActive: true },
+      });
+      if (!hodProfile || !hodProfile.isActive) {
+        throw new AppError('HOD profile not found or inactive', { status: 403, code: 'FORBIDDEN' });
+      }
+      effectiveDepartmentId = hodProfile.departmentId;
+    }
+
     where = {
       ...(query.status ? { status: query.status } : {}),
       ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}),
       ...(query.organizationId ? { organizationId: query.organizationId } : {}),
-      ...(query.departmentId ? { requestedDepartmentId: query.departmentId } : {}),
+      ...(effectiveDepartmentId ? { requestedDepartmentId: effectiveDepartmentId } : {}),
       ...(query.studentId ? { studentId: query.studentId } : {}),
     };
   }
@@ -273,8 +307,9 @@ export async function editRequest(id, userId, payload, actor, req) {
     data.academicYearId = payload.academicYearId;
   }
   if (payload.departmentId !== undefined) {
-    await assertDepartment(payload.departmentId);
-    data.requestedDepartmentId = payload.departmentId;
+    // Ignore the client-supplied value — always enforce the student's own dept.
+    await assertDepartment(student.departmentId);
+    data.requestedDepartmentId = student.departmentId;
   }
   if (payload.organizationId !== undefined || payload.opportunityId !== undefined) {
     data.organizationId = await resolveOrganizationId(payload.organizationId, payload.opportunityId);

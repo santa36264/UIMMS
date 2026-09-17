@@ -4,6 +4,7 @@ import {
   createDepartment,
   updateDepartment,
   setDepartmentStatus,
+  deleteDepartment,
 } from './api';
 import usePagedList from '../../hooks/usePagedList';
 import Card, { CardBody } from '../../components/ui/Card';
@@ -30,6 +31,7 @@ export default function DepartmentsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [toggleTarget, setToggleTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
   const [actionErr, setActionErr] = useState('');
@@ -96,6 +98,22 @@ export default function DepartmentsPage() {
     }
   };
 
+  const confirmDelete = async () => {
+    setBusy(true);
+    try {
+      await deleteDepartment(deleteTarget.id);
+      toastSuccess(`Department "${deleteTarget.name}" deleted permanently`);
+      setDeleteTarget(null);
+      refresh();
+    } catch (err) {
+      // Server returns 409 with a clear message when linked data exists
+      toastError(getErrorMessage(err));
+      setDeleteTarget(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -150,8 +168,7 @@ export default function DepartmentsPage() {
                       <td className="px-2 py-2.5 text-slate-500">{d.description || '—'}</td>
                       <td className="px-2 py-2.5 text-slate-600">
                         {d._count.students} students · {d._count.academicSupervisors} supervisors · {d._count.placements} placements
-                      </td>
-                      <td className="px-2 py-2.5">{d.isActive ? <StatusBadge status="ACTIVE" /> : <StatusBadge status="INACTIVE" />}</td>
+                      </td>                      <td className="px-2 py-2.5">{d.isActive ? <StatusBadge status="ACTIVE" /> : <StatusBadge status="INACTIVE" />}</td>
                       <td className="px-2 py-2.5 text-slate-500">{formatDateTime(d.createdAt)}</td>
                       <td className="px-2 py-2.5">
                         <div className="flex justify-end gap-1">
@@ -159,6 +176,12 @@ export default function DepartmentsPage() {
                           <Button variant={d.isActive ? 'danger' : 'secondary'} size="sm" onClick={() => setToggleTarget(d)}>
                             {d.isActive ? 'Deactivate' : 'Activate'}
                           </Button>
+                          {/* Delete only when truly empty — no students, supervisors, placements or HOD profiles */}
+                          {d._count.students === 0 && d._count.academicSupervisors === 0 && d._count.placements === 0 && (d._count.hods ?? 0) === 0 && (
+                            <Button variant="danger" size="sm" onClick={() => setDeleteTarget(d)}>
+                              Delete
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -243,6 +266,22 @@ export default function DepartmentsPage() {
           message={toggleTarget.isActive
             ? 'The department will be hidden from active catalogs and HOD scoping until reactivated. Historical records are preserved.'
             : 'The department will be available for new placements, supervisors and assignments.'}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
+          loading={busy}
+          title={`Delete "${deleteTarget.name}" permanently?`}
+          message={
+            `This will permanently remove the department (${deleteTarget.code}) from the database. ` +
+            `This action cannot be undone. Only departments with no students, supervisors or placements can be deleted.`
+          }
+          confirmLabel="Delete permanently"
+          variant="danger"
         />
       )}
     </div>

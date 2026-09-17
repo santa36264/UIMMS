@@ -6,9 +6,7 @@ import {
   setHodProfileStatus,
   setUserRole,
 } from './api';
-import { listEligibleSupervisors } from '../supervisorAssignments/api';
-import { listFinalResults } from '../finalResults/api';
-import { listDefenseSessions } from '../defense/api';
+import { listDepartments } from '../catalogs/api';
 import usePagedList from '../../hooks/usePagedList';
 import Card, { CardBody } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
@@ -25,21 +23,10 @@ import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
 
 async function loadDepartmentOptions() {
-  const map = new Map();
-  const add = (d) => { if (d && d.id) map.set(d.id, d); };
-  try {
-    const sup = await listEligibleSupervisors({ limit: 100 });
-    (sup.data || []).forEach((s) => add(s.department));
-  } catch { /* ignore */ }
-  try {
-    const fr = await listFinalResults({ limit: 100 });
-    (fr.data || []).forEach((r) => add(r.placement?.department));
-  } catch { /* ignore */ }
-  try {
-    const df = await listDefenseSessions({ limit: 100 });
-    (df.data || []).forEach((d) => add(d.department));
-  } catch { /* ignore */ }
-  return [...map.values()].filter((d) => d && d.name).sort((a, b) => a.name.localeCompare(b.name));
+  // Load directly from the /departments catalog — shows ALL active departments
+  // regardless of whether they have placements, supervisors, or sessions yet.
+  const rows = await listDepartments({ isActive: true, limit: 200, sortBy: 'name', sortOrder: 'asc' });
+  return (rows || []).filter((d) => d && d.name);
 }
 
 export default function HodProfilesPage() {
@@ -93,10 +80,23 @@ export default function HodProfilesPage() {
   };
 
   const saveEdit = async () => {
+    if (!form.departmentId) {
+      setActionErr('Please select a department.');
+      return;
+    }
+    if (!form.firstName?.trim() || !form.lastName?.trim() || !form.email?.trim()) {
+      setActionErr('First name, last name and email are required.');
+      return;
+    }
     setBusy(true);
     setActionErr('');
     try {
-      await updateHodProfile(editTarget.id, { departmentId: form.departmentId });
+      await updateHodProfile(editTarget.id, {
+        departmentId: form.departmentId,
+        firstName:    form.firstName.trim(),
+        lastName:     form.lastName.trim(),
+        email:        form.email.trim(),
+      });
       toastSuccess('HOD profile updated');
       setEditTarget(null);
       refresh();
@@ -220,7 +220,16 @@ export default function HodProfilesPage() {
                       <td className="px-2 py-2.5 text-slate-500">{formatDateTime(p.createdAt)}</td>
                       <td className="px-2 py-2.5">
                         <div className="flex justify-end gap-1">
-                          <Button variant="secondary" size="sm" onClick={() => { setEditTarget(p); setForm({ departmentId: p.departmentId }); setActionErr(''); }}>Edit</Button>
+                          <Button variant="secondary" size="sm" onClick={() => {
+                            setEditTarget(p);
+                            setForm({
+                              firstName:    p.user.firstName,
+                              lastName:     p.user.lastName,
+                              email:        p.user.email,
+                              departmentId: p.department?.id || p.departmentId || '',
+                            });
+                            setActionErr('');
+                          }}>Edit</Button>
                           <Button variant={p.isActive ? 'danger' : 'secondary'} size="sm" onClick={() => setToggleTarget(p)}>
                             {p.isActive ? 'Deactivate' : 'Activate'}
                           </Button>
@@ -261,15 +270,27 @@ export default function HodProfilesPage() {
             {departments.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.code || 'no code'})</option>)}
           </Select>
           {departments.length === 0 && (
-            <p className="text-xs text-slate-500">No departments discovered yet — departments appear here once placements, assignments or defense sessions exist.</p>
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
+              No active departments found. Create departments first under Governance → Departments.
+            </p>
           )}
           <Input
-            label="Temporary password (optional)"
+            label="Temporary password"
             type="text"
+            required
             value={form.temporaryPassword || ''}
             onChange={(e) => setForm((f) => ({ ...f, temporaryPassword: e.target.value }))}
-            hint="Required to create the account if account activation emails are not configured."
           />
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <strong>Password rules:</strong> minimum 8 characters and must contain at least
+            3 of the following 4 types: lowercase letter, uppercase letter, digit (0–9),
+            symbol (e.g. <code>!</code> <code>@</code> <code>#</code> <code>$</code>).
+            <br />
+            <strong>Example strong passwords:</strong> <code>Mech@2026</code> &nbsp;·&nbsp;
+            <code>Hod!Dept9</code> &nbsp;·&nbsp; <code>WendA123#</code>
+            <br />
+            The HOD will be required to change this password on their first login.
+          </p>
         </div>
       </Modal>
 
@@ -278,19 +299,51 @@ export default function HodProfilesPage() {
           open
           onClose={() => setEditTarget(null)}
           title={`Edit ${editTarget.user.firstName} ${editTarget.user.lastName}`}
-          size="sm"
+          size="md"
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setEditTarget(null)} disabled={busy}>Cancel</Button>
-              <Button onClick={saveEdit} loading={busy}>Save</Button>
+              <Button onClick={saveEdit} loading={busy}>Save changes</Button>
             </div>
           }
         >
           {actionErr && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
-          <Select label="Department" required value={form.departmentId || ''} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>
-            <option value="">Select department</option>
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.code || 'no code'})</option>)}
-          </Select>
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="First name"
+                required
+                value={form.firstName || ''}
+                onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+              />
+              <Input
+                label="Last name"
+                required
+                value={form.lastName || ''}
+                onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+              />
+            </div>
+            <Input
+              label="Email"
+              type="email"
+              required
+              value={form.email || ''}
+              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+            />
+            <Select
+              label="Department"
+              required
+              value={form.departmentId || ''}
+              onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}
+            >
+              <option value="">Select department</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.code || 'no code'})
+                </option>
+              ))}
+            </Select>
+          </div>
         </Modal>
       )}
 

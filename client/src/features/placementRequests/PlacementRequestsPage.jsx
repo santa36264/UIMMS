@@ -12,7 +12,6 @@ import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import Button from '../../components/ui/Button';
 import { Select } from '../../components/ui/Form';
-import OrgNameCell, { PersonName } from '../../components/domain/OrgNameCell';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { REQUEST_STATUSES } from '../../constants';
@@ -53,9 +52,7 @@ export default function PlacementRequestsPage() {
         >
           <option value="">All statuses</option>
           {REQUEST_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
+            <option key={s} value={s}>{s}</option>
           ))}
         </Select>
       </div>
@@ -81,7 +78,9 @@ export default function PlacementRequestsPage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Student</th>
+                    {isManager && <th className="px-2 py-2 font-medium">Student</th>}
+                    {isManager && <th className="px-2 py-2 font-medium">Student ID</th>}
+                    {isManager && <th className="px-2 py-2 font-medium">Department</th>}
                     <th className="px-2 py-2 font-medium">Organization</th>
                     <th className="px-2 py-2 font-medium">Status</th>
                     <th className="px-2 py-2 font-medium">{isManager ? 'Submitted' : 'Created'}</th>
@@ -95,15 +94,34 @@ export default function PlacementRequestsPage() {
                       className="cursor-pointer hover:bg-slate-50"
                       onClick={() => navigate(`/placement-requests/${r.id}`)}
                     >
-                      {isManager ? (
+                      {isManager && (
                         <td className="px-2 py-2.5">
-                          <PersonName person={{ firstName: short(r.studentId) }} />
+                          <p className="font-medium text-slate-800">
+                            {r.student?.user
+                              ? `${r.student.user.firstName} ${r.student.user.lastName}`
+                              : '—'}
+                          </p>
+                          <p className="text-xs text-slate-400">{r.student?.user?.email || ''}</p>
                         </td>
-                      ) : (
-                        <td className="px-2 py-2.5 text-slate-600">{'You'}</td>
                       )}
-                      <td className="px-2 py-2.5">
-                        <OrgNameCell organizationId={r.organizationId} />
+                      {isManager && (
+                        <td className="px-2 py-2.5 text-slate-600 font-mono text-xs">
+                          {r.student?.studentId || '—'}
+                        </td>
+                      )}
+                      {isManager && (
+                        <td className="px-2 py-2.5 text-slate-600">
+                          {r.requestedDepartment?.name || r.student?.department?.name || '—'}
+                          {r.requestedDepartment?.code
+                            ? <span className="ml-1 text-xs text-slate-400">({r.requestedDepartment.code})</span>
+                            : null}
+                        </td>
+                      )}
+                      {!isManager && (
+                        <td className="px-2 py-2.5 text-slate-600">You</td>
+                      )}
+                      <td className="px-2 py-2.5 text-slate-700 font-medium">
+                        {r.organization?.name || r.organizationId?.slice(0, 8) + '…' || '—'}
                       </td>
                       <td className="px-2 py-2.5">
                         <StatusBadge status={r.status} />
@@ -126,9 +144,4 @@ export default function PlacementRequestsPage() {
       <PlacementRequestFormModal open={formOpen} onClose={() => setFormOpen(false)} onSaved={() => { setFormOpen(false); refresh(); }} />
     </div>
   );
-}
-
-function short(id) {
-  if (!id) return 'Student';
-  return `${id.slice(0, 8)}…`;
 }

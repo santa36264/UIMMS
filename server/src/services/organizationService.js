@@ -45,7 +45,8 @@ export async function listOrganizations(query) {
   const where = {
     ...(query.search ? { name: { contains: query.search } } : {}),
     ...(query.city ? { city: { contains: query.city } } : {}),
-    ...(query.type ? { organizationType: query.type } : {}),
+    // Accept both ?type= and ?organizationType= from the client
+    ...((query.type || query.organizationType) ? { organizationType: query.type || query.organizationType } : {}),
     ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
   };
 

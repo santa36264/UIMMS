@@ -132,20 +132,42 @@ async function main() {
   }
   console.log(`  Grade Configuration: ${gradeConfig.name}`);
 
-  // ── Evaluation Templates ────────────────────────────────────────────────────
-  const companyTemplate = await findOrCreateTemplate('Company Evaluation Template', 'COMPANY', [
-    { name: 'Technical Skills',  description: 'Demonstrated technical competency',        maxScore: 25 },
-    { name: 'Communication',     description: 'Communication and teamwork',                maxScore: 25 },
-    { name: 'Problem Solving',   description: 'Analytical and problem-solving abilities',  maxScore: 25 },
-    { name: 'Professionalism',   description: 'Work ethic and professional behavior',      maxScore: 25 },
+  // ── Evaluation Templates ─ Updated to match confirmed Appendix III rubric ──
+  // Appendix III (Company Supervisor evaluation form):
+  //   General Performance (25%): punctuality, reliability, independence,
+  //     communication skills, professionalism — 5 pts each
+  //   Personal Skills (25%): accuracy, speed of work, engagement,
+  //     need for work, cooperation with colleagues
+  //   Professional Skills (50%): technical skills (5), organizational skills (5),
+  //     support of project tasks (5), responsibility/task fulfillment (15),
+  //     quality as team member (20)
+  const companyTemplate = await findOrCreateTemplate('Company Supervisor Evaluation', 'COMPANY', [
+    // General Performance — 25 pts total
+    { name: 'Punctuality',                 description: 'Regular and timely attendance',                    maxScore: 5,  weight: 1.0, group: 'General Performance' },
+    { name: 'Reliability',                 description: 'Consistency and dependability in assigned tasks',  maxScore: 5,  weight: 1.0, group: 'General Performance' },
+    { name: 'Independence in Work',        description: 'Ability to work independently',                    maxScore: 5,  weight: 1.0, group: 'General Performance' },
+    { name: 'Communication Skills',        description: 'Effective communication with team and supervisors', maxScore: 5, weight: 1.0, group: 'General Performance' },
+    { name: 'Professionalism',             description: 'Professional behavior and work ethics',            maxScore: 5,  weight: 1.0, group: 'General Performance' },
+    // Personal Skills — 25 pts total
+    { name: 'Accuracy',                    description: 'Accuracy in completing assigned tasks',            maxScore: 5,  weight: 1.0, group: 'Personal Skills' },
+    { name: 'Speed of Work',               description: 'Efficiency in completing tasks on time',           maxScore: 5,  weight: 1.0, group: 'Personal Skills' },
+    { name: 'Engagement',                  description: 'Active engagement and enthusiasm',                 maxScore: 3,  weight: 1.0, group: 'Personal Skills' },
+    { name: 'Value to Organization',       description: 'Degree to which the intern is needed for the work', maxScore: 5, weight: 1.0, group: 'Personal Skills' },
+    { name: 'Cooperation with Colleagues', description: 'Teamwork and collaboration with colleagues',       maxScore: 7,  weight: 1.0, group: 'Personal Skills' },
+    // Professional Skills — 50 pts total
+    { name: 'Technical Skills',            description: 'Technical knowledge and competency applied',       maxScore: 5,  weight: 1.0, group: 'Professional Skills' },
+    { name: 'Organizational Skills',       description: 'Ability to plan and organize work effectively',    maxScore: 5,  weight: 1.0, group: 'Professional Skills' },
+    { name: 'Support of Project Tasks',    description: 'Contribution to project tasks and deliverables',  maxScore: 5,  weight: 1.0, group: 'Professional Skills' },
+    { name: 'Responsibility / Task Fulfillment', description: 'Ownership and completion of assigned responsibilities', maxScore: 15, weight: 1.0, group: 'Professional Skills' },
+    { name: 'Quality as Team Member',      description: 'Overall contribution and quality as a team member', maxScore: 20, weight: 1.0, group: 'Professional Skills' },
   ]);
-  const academicTemplate = await findOrCreateTemplate('Academic Evaluation Template', 'ACADEMIC', [
-    { name: 'Report Quality',         description: 'Quality of internship report',                   maxScore: 30 },
-    { name: 'Learning Outcomes',      description: 'Demonstrated learning and growth',               maxScore: 30 },
-    { name: 'Supervision Engagement', description: 'Engagement during supervision meetings',         maxScore: 20 },
-    { name: 'Overall Performance',    description: 'Overall academic performance during internship', maxScore: 20 },
+  const academicTemplate = await findOrCreateTemplate('Academic Supervisor Evaluation', 'ACADEMIC', [
+    { name: 'Report Quality',         description: 'Quality, clarity and completeness of the internship report', maxScore: 30, weight: 1.0 },
+    { name: 'Learning Outcomes',      description: 'Demonstrated learning, growth and competency development',    maxScore: 30, weight: 1.0 },
+    { name: 'Supervision Engagement', description: 'Participation and responsiveness during supervision visits',  maxScore: 20, weight: 1.0 },
+    { name: 'Overall Performance',    description: 'Overall academic and professional performance',               maxScore: 20, weight: 1.0 },
   ]);
-  console.log(`  Evaluation Templates: ${companyTemplate.name}, ${academicTemplate.name}`);
+  console.log(`  Evaluation Templates: ${companyTemplate.name} (15 criteria), ${academicTemplate.name} (4 criteria)`);
 
   // ════════════════════════════════════════════════════════════════════════════
   // SEEDED USERS  (one per role — all share the same default password)
@@ -282,14 +304,14 @@ async function findOrCreateTemplate(name, evaluationType, criteria) {
       name,
       description: `Default template for ${evaluationType.toLowerCase()} evaluation`,
       evaluationType,
-      totalPoints: 100,
+      totalPoints: criteria.reduce((sum, c) => sum + c.maxScore, 0),
       isActive: true,
       criteria: {
         create: criteria.map((c, index) => ({
           name: c.name,
           description: c.description,
           maxScore: c.maxScore,
-          weight: 1.0,
+          weight: c.weight ?? 1.0,
           displayOrder: index + 1,
           isRequired: true,
         })),

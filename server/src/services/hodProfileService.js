@@ -20,6 +20,7 @@ import { writeAuditLog, AuditAction } from './auditService.js';
 
 const PROFILE_SELECT = {
   id: true,
+  departmentId: true,       // needed by the client edit form to pre-select current dept
   isActive: true,
   createdAt: true,
   updatedAt: true,
@@ -130,6 +131,19 @@ export async function createHodProfile(payload, actor, req) {
     throw new AppError('Email address is already in use', { status: 409, code: 'CONFLICT' });
   }
 
+  // Enforce one active HOD per department.
+  const activeHodForDept = await prisma.hodProfile.findFirst({
+    where: { departmentId: payload.departmentId, isActive: true },
+    select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
+  });
+  if (activeHodForDept) {
+    throw new AppError(
+      `Department already has an active HOD (${activeHodForDept.user.firstName} ${activeHodForDept.user.lastName} — ${activeHodForDept.user.email}). ` +
+      `Deactivate the current HOD before assigning a new one, or use Edit to reassign the existing profile.`,
+      { status: 409, code: 'CONFLICT' }
+    );
+  }
+
   const passwordHash = await hashPassword(payload.temporaryPassword);
 
   const profile = await prisma.$transaction(async (tx) => {
@@ -177,20 +191,64 @@ export async function createHodProfile(payload, actor, req) {
 export async function updateHodProfile(id, payload, actor, req) {
   const prisma = getPrisma();
 
-  const existing = await prisma.hodProfile.findUnique({ where: { id } });
+  const existing = await prisma.hodProfile.findUnique({
+    where: { id },
+    include: { user: { select: { id: true, email: true } } },
+  });
   if (!existing) {
     throw new AppError('HOD profile not found', { status: 404, code: 'NOT_FOUND' });
   }
 
+  // ── Department reassignment ───────────────────────────────────────────────
   if (payload.departmentId && payload.departmentId !== existing.departmentId) {
     const dept = await prisma.department.findUnique({ where: { id: payload.departmentId } });
     if (!dept) {
       throw new AppError('Department not found', { status: 404, code: 'NOT_FOUND' });
     }
+    // Enforce one active HOD per department on reassignment.
+    const activeHodForDept = await prisma.hodProfile.findFirst({
+      where: { departmentId: payload.departmentId, isActive: true, id: { not: id } },
+      select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
+    });
+    if (activeHodForDept) {
+      throw new AppError(
+        `Department already has an active HOD (${activeHodForDept.user.firstName} ${activeHodForDept.user.lastName} — ${activeHodForDept.user.email}). ` +
+        `Deactivate that HOD first before reassigning this profile.`,
+        { status: 409, code: 'CONFLICT' }
+      );
+    }
+  }
+
+  // ── Email uniqueness check ────────────────────────────────────────────────
+  if (payload.email && payload.email !== existing.user.email) {
+    const emailTaken = await prisma.user.findUnique({
+      where: { email: payload.email },
+      select: { id: true },
+    });
+    if (emailTaken) {
+      throw new AppError('Email address is already in use by another account', {
+        status: 409,
+        code: 'CONFLICT',
+      });
+    }
   }
 
   const oldDepartmentId = existing.departmentId;
 
+  // ── Update User fields (name / email) ─────────────────────────────────────
+  const userUpdate = {};
+  if (payload.firstName) userUpdate.firstName = payload.firstName;
+  if (payload.lastName)  userUpdate.lastName  = payload.lastName;
+  if (payload.email)     userUpdate.email     = payload.email;
+
+  if (Object.keys(userUpdate).length > 0) {
+    await prisma.user.update({
+      where: { id: existing.user.id },
+      data: userUpdate,
+    });
+  }
+
+  // ── Update HodProfile (department) ───────────────────────────────────────
   const profile = await prisma.hodProfile.update({
     where: { id },
     data: { departmentId: payload.departmentId ?? existing.departmentId },
@@ -202,8 +260,16 @@ export async function updateHodProfile(id, payload, actor, req) {
     action: AuditAction.HOD_PROFILE_UPDATED,
     entityType: 'HodProfile',
     entityId: id,
-    oldValue: { departmentId: oldDepartmentId },
-    newValue: { departmentId: profile.department.id },
+    oldValue: {
+      departmentId: oldDepartmentId,
+      email: existing.user.email,
+    },
+    newValue: {
+      departmentId: profile.department.id,
+      ...(userUpdate.email ? { email: userUpdate.email } : {}),
+      ...(userUpdate.firstName ? { firstName: userUpdate.firstName } : {}),
+      ...(userUpdate.lastName  ? { lastName:  userUpdate.lastName  } : {}),
+    },
     ...buildAuditContext(req),
   });
 

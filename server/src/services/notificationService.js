@@ -798,3 +798,62 @@ export default {
   notifyDefensePanelMemberAdded,
   notifyFinalResultCalculated,
 };
+
+// ─── Phase F: Progress Report notifications ───────────────────────────────────
+
+export async function notifyProgressReportSubmitted(report) {
+  try {
+    const prisma = getPrisma();
+    // Notify all approved academic supervisors for this placement
+    const assignments = await prisma.supervisorAssignment.findMany({
+      where: { placementId: report.placementId, status: 'APPROVED' },
+      select: { academicSupervisor: { select: { user: { select: { id: true } } } } },
+    });
+    const recipientIds = assignments.map((a) => a.academicSupervisor?.user?.id).filter(Boolean);
+    if (recipientIds.length === 0) return;
+    await createNotifications(
+      recipientIds.map((userId) => ({
+        userId,
+        type: 'PROGRESS_REPORT_SUBMITTED',
+        title: 'Monthly/Milestone Report Submitted',
+        message: `A progress report has been submitted for placement and is awaiting your review.`,
+      }))
+    );
+  } catch { /* non-blocking */ }
+}
+
+export async function notifyProgressReportApproved(report) {
+  try {
+    const prisma = getPrisma();
+    const placement = await prisma.placement.findUnique({
+      where: { id: report.placementId },
+      select: { student: { select: { userId: true } } },
+    });
+    if (placement?.student?.userId) {
+      await createNotifications([{
+        userId: placement.student.userId,
+        type: 'PROGRESS_REPORT_APPROVED',
+        title: 'Progress Report Approved',
+        message: 'Your progress report has been approved.',
+      }]);
+    }
+  } catch { /* non-blocking */ }
+}
+
+export async function notifyProgressReportReturned(report) {
+  try {
+    const prisma = getPrisma();
+    const placement = await prisma.placement.findUnique({
+      where: { id: report.placementId },
+      select: { student: { select: { userId: true } } },
+    });
+    if (placement?.student?.userId) {
+      await createNotifications([{
+        userId: placement.student.userId,
+        type: 'PROGRESS_REPORT_RETURNED',
+        title: 'Progress Report Returned',
+        message: `Your progress report has been returned for revision.${report.rejectionReason ? ' Reason: ' + report.rejectionReason : ''}`,
+      }]);
+    }
+  } catch { /* non-blocking */ }
+}

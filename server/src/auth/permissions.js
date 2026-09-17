@@ -30,6 +30,8 @@ export const Permissions = {
   DEPARTMENT_MANAGE: 'department:manage',
   // Phase 4 (System-fix): bulk onboarding is COORDINATOR-only.
   IMPORT: 'import:manage',
+  // Option A: HOD can create/manage academic supervisors in their own department.
+  ACADEMIC_SUPERVISOR_MANAGE: 'academic-supervisor:manage',
 };
 
 const ROLE_PERMISSIONS = {
@@ -50,6 +52,7 @@ const ROLE_PERMISSIONS = {
     Permissions.FINAL_RESULT_CALCULATE,
     Permissions.DEPARTMENT_MANAGE,      // Phase A — COORDINATOR only
     Permissions.IMPORT,                  // Phase 4 — COORDINATOR only
+    Permissions.ACADEMIC_SUPERVISOR_MANAGE, // Option A — also held by HOD
   ],
   HOD: [
     Permissions.AUDIT_VIEW,
@@ -58,6 +61,7 @@ const ROLE_PERMISSIONS = {
     Permissions.GRADE_CONFIG_MANAGE,
     Permissions.DEFENSE_MANAGE,
     Permissions.FINAL_RESULT_CALCULATE,
+    Permissions.ACADEMIC_SUPERVISOR_MANAGE, // Option A — HOD manages AS in own dept
   ],
 };
 

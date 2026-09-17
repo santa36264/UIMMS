@@ -51,3 +51,26 @@ export async function update(req, res, next) {
 }
 
 export default { list, getById, create, update };
+
+// ─── Phase H: Stipend management ─────────────────────────────────────────────
+
+export async function getStipend(req, res, next) {
+  try {
+    const stipend = await opportunityService.getStipend(req.params.id);
+    return success(res, { data: stipend });
+  } catch (err) { return next(err); }
+}
+
+export async function upsertStipend(req, res, next) {
+  try {
+    const stipend = await opportunityService.upsertStipend(req.user, req.params.id, req.body);
+    return success(res, { message: 'Stipend information saved', data: stipend });
+  } catch (err) { return next(err); }
+}
+
+export async function deleteStipend(req, res, next) {
+  try {
+    await opportunityService.deleteStipend(req.user, req.params.id);
+    return success(res, { message: 'Stipend information removed' });
+  } catch (err) { return next(err); }
+}

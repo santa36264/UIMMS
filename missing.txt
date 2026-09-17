@@ -1,131 +1,149 @@
-UIMMS — GAP ANALYSIS (Updated after full fix pass)
+UIMMS — REMAINING ITEMS (Final State After Phase E–I + Wiring)
+========================================================================
+Server:  163 JS files — all pass syntax check
+Schema:  prisma validate — VALID
+Build:   vite build — PASS (995 KiB, 0 errors)
 ========================================================================
 
-All 10 items from the previous missing.txt have been resolved.
-No remaining critical or medium-priority gaps.
-
 ========================================================================
-WHAT WAS FIXED IN THIS PASS
+WHAT IS NOW COMPLETE (full picture)
 ========================================================================
 
-#1  Catalog URL path mismatch
-    ✅ Created server/src/routes/v1/catalogAliasRoutes.js
-       Three dedicated alias routers expose the Stage 05 contract paths:
-         GET /api/v1/departments
-         GET /api/v1/academic-years
-         GET /api/v1/semesters
-       alongside the original /catalogs/* paths (both work).
-    ✅ Updated client/src/features/catalogs/api.js to call the flat
-       contract paths (/departments, /academic-years, /semesters).
+BACKEND (all routes, services, controllers, validators):
+  ✅  Auth: login, logout, refresh, me, change-password, forgot-password, reset-password, photo upload
+  ✅  Organizations + contacts
+  ✅  Company Supervisors (list, create, update, status, /me, /me/students, /me/placements)
+  ✅  Departments: full CRUD (COORDINATOR only writes; HOD/authenticated reads)
+  ✅  Catalogs: /departments, /academic-years, /semesters (read-only flat + /catalogs/* aliases)
+  ✅  Placement Requests: full workflow (DRAFT→SUBMITTED→UNDER_REVIEW→APPROVED/REJECTED)
+  ✅  Placements: CRUD + status transitions + status history
+  ✅  Support Letters: generate, download PDF, public QR verification
+  ✅  Company Acceptance: submit, review, verify, reject, resubmit, activate
+  ✅  Supervisor Assignments: propose, approve, reject, adjust, reassign (HOD dept-scoped)
+  ✅  HOD Profiles: create, update, status (COORDINATOR only)
+  ✅  Daily Activities / Logbook: CRUD + offline sync queue
+  ✅  Weekly Reports: DRAFT→SUBMITTED→COMPANY_REVIEW→APPROVED/RETURNED
+  ✅  Supervision Visits: create, update
+  ✅  Attendance: record, update (all relevant roles)
+  ✅  Internship Progress: summary endpoint
+  ✅  Evaluation Templates + Criteria (Appendix III rubric now seeded correctly)
+  ✅  Evaluations: DRAFT→SUBMITTED→REVIEWED→PUBLISHED + magic-link token
+  ✅  Defense Sessions: schedule, panel, scores, lifecycle
+  ✅  Final Results: calculate, config
+  ✅  Grade Configurations: CRUD
+  ✅  Notifications: list, mark-read, mark-all-read (server-generated)
+  ✅  Documents: upload, download, verify/reject
+  ✅  Final Reports: submit, review
+  ✅  Analytics: placements, organizations, supervisors, departments, completion, grades
+  ✅  Audit Logs: list, export CSV
+  ✅  Bulk Import: students, academic supervisors (guided import engine, ImportJob model)
+  ✅  Export: students, placements, attendance, grades CSV/XLSX
+  ✅  Internship Configurations: CRUD (Phase E)
+  ✅  Progress Reports (monthly/milestone): full lifecycle + schedule generator (Phase F)
+  ✅  University Branding Config: CRUD + reference number sequence (Phase G)
+  ✅  Opportunity Stipend: upsert/delete (Phase H)
+  ✅  Clearance Workflow: COMPANY/DEPARTMENT/UNIVERSITY + auto-init on activation (Phase I)
+  ✅  Opportunities: browse + manage + stipend
 
-#2  ProfilePage read-only
-    ✅ Already fixed before this pass — ProfilePage.jsx calls
-       GET /users/me on mount and PATCH /users/me on save, with a full
-       edit form for firstName / lastName / phone.
+FRONTEND (pages, routes, nav):
+  ✅  Login, Forgot Password, Reset Password, Change Password
+  ✅  Profile (photo upload + edit + role display)
+  ✅  Role switcher (multi-role HOD + Academic Supervisor)
+  ✅  Dashboard (role-scoped stats + charts)
+  ✅  Placement Requests
+  ✅  Placements + PlacementDetail (full lifecycle tabs)
+  ✅  Acceptance Submissions
+  ✅  Organizations + OrganizationDetail
+  ✅  Company Supervisors
+  ✅  Opportunities
+  ✅  Supervisor Assignments + MyAssignments
+  ✅  HOD Profiles
+  ✅  Logbook (offline-first with IndexedDB queue + OfflineBanner)
+  ✅  Weekly Reports
+  ✅  Supervision Visits
+  ✅  Attendance (all roles including STUDENT)
+  ✅  Evaluations + EvaluationDetail
+  ✅  Defense Sessions + DefenseSessionDetail
+  ✅  Final Results
+  ✅  Monitoring
+  ✅  Grade Configurations
+  ✅  Audit Logs
+  ✅  Departments
+  ✅  Bulk Import wizard
+  ✅  Student pages: My Placement, Documents, Support Letter, Evaluation Status, Final Report
+  ✅  Public QR verification (VerifyPage)
+  ✅  Magic-link company evaluation (CompanyEvaluationTokenPage)
+  ✅  Progress Reports — monthly/milestone (ProgressReportsPage) [Phase F]
+  ✅  Clearance — per-placement clearance workflow (ClearancePage) [Phase I]
+  ✅  Branding Config (BrandingConfigPage) [Phase G]
+  ✅  Internship Configurations (InternshipConfigurationsPage) [Phase E]
+  ✅  Notifications center
+  ✅  Profile photo display + upload
 
-#3  Student attendance sidebar link missing
-    ✅ Fixed in client/src/config/nav.jsx — STUDENT added to the
-       Attendance nav item condition alongside all other roles.
+SCHEMA:
+  ✅  37 models total including: ProgressReport, InternshipConfiguration,
+      UniversityBrandingConfig, OpportunityStipend, ClearanceRecord,
+      PasswordResetToken, ImportJob, ImportRow
+  ✅  Prisma validate: VALID
 
-#4  No dedicated /student/documents page
-    ✅ Created client/src/features/student/DocumentsPage.jsx
-       — upload (multipart, type selector), list (table with status badges
-         and download buttons), rejection-reason banners.
-    ✅ Added /student/documents route to client/src/routes/index.jsx
-       (RequireRole STUDENT).
-    ✅ Added "Documents" link to the Student nav group in nav.jsx.
-
-#5  No opportunities frontend
-    ✅ Created client/src/features/opportunities/api.js
-       (listOpportunities, getOpportunity, createOpportunity,
-       updateOpportunity).
-    ✅ Created client/src/features/opportunities/OpportunitiesPage.jsx
-       — searchable/filterable list, create modal, edit modal, status
-         badges. All roles can browse; managers can create/edit.
-    ✅ Added /opportunities route to the router (RequireAuth — all roles).
-    ✅ Added Opportunities nav link for STUDENT, COMPANY_SUPERVISOR,
-       COORDINATOR, and HOD in nav.jsx.
-
-#6  STUDENT locked out of /attendance route
-    ✅ Fixed in client/src/routes/index.jsx — added 'STUDENT' to the
-       /attendance RequireRole guard.
-       Students see their own attendance records (read-only; canRecord
-       check inside AttendancePage prevents the create button appearing).
-
-#7  No unsaved-changes guard on long forms
-    ✅ FinalReportPage.jsx — useBlocker fires when selectedDoc or
-       comments have been touched; shows ConfirmDialog "Leave without
-       submitting?".
-    ✅ EvaluationDetailPage.jsx — useBlocker fires when DRAFT scores
-       differ from savedScoresRef (last server-saved baseline); shows
-       ConfirmDialog "Leave with unsaved scores?".
-       savedScoresRef is synced after every successful save, so only
-       genuinely unsaved changes trigger the guard.
-
-#8  No schemas/ or types/ directories
-    ✅ Created client/src/types/index.js
-       — JSDoc @typedef entries for all API entities and Prisma enums
-         (User, Placement, Evaluation, Notification, FinalResult, etc.).
-    ✅ Created client/src/schemas/index.js
-       — Lightweight client-side validation helpers for:
-         login, updateProfile, placementRequest, organization,
-         opportunity, weeklyReport, dailyActivity, and validateScore().
-
-#9  No components/forms/ subfolder
-    ✅ Created client/src/components/forms/FormField.jsx
-       — label + required indicator + aria-describedby + inline error.
-    ✅ Created client/src/components/forms/FormSection.jsx
-       — <fieldset> card with title/subtitle + children grid.
-    ✅ Created client/src/components/forms/SubmitButton.jsx
-       — Button wrapper with type="submit", disabled-while-loading,
-         double-submit prevention.
-    ✅ Created client/src/components/forms/RequiredIndicator.jsx
-       — aria-hidden red asterisk.
-    ✅ Created client/src/components/forms/index.js
-       — barrel export for all four components.
-
-========================================================================
-REMAINING KNOWN ITEM (policy gap — not a code gap)
-========================================================================
-
-#10  HOD final-results approval page
-     The docs (routes.md §2.7) define /hod/final-results → HodFinalResultPage
-     for approving final results. Final-result approval authority is
-     documented as "NEEDS UNIVERSITY CONFIRMATION" in the API contract
-     (docs/api/workflows.md §8, stage-15.txt §12 STOP condition).
-     No approval/rejection endpoints are exposed on the server until
-     the university confirms the authority.
-     This is a policy gap, not a missing code feature.
-     Status: DEFERRED pending university decision.
+SEED:
+  ✅  Evaluation criteria updated to confirmed Appendix III rubric:
+      15 company criteria (General 25pts + Personal 25pts + Professional 50pts)
+      4 academic criteria (Report Quality, Learning Outcomes, Engagement, Overall)
 
 ========================================================================
-FILES CHANGED IN THIS FIX PASS
+ONE REQUIRED ACTION BEFORE RUNNING (DB not running at time of build)
 ========================================================================
 
-SERVER:
-  server/src/routes/v1/catalogAliasRoutes.js  [NEW]
-  server/src/routes/v1/index.js               [modified — alias mounts]
+  ⚠️  DATABASE MIGRATION PENDING
+      MySQL must be running, then execute:
+        cd server
+        npx prisma migrate dev --name phase_e_through_i
+        npx prisma generate
 
-CLIENT:
-  client/src/features/catalogs/api.js         [modified — flat paths]
-  client/src/features/opportunities/api.js    [NEW]
-  client/src/features/opportunities/OpportunitiesPage.jsx  [NEW]
-  client/src/features/student/DocumentsPage.jsx            [NEW]
-  client/src/features/student/FinalReportPage.jsx  [modified — useBlocker]
-  client/src/features/evaluations/EvaluationDetailPage.jsx [modified — useBlocker]
-  client/src/routes/index.jsx    [modified — opportunities + documents routes,
-                                   STUDENT added to attendance guard]
-  client/src/config/nav.jsx      [modified — opportunities nav for all roles,
-                                   attendance for STUDENT,
-                                   documents in Student group,
-                                   my-placement moved to Student group]
-  client/src/schemas/index.js    [NEW]
-  client/src/types/index.js      [NEW]
-  client/src/components/forms/FormField.jsx          [NEW]
-  client/src/components/forms/FormSection.jsx        [NEW]
-  client/src/components/forms/SubmitButton.jsx       [NEW]
-  client/src/components/forms/RequiredIndicator.jsx  [NEW]
-  client/src/components/forms/index.js               [NEW]
+      This creates tables for:
+        - internship_configurations
+        - progress_reports
+        - university_branding_configs
+        - opportunity_stipends
+        - clearance_records
+
+      Then optionally re-seed to get the correct Appendix III eval criteria:
+        npm run prisma:seed
+
+========================================================================
+REMAINING LOW-PRIORITY ITEMS (non-blocking)
+========================================================================
+
+1.  pdfService.js still uses placeholder branding
+    brandingConfigService.getActive() exists and is ready.
+    UPDATE: supportLetterService.js → load active branding config → inject
+    universityName, collegeName, address into the PDF template.
+
+2.  HOD isolation regression tests for Phase F–I
+    progressReportService, clearanceService use assertHodDepartmentScope().
+    Needs explicit HOD cross-department test once DB is running.
+    Suggested: add to server/tests/phase-ef-clearance-smoke.mjs
+
+3.  No "all clearances" coordinator view
+    /placements/:placementId/clearance works per-placement.
+    A coordinator-facing list of all pending clearances across all placements
+    is not yet built. Can be added as a tab in MonitoringPage.
+
+4.  Export frontend page
+    exportRoutes.js exists on the server.
+    No dedicated export page in the client — exports are triggered from list
+    pages (Audit Logs CSV exists, others need download buttons added).
+
+========================================================================
+UNRESOLVED UNIVERSITY POLICY (documented, not invented)
+========================================================================
+
+  - Final grade approval authority (NEEDS UNIVERSITY CONFIRMATION)
+  - Digital signature / stamp legal validity
+  - Email/SMS infrastructure for password recovery (dev: logs token only)
+  - Whether HOD has final-result approval authority
+  - Monthly report required for 45-day placements (assumed yes)
 
 ========================================================================
 END

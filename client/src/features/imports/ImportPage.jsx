@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Card, { CardBody } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/Button';
-import { Input } from '../../components/ui/Form';
+import { Input, Select } from '../../components/ui/Form';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
 import { getErrorMessage } from '../../services/api';
@@ -102,15 +102,14 @@ export default function ImportPage() {
         <CardBody className="space-y-4">
           <div className="flex flex-wrap items-end gap-4">
             <div className="min-w-40">
-              <Input
+              <Select
                 label="Import type"
-                as="select"
                 value={importType}
                 onChange={(e) => { setImportType(e.target.value); setResult(null); }}
               >
                 <option value="students">Students</option>
                 <option value="staff">Academic Supervisors</option>
-              </Input>
+              </Select>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" onClick={() => downloadTemplate(importType)}>Download CSV template</Button>

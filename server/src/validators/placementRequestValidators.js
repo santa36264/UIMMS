@@ -20,7 +20,9 @@ export const placementRequestIdParamsSchema = z.object({ id: uuid }).strict();
 export const createPlacementRequestSchema = z
   .object({
     academicYearId: uuid,
-    departmentId: uuid,
+    // departmentId is now optional — server always derives it from the student's
+    // own profile. Any client-supplied value is ignored server-side.
+    departmentId: uuid.optional(),
     reason: z.string().trim().max(2000).optional(),
     organizationId: uuid.optional(),
     opportunityId: uuid.optional(),

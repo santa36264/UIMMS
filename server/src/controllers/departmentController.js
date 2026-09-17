@@ -72,4 +72,13 @@ export async function updateStatus(req, res, next) {
   }
 }
 
-export default { list, getById, create, update, updateStatus };
+export async function deleteDept(req, res, next) {
+  try {
+    await departmentService.deleteDepartment(req.params.id, req);
+    return success(res, { status: 200, message: 'Department deleted permanently', data: null });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export default { list, getById, create, update, updateStatus, deleteDept };

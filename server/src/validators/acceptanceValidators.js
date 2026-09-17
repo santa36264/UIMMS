@@ -28,7 +28,7 @@ export const submitAcceptanceSchema = z
     fileName: z.string().trim().min(1, 'File name is required').max(255),
     mimeType: z.string().trim().min(1, 'MIME type is required').max(100),
     fileSize: z.number().int().min(0).optional(),
-    filePath: z.string().trim().max(500).optional(),
+    // filePath is intentionally excluded — it is set server-side only ('pending-upload' placeholder).
   })
   .strict();
 
@@ -41,7 +41,7 @@ export const resubmitAcceptanceSchema = z
     fileName: z.string().trim().min(1, 'File name is required').max(255),
     mimeType: z.string().trim().min(1, 'MIME type is required').max(100),
     fileSize: z.number().int().min(0).optional(),
-    filePath: z.string().trim().max(500).optional(),
+    // filePath is intentionally excluded — it is set server-side only ('pending-upload' placeholder).
   })
   .strict();
 

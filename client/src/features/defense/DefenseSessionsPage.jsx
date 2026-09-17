@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listDefenseSessions, createDefenseSession } from './api';
-import { loadAcademicYearOptions, loadDepartmentOptions } from '../../utils/options';
+import { loadAcademicYearOptions } from '../../utils/options';
+import { listDepartments } from '../catalogs/api';
+import { getUserMe } from '../users/api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
 import Card, { CardBody } from '../../components/ui/Card';
@@ -21,7 +23,12 @@ import { DEFENSE_STATUSES } from '../../constants';
 export default function DefenseSessionsPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const canManage = user?.roles?.some((r) => ['COORDINATOR', 'HOD'].includes(r));
+  const isCoordinator = user?.roles?.includes('COORDINATOR');
+  const isHod = user?.roles?.includes('HOD') && !isCoordinator;
+  const canManage = isCoordinator || isHod;
+
+  // hodDept: { id, name } for the current HOD — resolved once on mount
+  const [hodDept, setHodDept] = useState(null);
 
   const { data, meta, loading, error, params, setPage, setFilter, refresh } = usePagedList(
     (p) => listDefenseSessions(p),
@@ -29,21 +36,35 @@ export default function DefenseSessionsPage() {
   );
 
   const [academicYears, setAcademicYears] = useState([]);
-  const [departments, setDepartments] = useState([]);
+  const [departments, setDepartments] = useState([]);   // used only by COORDINATOR
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    Promise.all([loadAcademicYearOptions(), loadDepartmentOptions()]).then(([ay, dept]) => {
-      setAcademicYears(ay);
-      setDepartments(dept);
-    });
-  }, []);
+    loadAcademicYearOptions().then(setAcademicYears);
+
+    if (isCoordinator) {
+      // Coordinator: load all active departments for the dropdown
+      listDepartments({ isActive: true, limit: 200, sortBy: 'name', sortOrder: 'asc' })
+        .then((rows) => setDepartments(rows || []));
+    } else if (isHod) {
+      // HOD: get their own department from /users/me (always accessible to any authenticated user)
+      getUserMe()
+        .then((profile) => {
+          const dept = profile?.profile?.hod?.department;
+          if (dept) setHodDept({ id: dept.id, name: dept.name });
+        })
+        .catch(() => {});
+    }
+  }, [isCoordinator, isHod]);
 
   const create = async () => {
-    if (!form.academicYearId || !form.departmentId || !form.defenseDate) {
+    // For HOD: departmentId is always their own department — never let them pick another
+    const departmentId = isHod ? hodDept?.id : form.departmentId;
+
+    if (!form.academicYearId || !departmentId || !form.defenseDate) {
       setErr('Academic year, department and date are required.');
       return;
     }
@@ -52,7 +73,7 @@ export default function DefenseSessionsPage() {
     try {
       const created = await createDefenseSession({
         academicYearId: form.academicYearId,
-        departmentId: form.departmentId,
+        departmentId,
         defenseDate: new Date(form.defenseDate).toISOString(),
         location: form.location || undefined,
         maxScore: form.maxScore ? Number(form.maxScore) : undefined,
@@ -82,10 +103,18 @@ export default function DefenseSessionsPage() {
           <option value="">All statuses</option>
           {DEFENSE_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </Select>
-        <Select className="w-56" value={params.departmentId || ''} onChange={(e) => setFilter({ departmentId: e.target.value || undefined })}>
-          <option value="">All departments</option>
-          {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </Select>
+        {/* HOD: their department is fixed — no filter needed. Coordinator: full list. */}
+        {isCoordinator && (
+          <Select className="w-56" value={params.departmentId || ''} onChange={(e) => setFilter({ departmentId: e.target.value || undefined })}>
+            <option value="">All departments</option>
+            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </Select>
+        )}
+        {isHod && hodDept && (
+          <span className="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-600">
+            Department: <strong>{hodDept.name}</strong>
+          </span>
+        )}
       </div>
 
       {error && (
@@ -151,10 +180,20 @@ export default function DefenseSessionsPage() {
             <option value="">Select academic year</option>
             {academicYears.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
           </Select>
-          <Select label="Department" required value={form.departmentId || ''} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>
-            <option value="">Select department</option>
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name} {d.code ? `(${d.code})` : ''}</option>)}
-          </Select>
+          {/* HOD: department is locked to their own — not selectable */}
+          {isHod ? (
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">Department <span className="text-red-500">*</span></p>
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+                {hodDept?.name ?? 'Loading…'}
+              </div>
+            </div>
+          ) : (
+            <Select label="Department" required value={form.departmentId || ''} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>
+              <option value="">Select department</option>
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name} {d.code ? `(${d.code})` : ''}</option>)}
+            </Select>
+          )}
           <Input type="datetime-local" label="Defense date" required value={form.defenseDate || ''} onChange={(e) => setForm((f) => ({ ...f, defenseDate: e.target.value }))} />
           <Input label="Location" value={form.location || ''} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} />
           <Input type="number" label="Max score" min={0.01} step="0.01" value={form.maxScore || ''} onChange={(e) => setForm((f) => ({ ...f, maxScore: e.target.value }))} />

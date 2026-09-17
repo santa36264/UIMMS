@@ -153,3 +153,47 @@ export async function updateOpportunity({ user, id, payload, req }) {
 }
 
 export default { listOpportunities, getOpportunity, createOpportunity, updateOpportunity };
+
+// ─── Phase H: Stipend/allowance helpers ──────────────────────────────────────
+
+export async function getStipend(opportunityId) {
+  const prisma = getPrisma();
+  const opp = await prisma.internshipOpportunity.findUnique({ where: { id: opportunityId } });
+  if (!opp) throw new AppError('Opportunity not found', 404, 'NOT_FOUND');
+  const stipend = await prisma.opportunityStipend.findUnique({ where: { opportunityId } });
+  return stipend ?? null;
+}
+
+export async function upsertStipend(user, opportunityId, data) {
+  if (!user.roles.some(r => ['COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR'].includes(r)))
+    throw new AppError('Insufficient permissions', 403, 'FORBIDDEN');
+  const prisma = getPrisma();
+  const opp = await prisma.internshipOpportunity.findUnique({ where: { id: opportunityId } });
+  if (!opp) throw new AppError('Opportunity not found', 404, 'NOT_FOUND');
+
+  return prisma.opportunityStipend.upsert({
+    where: { opportunityId },
+    create: {
+      opportunityId,
+      hasStipend:       data.hasStipend       ?? false,
+      stipendAmount:    data.stipendAmount     ?? null,
+      stipendCurrency:  data.stipendCurrency   ?? 'ETB',
+      stipendFrequency: data.stipendFrequency  ?? null,
+      stipendNotes:     data.stipendNotes      ?? null,
+    },
+    update: {
+      hasStipend:       data.hasStipend       ?? false,
+      stipendAmount:    data.stipendAmount     ?? null,
+      stipendCurrency:  data.stipendCurrency   ?? 'ETB',
+      stipendFrequency: data.stipendFrequency  ?? null,
+      stipendNotes:     data.stipendNotes      ?? null,
+    },
+  });
+}
+
+export async function deleteStipend(user, opportunityId) {
+  if (!user.roles.some(r => ['COORDINATOR', 'HOD'].includes(r)))
+    throw new AppError('Insufficient permissions', 403, 'FORBIDDEN');
+  const prisma = getPrisma();
+  await prisma.opportunityStipend.deleteMany({ where: { opportunityId } });
+}

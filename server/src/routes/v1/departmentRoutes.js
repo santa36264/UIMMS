@@ -67,4 +67,12 @@ router.patch(
   departmentController.updateStatus
 );
 
+router.delete(
+  '/:id',
+  requireRole('COORDINATOR'),
+  requirePermission(Permissions.DEPARTMENT_MANAGE),
+  validate(departmentIdParamsSchema, 'params'),
+  departmentController.deleteDept
+);
+
 export default router;

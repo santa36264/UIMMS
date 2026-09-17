@@ -20,9 +20,11 @@ export const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:50
 const api = axios.create({
   baseURL: apiBase,
   timeout: 20000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  // Content-Type is intentionally NOT set as a default here.
+  // For JSON requests Axios sets it automatically when the body is a plain
+  // object. For FormData (file uploads) Axios must auto-detect and set
+  // multipart/form-data with the correct boundary — a hardcoded JSON default
+  // would override that and break multer on the server.
 });
 
 export function getAccessToken() {

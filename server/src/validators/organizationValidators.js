@@ -30,6 +30,7 @@ export const listOrganizationsQuerySchema = z
     search: z.string().trim().max(100).optional(),
     city: z.string().trim().max(100).optional(),
     type: z.enum(OrganizationTypeValues, 'Invalid organization type').optional(),
+    organizationType: z.enum(OrganizationTypeValues, 'Invalid organization type').optional(),
     isActive: boolString,
     page: pageField,
     limit: limitField,

@@ -24,7 +24,7 @@ export default function LoginPage() {
     try {
       const result = await login(email, password);
       if (result?.user?.mustChangePassword) {
-        navigate('/change-password', { replace: true });
+        navigate('/dashboard', { replace: true });
       } else {
         navigate(from, { replace: true });
       }

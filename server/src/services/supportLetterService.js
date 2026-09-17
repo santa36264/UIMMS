@@ -137,7 +137,7 @@ export async function generateSupportLetter(placementId, actor, req) {
     throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
   }
 
-  const allowedStatuses = ['APPROVED', 'LETTER_GENERATED', 'COMPANY_ACCEPTED', 'ACTIVE'];
+  const allowedStatuses = ['APPROVED', 'LETTER_GENERATED', 'COMPANY_ACCEPTED', 'ACTIVE', 'COMPLETED'];
   if (!allowedStatuses.includes(placement.status)) {
     throw new AppError(
       `Placement must be in an approved state to generate a support letter (current: ${placement.status})`,
@@ -202,6 +202,7 @@ export async function generateSupportLetter(placementId, actor, req) {
 
   try {
     pdfResult = await generateSupportLetterPdf({
+      letterId:    result.letter.id,   // used as filename so download can find it
       letterNumber: result.letterNumber,
       issueDate: result.issueDate.toISOString().split('T')[0],
       student: {
@@ -312,6 +313,23 @@ export async function getSupportLetterPdfPath(placementId, user) {
     throw new AppError('PDF not available', { status: 404, code: 'NOT_FOUND' });
   }
 
+  // Primary: look for <letterId>.pdf (naming convention for all new letters)
+  const primaryPath = await import('node:path').then((m) =>
+    m.default.join(dir, `${fullLetter.id}.pdf`)
+  );
+  if (fs.default.existsSync(primaryPath)) {
+    await writeAuditLog({
+      userId: user.id,
+      action: AuditAction.DOCUMENT_ACCESSED,
+      entityType: 'SupportLetter',
+      entityId: letter.id,
+      ipAddress: null,
+      userAgent: null,
+    });
+    return { filePath: primaryPath, letterNumber: letter.letterNumber };
+  }
+
+  // Fallback: scan directory for legacy letters (random UUID filenames)
   const files = fs.default.readdirSync(dir).filter((f) => f.endsWith('.pdf'));
 
   for (const f of files) {

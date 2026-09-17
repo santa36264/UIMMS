@@ -32,6 +32,12 @@ import magicLinkRoutes from './magicLinkRoutes.js';
 import exportRoutes from './exportRoutes.js';
 import importRoutes from './importRoutes.js';
 import publicRoutes from './publicRoutes.js';
+import internshipConfigRoutes from './internshipConfigRoutes.js';
+import progressReportRoutes from './progressReportRoutes.js';
+import clearanceRoutes from './clearanceRoutes.js';
+import brandingConfigRoutes from './brandingConfigRoutes.js';
+import studentRoutes from './studentRoutes.js';
+import academicSupervisorRoutes from './academicSupervisorRoutes.js';
 import {
   academicYearAliasRouter,
   semesterAliasRouter,
@@ -71,6 +77,9 @@ router.use('/placements/:id/supervisor-assignment', studentSupervisorRouter);
 
 // Stage 11 FIX — HOD Profile management (Coordinator-only)
 router.use('/hod-profiles', hodProfileRoutes);
+
+// Option A — Academic Supervisor management (COORDINATOR + HOD, dept-scoped for HOD)
+router.use('/academic-supervisors', academicSupervisorRoutes);
 
 // Stage 12 — Internship Progress Monitoring & Digital Logbook
 router.use('/daily-activities', dailyActivityRoutes);
@@ -136,5 +145,20 @@ router.use('/exports', exportRoutes);
 
 // Phase 4 — bulk onboarding (COORDINATOR-only; CSV import engine)
 router.use('/import', importRoutes);
+
+// Phase E — Internship Configuration
+router.use('/internship-configurations', internshipConfigRoutes);
+
+// Phase F — Monthly/Milestone Progress Reports (nested under placement)
+router.use('/placements/:id/progress-reports', progressReportRoutes);
+
+// Phase G — University Branding Configuration
+router.use('/branding-config', brandingConfigRoutes);
+
+// Student management (HOD own-dept + Coordinator)
+router.use('/students', studentRoutes);
+
+// Phase I — Clearance Workflow (nested under placement)
+router.use('/placements/:id/clearance', clearanceRoutes);
 
 export default router;

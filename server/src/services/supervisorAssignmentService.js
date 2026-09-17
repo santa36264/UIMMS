@@ -271,20 +271,33 @@ export async function getAssignment(id, user) {
 
 export async function listEligibleSupervisors(user, query) {
   const prisma = getPrisma();
-  const { departmentId, academicYearId, search, page, limit, sortBy, sortOrder } = query;
+  const { academicYearId, search, page, limit, sortBy, sortOrder } = query;
 
   const year = await resolveAcademicYear(prisma, academicYearId);
+
+  // HOD: always scope to their own department — never trust client-supplied departmentId.
+  let effectiveDepartmentId = query.departmentId;
+  if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+    const hodProfile = await prisma.hodProfile.findFirst({
+      where: { userId: user.id, isActive: true },
+      select: { departmentId: true },
+    });
+    if (!hodProfile) {
+      throw new AppError('Active HOD profile not found', { status: 403, code: 'FORBIDDEN' });
+    }
+    effectiveDepartmentId = hodProfile.departmentId; // override — cannot be widened by client
+  }
 
   const where = {
     isActive: true,
     user: { isActive: true, roleAssignments: { some: { role: { role: 'ACADEMIC_SUPERVISOR' } } } },
-    ...(departmentId ? { departmentId } : {}),
+    ...(effectiveDepartmentId ? { departmentId: effectiveDepartmentId } : {}),
   };
   if (search) {
     where.user.OR = [
       { firstName: { contains: search } },
-      { lastName: { contains: search } },
-      { email: { contains: search } },
+      { lastName:  { contains: search } },
+      { email:     { contains: search } },
     ];
   }
 

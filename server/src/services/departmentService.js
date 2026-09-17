@@ -38,14 +38,14 @@ export async function listDepartments({ page = 1, limit = 20, search, isActive, 
         id: true, name: true, code: true, description: true,
         isActive: true, createdAt: true, updatedAt: true,
         _count: {
-          select: { students: true, academicSupervisors: true, placements: true },
+          select: { students: true, academicSupervisors: true, placements: true, hods: true },
         },
       },
     }),
     prisma.department.count({ where }),
   ]);
 
-  return { rows, meta: getPaginationMeta(page, limit, total) };
+  return { rows, meta: getPaginationMeta(total, page, limit) };
 }
 
 // ─── Get one ──────────────────────────────────────────────────────────────────
@@ -101,8 +101,7 @@ export async function createDepartment(data, req) {
 
 // ─── Update ───────────────────────────────────────────────────────────────────
 
-export async function updateDepartment(id, data, req) {
-  const prisma = getPrisma();
+export async function updateDepartment(id, data, req) {  const prisma = getPrisma();
 
   const dept = await prisma.department.findUnique({ where: { id } });
   if (!dept) throw new AppError('Department not found', { status: 404, code: 'NOT_FOUND' });
@@ -137,4 +136,66 @@ export async function updateDepartment(id, data, req) {
   });
 
   return updated;
+}
+
+// ─── Delete (hard delete — only when no linked data exists) ──────────────────
+
+/**
+ * Permanently delete a department.
+ *
+ * Safety rules (enforced server-side, not just UI):
+ *   1. Department must exist.
+ *   2. Must have 0 students, 0 academic supervisors, 0 placements.
+ *      If any linked data exists the delete is blocked with 409 CONFLICT
+ *      and a clear message listing what prevents deletion.
+ *   3. Deactivate/reactivate is the preferred path for departments that
+ *      have historical data. Hard delete is only for test/empty records.
+ *
+ * Coordinator is the only role that can delete (DEPARTMENT_MANAGE permission).
+ */
+export async function deleteDepartment(id, req) {
+  const prisma = getPrisma();
+
+  const dept = await prisma.department.findUnique({
+    where: { id },
+    include: {
+      _count: {
+        select: {
+          students:            true,
+          academicSupervisors: true,
+          placements:          true,
+          hods:                true,
+        },
+      },
+    },
+  });
+
+  if (!dept) throw new AppError('Department not found', { status: 404, code: 'NOT_FOUND' });
+
+  // Block delete if any linked data exists — list every blocking reason
+  const blockers = [];
+  if (dept._count.students            > 0) blockers.push(`${dept._count.students} student(s)`);
+  if (dept._count.academicSupervisors > 0) blockers.push(`${dept._count.academicSupervisors} academic supervisor(s)`);
+  if (dept._count.placements          > 0) blockers.push(`${dept._count.placements} placement(s)`);
+  if (dept._count.hods                > 0) blockers.push(`${dept._count.hods} HOD profile(s)`);
+
+  if (blockers.length > 0) {
+    throw new AppError(
+      `Cannot delete "${dept.name}" — it still has: ${blockers.join(', ')}. ` +
+      'Deactivate it instead to hide it from active catalogs while preserving history.',
+      { status: 409, code: 'CONFLICT' }
+    );
+  }
+
+  await prisma.department.delete({ where: { id } });
+
+  await writeAuditLog({
+    userId:     req.user.id,
+    action:     'DEPARTMENT_DELETED',
+    entityType: 'Department',
+    entityId:   id,
+    oldValue:   JSON.stringify({ name: dept.name, code: dept.code }),
+    ipAddress:  req.ip,
+    userAgent:  req.headers?.['user-agent'],
+  });
 }

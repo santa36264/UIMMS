@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getActive as getBrandingConfig } from '../services/brandingConfigService.js';
 
 /**
  * PDF generation service for official support letters.
@@ -33,6 +34,8 @@ function generateSafeFilename() {
  * Generate a support-letter PDF.
  *
  * @param {Object} data - Placement and letter information
+ * @param {string} data.letterId  - The SupportLetter DB id — used as the filename
+ *                                  so the file can always be found by id later.
  * @param {string} data.letterNumber - Official letter number
  * @param {string} data.issueDate - Issue date (YYYY-MM-DD)
  * @param {Object} data.student - { firstName, lastName, studentId }
@@ -46,7 +49,26 @@ function generateSafeFilename() {
 export async function generateSupportLetterPdf(data) {
   ensureStorageDir();
 
-  const fileName = generateSafeFilename();
+  // Load active branding config (falls back gracefully when none is configured).
+  // A null user arg means stamp/signature paths are excluded — fine for PDF
+  // generation which only needs the text fields.
+  let branding = null;
+  try {
+    branding = await getBrandingConfig(null);
+  } catch {
+    // Non-fatal: branding unavailable, use built-in defaults below.
+  }
+
+  const universityName =
+    branding?.universityName ?? 'UNIVERSITY INTERNSHIP MANAGEMENT SYSTEM';
+  const collegeName = branding?.collegeName ?? '';
+  const universityAddress = branding?.address ?? '';
+  const universityPhone = branding?.phone ?? '';
+  const universityEmail = branding?.email ?? '';
+
+  // Use the letter DB id as the filename so we can always retrieve it later.
+  // Falls back to a random UUID for legacy calls that don't pass letterId.
+  const fileName = data.letterId ? `${data.letterId}.pdf` : generateSafeFilename();
   const filePath = path.join(STORAGE_DIR, fileName);
 
   return new Promise((resolve, reject) => {
@@ -70,24 +92,53 @@ export async function generateSupportLetterPdf(data) {
     doc
       .font('Helvetica-Bold')
       .fontSize(16)
-      .text('UNIVERSITY INTERNSHIP MANAGEMENT SYSTEM', centerX, 60, {
+      .text(universityName, centerX, 60, {
         width: pageWidth,
         align: 'center',
       });
 
+    // College / institute name (shown only when configured)
+    let headingY = 82;
+    if (collegeName) {
+      doc
+        .font('Helvetica')
+        .fontSize(11)
+        .text(collegeName, centerX, headingY, {
+          width: pageWidth,
+          align: 'center',
+        });
+      headingY += 16;
+    }
+
+    // Address / contact line (shown only when configured)
+    const contactParts = [universityAddress, universityPhone, universityEmail].filter(Boolean);
+    if (contactParts.length > 0) {
+      doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#555555')
+        .text(contactParts.join('  |  '), centerX, headingY, {
+          width: pageWidth,
+          align: 'center',
+        })
+        .fillColor('#000000');
+      headingY += 14;
+    }
+
     doc
       .font('Helvetica')
       .fontSize(10)
-      .text('Internship Support Letter', centerX, 82, {
+      .text('Internship Support Letter', centerX, headingY, {
         width: pageWidth,
         align: 'center',
       });
 
     // ── Horizontal line ──
-    doc.moveTo(centerX, 100).lineTo(centerX + pageWidth, 100).stroke();
+    const lineY = headingY + 18;
+    doc.moveTo(centerX, lineY).lineTo(centerX + pageWidth, lineY).stroke();
 
     // ── Letter info ──
-    let y = 120;
+    let y = lineY + 20;
     const labelWidth = 140;
 
     doc.font('Helvetica-Bold').fontSize(10);

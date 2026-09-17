@@ -35,4 +35,9 @@ opportunityRoutes.patch(
   opportunityController.update
 );
 
+// Phase H — Stipend/allowance info nested under opportunity
+opportunityRoutes.get('/:id/stipend',   validate(opportunityIdParamsSchema, 'params'), opportunityController.getStipend);
+opportunityRoutes.put('/:id/stipend',   validate(opportunityIdParamsSchema, 'params'), opportunityController.upsertStipend);
+opportunityRoutes.delete('/:id/stipend', validate(opportunityIdParamsSchema, 'params'), opportunityController.deleteStipend);
+
 export default opportunityRoutes;
