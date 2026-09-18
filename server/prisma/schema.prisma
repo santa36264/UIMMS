@@ -810,6 +810,9 @@ model SupportLetter {
   generatedByUserId String
   qrToken           String   @unique @db.VarChar(100)
   status            String   @default("GENERATED") @db.VarChar(30)
+  pdfFilePath       String?  @db.VarChar(500)
+  pdfFileName       String?  @db.VarChar(255)
+  pdfFileSize       Int?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

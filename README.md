@@ -97,6 +97,10 @@ npm run prisma:migrate
 
 # Launch the visual Prisma Studio GUI to view/edit data
 npm run prisma:studio
+
+# seed the data in database 
+npm run prisma:seed
+
 ```
 
 ---

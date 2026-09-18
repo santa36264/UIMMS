@@ -9,8 +9,7 @@ export function getSupportLetter(placementId) {
 }
 
 export function getSupportLetterDownloadUrl(placementId) {
-  const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1';
-  return `${apiBase}/placements/${placementId}/support-letter/download`;
+  return `/placements/${placementId}/support-letter/download`;
 }
 
 /**

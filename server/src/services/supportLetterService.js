@@ -221,11 +221,18 @@ export async function generateSupportLetter(placementId, actor, req) {
       qrToken: result.qrToken,
     });
 
+    // Update the support letter with the PDF file details
     await prisma.supportLetter.update({
       where: { id: result.letter.id },
-      data: { status: 'GENERATED' },
+      data: { 
+        status: 'GENERATED',
+        pdfFilePath: pdfResult.filePath,
+        pdfFileName: pdfResult.fileName,
+        pdfFileSize: pdfResult.fileSize,
+      },
     });
   } catch (pdfErr) {
+    console.error('PDF generation failed:', pdfErr);
     await prisma.supportLetter.update({
       where: { id: result.letter.id },
       data: { status: 'PDF_FAILED' },
