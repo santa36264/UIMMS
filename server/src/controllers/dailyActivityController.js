@@ -36,4 +36,11 @@ export async function remove(req, res, next) {
   } catch (err) { return next(err); }
 }
 
-export default { list, getById, create, update, remove };
+export async function submit(req, res, next) {
+  try {
+    const activity = await svc.submitActivity(req.params.id, req.user, req);
+    return success(res, { message: 'Daily activity submitted', data: activity });
+  } catch (err) { return next(err); }
+}
+
+export default { list, getById, create, update, remove, submit };

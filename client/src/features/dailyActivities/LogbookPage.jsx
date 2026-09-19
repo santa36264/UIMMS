@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { listActivities, createActivity, updateActivity, deleteActivity } from './api';
+import { listActivities, createActivity, updateActivity, deleteActivity, submitActivity } from './api';
 import { listPlacements } from '../placements/api';
 import usePagedList from '../../hooks/usePagedList';
 import useOnlineStatus from '../../hooks/useOnlineStatus';
@@ -157,6 +157,7 @@ export default function LogbookPage() {
                       <StatusBadge status={a.status} />
                       {a.status === 'DRAFT' && (
                         <div className="flex gap-1">
+                          <ConfirmSubmitActivity id={a.id} onSubmitted={() => refresh()} />
                           <EntryEditModal activity={a} onSaved={() => refresh()} />
                           <ConfirmDeleteActivity id={a.id} onDeleted={() => refresh()} />
                         </div>
@@ -368,6 +369,36 @@ function ConfirmDeleteActivity({ id, onDeleted }) {
         }}
         title="Delete logbook entry?"
         message="This cannot be undone. Only draft entries can be deleted."
+      />
+    </>
+  );
+}
+
+function ConfirmSubmitActivity({ id, onSubmitted }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>Submit</Button>
+      <ConfirmDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        loading={busy}
+        onConfirm={async () => {
+          setBusy(true);
+          try {
+            await submitActivity(id);
+            toastSuccess('Entry submitted successfully');
+            onSubmitted();
+          } catch (err) {
+            toastError(getErrorMessage(err));
+          } finally {
+            setBusy(false);
+            setOpen(false);
+          }
+        }}
+        title="Submit logbook entry?"
+        message="Once submitted, this entry will be visible to your supervisors and cannot be edited or deleted."
       />
     </>
   );

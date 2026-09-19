@@ -150,7 +150,7 @@ router.use('/import', importRoutes);
 router.use('/internship-configurations', internshipConfigRoutes);
 
 // Phase F — Monthly/Milestone Progress Reports (nested under placement)
-router.use('/placements/:id/progress-reports', progressReportRoutes);
+router.use('/placements/:placementId/progress-reports', progressReportRoutes);
 
 // Phase G — University Branding Configuration
 router.use('/branding-config', brandingConfigRoutes);
@@ -159,6 +159,6 @@ router.use('/branding-config', brandingConfigRoutes);
 router.use('/students', studentRoutes);
 
 // Phase I — Clearance Workflow (nested under placement)
-router.use('/placements/:id/clearance', clearanceRoutes);
+router.use('/placements/:placementId/clearance', clearanceRoutes);
 
 export default router;

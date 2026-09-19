@@ -5,6 +5,10 @@ export function listActivities(params = {}) {
   return api.get(`/daily-activities${buildQuery(params)}`);
 }
 
+export function getDailyActivities(params = {}) {
+  return api.get(`/daily-activities${buildQuery(params)}`).then((body) => body.data);
+}
+
 export function getActivity(id) {
   return api.get(`/daily-activities/${id}`).then((body) => body.data);
 }
@@ -19,4 +23,8 @@ export function updateActivity(id, payload) {
 
 export function deleteActivity(id) {
   return api.delete(`/daily-activities/${id}`).then((body) => body.data);
+}
+
+export function submitActivity(id) {
+  return api.post(`/daily-activities/${id}/submit`).then((body) => body.data);
 }

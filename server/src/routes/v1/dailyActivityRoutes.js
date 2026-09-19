@@ -43,4 +43,11 @@ router.delete(
   ctrl.remove
 );
 
+router.post(
+  '/:id/submit',
+  requireRole('STUDENT'),
+  validate(activityIdParamsSchema, 'params'),
+  ctrl.submit
+);
+
 export default router;

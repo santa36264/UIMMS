@@ -39,6 +39,30 @@ const ACTIVITY_SELECT = {
   reviewedByUserId: true,
   createdAt: true,
   updatedAt: true,
+  placement: {
+    select: {
+      id: true,
+      student: {
+        select: {
+          id: true,
+          studentId: true,
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
+        },
+      },
+      organization: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+  },
 };
 
 const ALLOWED_SORT = ['activityDate', 'weekNumber', 'status', 'createdAt'];
@@ -105,6 +129,8 @@ export async function listActivities(user, query) {
       take: limit,
     }),
   ]);
+
+  console.log('[dailyActivityService] listActivities query:', JSON.stringify({ where, userRole: user.roles, total, itemsCount: items.length }));
 
   return { items, meta: getPaginationMeta(total, page, limit) };
 }
@@ -256,4 +282,46 @@ export async function deleteActivity(id, user, req) {
   });
 }
 
-export default { listActivities, getActivity, createActivity, updateActivity, deleteActivity };
+// ─────────────────────────────────────────────────────────────────────────────
+// SUBMIT (student owns, DRAFT → SUBMITTED)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function submitActivity(id, user, req) {
+  const prisma = getPrisma();
+
+  const existing = await prisma.dailyActivity.findUnique({
+    where: { id },
+    select: { id: true, status: true, placement: { select: { studentId: true } } },
+  });
+  if (!existing) throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
+
+  const sp = await getStudentProfileForUser(user.id);
+  if (existing.placement.studentId !== sp.id) {
+    throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
+  }
+  if (existing.status !== 'DRAFT') {
+    throw new AppError('Activity has already been submitted', { status: 422, code: 'UNPROCESSABLE' });
+  }
+
+  const updated = await prisma.dailyActivity.update({
+    where: { id },
+    data: {
+      status: 'SUBMITTED',
+      submittedAt: new Date(),
+    },
+    select: ACTIVITY_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.DAILY_ACTIVITY_SUBMITTED,
+    entityType: 'DailyActivity',
+    entityId: id,
+    newValue: { status: 'SUBMITTED' },
+    ...buildAuditCtx(req),
+  });
+
+  return updated;
+}
+
+export default { listActivities, getActivity, createActivity, updateActivity, deleteActivity, submitActivity };

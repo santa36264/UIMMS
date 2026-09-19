@@ -138,6 +138,9 @@ export function NavItemsForRoles(roles) {
   if (has('STUDENT')) {
     logbookItems.push({ to: '/logbook', label: 'Logbook', icon: Icons.book });
   }
+  if (has('COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR', 'COORDINATOR', 'HOD')) {
+    logbookItems.push({ to: '/daily-activities', label: 'Daily Activities', icon: Icons.book });
+  }
   if (has('STUDENT', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR', 'COORDINATOR', 'HOD')) {
     logbookItems.push({ to: '/weekly-reports', label: 'Weekly Reports', icon: Icons.report });
     logbookItems.push({ to: '/progress-reports', label: 'Monthly Reports', icon: Icons.report });

@@ -26,6 +26,7 @@ import SupervisorAssignmentDetailPage from '../features/supervisorAssignments/Su
 import MyAssignmentsPage from '../features/supervisorAssignments/MyAssignmentsPage.jsx';
 import HodProfilesPage from '../features/hodProfiles/HodProfilesPage.jsx';
 import LogbookPage from '../features/dailyActivities/LogbookPage.jsx';
+import DailyActivitiesPage from '../features/dailyActivities/DailyActivitiesPage.jsx';
 import WeeklyReportsPage from '../features/weeklyReports/WeeklyReportsPage.jsx';
 import SupervisionVisitsPage from '../features/supervisionVisits/SupervisionVisitsPage.jsx';
 import AttendancePage from '../features/attendance/AttendancePage.jsx';
@@ -136,6 +137,7 @@ const router = createBrowserRouter(
       { path: '/academic-advisors', element: <RequireRole roles={['COORDINATOR', 'HOD']}><AcademicSupervisorsPage /></RequireRole> },
 
       { path: '/logbook', element: <RequireRole roles={['STUDENT']}><LogbookPage /></RequireRole> },
+      { path: '/daily-activities', element: <RequireRole roles={['COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR', 'COORDINATOR', 'HOD']}><DailyActivitiesPage /></RequireRole> },
       { path: '/weekly-reports', element: <RequireRole roles={REVIEW_ROLES.concat('STUDENT')}><WeeklyReportsPage /></RequireRole> },
       { path: '/supervision-visits', element: <RequireRole roles={['ACADEMIC_SUPERVISOR']}><SupervisionVisitsPage /></RequireRole> },
       { path: '/attendance', element: <RequireRole roles={['STUDENT', 'COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR', 'ACADEMIC_SUPERVISOR']}><AttendancePage /></RequireRole> },
