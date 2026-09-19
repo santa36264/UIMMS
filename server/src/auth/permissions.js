@@ -22,6 +22,10 @@ export const Permissions = {
   SUPERVISOR_ASSIGNMENT_APPROVE: 'supervisor-assignment:approve',
   HOD_PROFILE_MANAGE: 'hod-profile:manage',
   EVALUATION_SUBMIT: 'evaluation:submit',
+  // Phase F — daily activity / attendance vertical (centralized authorization).
+  DAILY_ACTIVITY_SUBMIT: 'daily-activity:submit',   // STUDENT writes own
+  DAILY_ACTIVITY_REVIEW: 'daily-activity:review',   // company+academic supervisors
+  ATTENDANCE_RECORD: 'attendance:record',           // coordinator + both supervisors (step 33)
   GRADE_CONFIG_MANAGE: 'grade-configuration:manage',
   DEFENSE_MANAGE: 'defense:manage',
   FINAL_RESULT_CALCULATE: 'final-result:calculate',
@@ -35,7 +39,9 @@ export const Permissions = {
 };
 
 const ROLE_PERMISSIONS = {
-  STUDENT: [],
+  STUDENT: [
+    Permissions.DAILY_ACTIVITY_SUBMIT,
+  ],
   COMPANY_SUPERVISOR: [Permissions.EVALUATION_SUBMIT],
   ACADEMIC_SUPERVISOR: [Permissions.EVALUATION_SUBMIT],
   COORDINATOR: [
