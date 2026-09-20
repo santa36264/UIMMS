@@ -1,0 +1,1982 @@
+============================================================
+UIMMS — UX.txt
+UNIVERSITY INTERNSHIP MANAGEMENT AND MONITORING SYSTEM
+ENTERPRISE UX / INFORMATION-SYSTEM UX SPECIFICATION
+============================================================
+
+DOCUMENT PURPOSE
+============================================================
+
+This document defines the UX and information architecture for the
+existing UIMMS system.
+
+UIMMS is NOT to be treated as a simple web application or a collection
+of CRUD pages.
+
+UIMMS is a university-level information system used to administer,
+monitor, document, evaluate, and complete internship programs.
+
+The UX must therefore work for:
+
+- A single student.
+- A company supervisor managing several interns.
+- An academic supervisor managing assigned students.
+- An HOD monitoring an entire department.
+- A Coordinator managing university-wide internship operations.
+- Hundreds of students per batch.
+- Multiple batches running simultaneously.
+- Multiple departments.
+- Multiple organizations.
+- Multiple academic supervisors.
+- Multiple company supervisors.
+- Multiple internship periods and academic years.
+
+Example scale for UX validation:
+
+4 batches
+× 300 students per batch
+= 1,200 internship students.
+
+The system must remain usable at this scale without requiring users to
+manually inspect every record.
+
+============================================================
+1. CORE UX PRINCIPLE
+============================================================
+
+The system must answer:
+
+"What requires my attention?"
+
+not:
+
+"Here are thousands of records."
+
+Management users must receive:
+
+1. Summary
+2. Filtering
+3. Search
+4. Exceptions / attention items
+5. Drill-down
+6. Detailed record
+
+The UX should progressively move from:
+
+UNIVERSITY
+    ↓
+ACADEMIC YEAR / SEMESTER
+    ↓
+BATCH
+    ↓
+DEPARTMENT
+    ↓
+ORGANIZATION / SUPERVISOR
+    ↓
+STUDENT
+    ↓
+PLACEMENT
+    ↓
+ACTIVITY / REPORT / ATTENDANCE / EVALUATION
+
+Never force a management user to browse the entire university dataset
+before reaching the information they need.
+
+============================================================
+2. UX MUST RESPECT SERVER-SIDE AUTHORIZATION
+============================================================
+
+Frontend visibility is NOT security.
+
+The backend remains authoritative.
+
+The UX should reflect the authenticated user's real scope.
+
+STUDENT:
+- Own records only.
+
+COMPANY SUPERVISOR:
+- Students and placements within authorized organization scope.
+
+ACADEMIC SUPERVISOR:
+- Students linked through APPROVED SupervisorAssignment.
+
+HOD:
+- Students and internship records belonging to the HOD's department.
+
+COORDINATOR:
+- University-wide internship management scope.
+
+Never solve an authorization problem by simply hiding a frontend menu.
+
+If a user manually calls an API, backend authorization must still protect
+the data.
+
+============================================================
+3. MULTI-ROLE USER UX
+============================================================
+
+A user may hold multiple roles.
+
+Example:
+
+HOD + ACADEMIC SUPERVISOR
+
+This must NOT create duplicate user accounts.
+
+Use the existing multi-role architecture.
+
+The interface should provide a safe role/workspace switcher when a user
+has more than one active role.
+
+Example:
+
+-----------------------------------------
+Current workspace: HOD
+
+[ Switch workspace ▼ ]
+
+HOD
+Academic Supervisor
+-----------------------------------------
+
+When switching:
+
+- Navigation changes.
+- Dashboard changes.
+- Data scope changes according to the selected role.
+- Backend authorization remains authoritative.
+
+Do NOT treat the role switcher as a security mechanism.
+
+============================================================
+4. GLOBAL INFORMATION ARCHITECTURE
+============================================================
+
+The application should use a consistent navigation structure.
+
+Management-oriented users should have concepts such as:
+
+OVERVIEW
+MONITORING
+STUDENTS
+PLACEMENTS
+ORGANIZATIONS
+SUPERVISORS
+REPORTS
+EVALUATIONS
+DEFENSE
+RESULTS
+DOCUMENTS
+NOTIFICATIONS
+ACCOUNT
+
+The exact navigation can vary by role.
+
+Do not expose features that the role cannot legitimately use.
+
+============================================================
+5. GLOBAL MANAGEMENT UX PATTERN
+============================================================
+
+Management pages should generally follow this structure:
+
+------------------------------------------------------------
+PAGE HEADER
+------------------------------------------------------------
+
+Title
+Short explanation
+
+Primary action if permitted
+
+------------------------------------------------------------
+SUMMARY / KPI AREA
+------------------------------------------------------------
+
+Total
+Active
+Pending
+Needs Attention
+Completed
+
+------------------------------------------------------------
+FILTER BAR
+------------------------------------------------------------
+
+Academic Year
+Semester
+Batch
+Department
+Organization
+Supervisor
+Status
+Date range
+
+Only show filters relevant to the current role.
+
+------------------------------------------------------------
+SEARCH
+------------------------------------------------------------
+
+Search by appropriate identifiers such as:
+
+- Student name
+- Student ID
+- Registration number
+- Organization
+- Supervisor
+
+------------------------------------------------------------
+MAIN DATA TABLE
+------------------------------------------------------------
+
+Use server-side pagination for large datasets.
+
+Do NOT load 1,200 records into the browser simply to display 25.
+
+------------------------------------------------------------
+ATTENTION / EXCEPTION AREA
+------------------------------------------------------------
+
+Examples:
+
+- No recent activity
+- Pending reports
+- Returned reports
+- Missing documents
+- Pending evaluations
+- Pending approvals
+- Expiring placement
+- Incomplete internship requirements
+
+------------------------------------------------------------
+DETAIL VIEW
+------------------------------------------------------------
+
+Clicking a record opens a detailed monitoring view.
+
+============================================================
+6. SCALE REQUIREMENT
+============================================================
+
+Use the following scenario as the minimum UX stress example:
+
+Batch 1 = 300 students
+Batch 2 = 300 students
+Batch 3 = 300 students
+Batch 4 = 300 students
+
+Total = 1,200 students.
+
+The system should also remain conceptually usable if the number grows.
+
+Do NOT hard-code 300 or 1,200.
+
+The values are only UX validation scenarios.
+
+Use:
+
+- Server-side pagination.
+- Search.
+- Filtering.
+- Sorting.
+- Aggregation.
+- Drill-down.
+- Lazy loading where appropriate.
+- Summary statistics.
+- Exception lists.
+
+Avoid unnecessarily loading large datasets into the browser.
+
+============================================================
+7. COORDINATOR UX
+============================================================
+
+The Coordinator is a university-level operational user.
+
+The Coordinator should not begin with a giant student table.
+
+Coordinator Dashboard should provide university-wide overview.
+
+Example:
+
+------------------------------------------------------------
+UNIVERSITY INTERNSHIP OVERVIEW
+------------------------------------------------------------
+
+Internship Students             1,200
+Active Placements               1,083
+Completed                        117
+
+Departments                        8
+Organizations                     142
+Academic Supervisors               56
+Company Supervisors               ...
+
+------------------------------------------------------------
+MONITORING
+------------------------------------------------------------
+
+Daily activity participation
+Weekly report submission
+Monthly/milestone reporting
+Attendance
+Supervision
+Evaluations
+Defense
+Final results
+
+------------------------------------------------------------
+ATTENTION
+------------------------------------------------------------
+
+Students with no recent activity
+Pending placement requests
+Pending acceptance verification
+Pending reports
+Pending evaluations
+Pending defense activities
+Incomplete final records
+
+------------------------------------------------------------
+
+Coordinator must be able to drill down:
+
+University
+→ Academic Year
+→ Semester
+→ Batch
+→ Department
+→ Organization
+→ Supervisor
+→ Student
+→ Placement
+→ Internship record
+
+============================================================
+8. HOD UX
+============================================================
+
+HOD scope is one department.
+
+The HOD should never receive another department's data.
+
+Example:
+
+Computer Science Department
+
+Students: 300
+Active: 276
+Completed: 24
+
+------------------------------------------------------------
+DAILY ACTIVITY
+------------------------------------------------------------
+
+Submitted today
+No recent activity
+Needs attention
+
+------------------------------------------------------------
+WEEKLY REPORTS
+------------------------------------------------------------
+
+Expected
+Submitted
+Pending
+Returned
+Approved
+
+------------------------------------------------------------
+MONTHLY / MILESTONE REPORTS
+------------------------------------------------------------
+
+Expected
+Submitted
+Pending
+Returned
+
+------------------------------------------------------------
+SUPERVISION
+------------------------------------------------------------
+
+Academic supervisors
+Students per supervisor
+Supervision visits
+Students requiring attention
+
+------------------------------------------------------------
+
+The HOD should be able to click:
+
+"Students with no recent activity"
+
+and receive only that filtered subset.
+
+Do not force the HOD to manually inspect all 300 students.
+
+============================================================
+9. ACADEMIC SUPERVISOR UX
+============================================================
+
+Academic Supervisor works with assigned students.
+
+Example:
+
+Assigned students: 24
+
+Dashboard:
+
+Healthy
+Needs attention
+Reports pending
+Visits due
+Evaluations pending
+
+------------------------------------------------------------
+MY INTERNS
+------------------------------------------------------------
+
+Student
+Organization
+Placement
+Progress
+Last Activity
+Report Status
+Attention Status
+
+Use search, filtering and pagination.
+
+------------------------------------------------------------
+STUDENT MONITORING
+------------------------------------------------------------
+
+When an Academic Supervisor opens a student:
+
+Student
+Department
+Organization
+Company Supervisor
+Placement period
+Academic Supervisor
+Progress
+
+Tabs/sections:
+
+Daily Activities
+Weekly Reports
+Monthly/Milestone Reports
+Attendance
+Supervision Visits
+Documents
+Evaluations
+Final Report
+Defense
+Final Result
+
+The Academic Supervisor should see only records permitted through
+the approved supervisor assignment.
+
+============================================================
+10. COMPANY SUPERVISOR UX
+============================================================
+
+Company Supervisor is organization-scoped.
+
+Example:
+
+Organization:
+Cisco
+
+Interns:
+25
+
+The supervisor should see:
+
+My Students
+Placements
+Daily Activities
+Weekly Reports
+Attendance
+Company Evaluations
+
+The supervisor must NOT see:
+
+- Students from another organization.
+- Other universities' interns.
+- Academic-only management data.
+- HOD-only management data.
+- University-wide statistics.
+
+------------------------------------------------------------
+MY STUDENTS
+------------------------------------------------------------
+
+Student
+Department
+Placement
+Last activity
+Report status
+Progress
+Attention
+
+------------------------------------------------------------
+
+Company Supervisor should be able to open a student and see the
+information required to supervise that internship.
+
+============================================================
+11. DAILY ACTIVITY / LOGBOOK UX
+============================================================
+
+Daily Logbook is not merely a private student diary.
+
+It is an internship monitoring record.
+
+WORKFLOW:
+
+Student creates activity
+        ↓
+Student submits activity
+        ↓
+Authorized supervisors/management can monitor it
+        ↓
+Weekly/monthly/milestone progress can use it
+        ↓
+Academic/company supervision can reference it
+        ↓
+Evaluation can use internship progress information
+
+------------------------------------------------------------
+STUDENT VIEW
+------------------------------------------------------------
+
+My Logbook
+
+Internship:
+Organization
+Start date
+End date
+
+[ + Add Activity ]
+
+Timeline / Calendar
+
+Date
+Activity
+Status
+Last updated
+
+Students can manage only their own permitted records.
+
+------------------------------------------------------------
+MANAGEMENT VIEW
+------------------------------------------------------------
+
+Do NOT show all daily activities from all students in one uncontrolled
+list.
+
+Use:
+
+Date
+Student
+Organization
+Department
+Supervisor
+Status
+
+with role-appropriate filters.
+
+Management users should primarily see:
+
+- Today's activity
+- Recent activity
+- Missing activity
+- Submitted activity
+- Returned activity where applicable
+- Students with no recent activity
+
+------------------------------------------------------------
+ATTENTION EXAMPLE
+------------------------------------------------------------
+
+Students with no recent activity: 17
+
+Clicking it should open the filtered student/activity list.
+
+============================================================
+12. WEEKLY REPORT UX
+============================================================
+
+Weekly reports should be treated as structured progress monitoring.
+
+Management summary:
+
+Expected
+Submitted
+Pending
+Returned
+Approved
+
+Example:
+
+300 students
+
+Submitted: 268
+Pending: 21
+Returned: 11
+
+Click:
+
+[ Pending 21 ]
+
+to open only those students.
+
+Do not require the HOD or Coordinator to browse 300 reports manually.
+
+------------------------------------------------------------
+REPORT DETAIL
+------------------------------------------------------------
+
+Student
+Week
+Period
+Summary
+Activities
+Achievements
+Challenges
+Next plans
+Attachments where permitted
+Supervisor review
+Academic review where applicable
+Status
+History
+
+============================================================
+13. MONTHLY / MILESTONE REPORT UX
+============================================================
+
+The system must support configurable reporting requirements.
+
+Do NOT assume every department has the same monthly or milestone
+requirement.
+
+The reporting configuration may determine:
+
+- Daily activity required
+- Weekly report required
+- Monthly report required
+- Milestone report required
+- Final report required
+
+The UX should clearly show the requirements applicable to the student's
+specific internship configuration.
+
+Example:
+
+------------------------------------------------------------
+REPORTING REQUIREMENTS
+
+Daily activities       Required
+Weekly report          Required
+Monthly report         Required
+Milestone report       Optional
+Final report           Required
+------------------------------------------------------------
+
+Management dashboard:
+
+Expected
+Submitted
+Pending
+Returned
+Approved
+
+============================================================
+14. ATTENTION / EXCEPTION MANAGEMENT
+============================================================
+
+This is a core UX concept.
+
+Create a consistent "Needs Attention" pattern.
+
+Possible categories:
+
+- No recent activity
+- Missing weekly report
+- Missing monthly report
+- Returned report
+- Missing attendance
+- Acceptance pending verification
+- Placement not activated
+- Supervision visit due
+- Company evaluation pending
+- Academic evaluation pending
+- Final report incomplete
+- Defense pending
+- Clearance incomplete
+
+Do not classify a record as an exception merely because of a
+hard-coded assumption.
+
+Exception rules should use configured business rules and actual
+workflow state.
+
+============================================================
+15. STUDENT DETAIL / 360° INTERNSHIP VIEW
+============================================================
+
+Management users should have a unified student internship view.
+
+Example:
+
+------------------------------------------------------------
+STUDENT
+------------------------------------------------------------
+
+Name
+Student ID
+Registration number
+Department
+Batch
+Academic year
+Semester
+
+------------------------------------------------------------
+PLACEMENT
+------------------------------------------------------------
+
+Organization
+Company supervisor
+Start date
+End date
+Placement status
+
+------------------------------------------------------------
+PROGRESS
+------------------------------------------------------------
+
+Progress percentage where valid
+
+------------------------------------------------------------
+MONITORING
+------------------------------------------------------------
+
+Daily activities
+Weekly reports
+Monthly reports
+Attendance
+Supervision visits
+
+------------------------------------------------------------
+DOCUMENTS
+------------------------------------------------------------
+
+Support letter
+Acceptance letter
+Host agreement
+Final report
+Other permitted documents
+
+------------------------------------------------------------
+ASSESSMENT
+------------------------------------------------------------
+
+Company evaluation
+Academic evaluation
+Defense
+Final result
+
+------------------------------------------------------------
+CLEARANCE
+------------------------------------------------------------
+
+Clearance status
+
+This page is a monitoring view, not a permission bypass.
+
+Every section must respect role authorization.
+
+============================================================
+16. PLACEMENT UX
+============================================================
+
+Placement pages should clearly communicate lifecycle.
+
+Example:
+
+REQUESTED
+→ UNDER REVIEW
+→ APPROVED
+→ ACCEPTANCE PENDING
+→ COMPANY ACCEPTED
+→ ACTIVE
+→ COMPLETED
+
+The exact existing status model must be preserved.
+
+Do not invent duplicate statuses.
+
+Use:
+
+- Status badges
+- Timeline
+- Relevant dates
+- Responsible actor
+- Required next action
+- History
+
+============================================================
+17. ORGANIZATION UX
+============================================================
+
+Organizations are persistent institutional records.
+
+Do NOT create:
+
+Cisco 2025
+Cisco 2026
+Cisco 2027
+
+as separate organizations.
+
+One organization can host students across years.
+
+Organization detail should show:
+
+Organization information
+Contacts
+Company supervisors
+Current interns
+Historical interns
+Opportunities
+Placement history
+
+Use filters for:
+
+Academic year
+Department
+Status
+
+============================================================
+18. SUPERVISOR UX
+============================================================
+
+Supervisor information should support persistent identity.
+
+One Company Supervisor account can supervise many students across
+multiple years.
+
+If a supervisor leaves:
+
+Deactivate account/profile as appropriate.
+
+Do not delete historical records.
+
+Organization may have multiple supervisors.
+
+Academic supervisors similarly retain historical assignments.
+
+Never destroy historical supervisor relationships simply because an
+assignment changes.
+
+============================================================
+19. SEARCH UX
+============================================================
+
+Search should be available where datasets can become large.
+
+Student search:
+
+- Name
+- Student ID
+- Registration number
+
+Organization search:
+
+- Organization name
+- Contact
+
+Supervisor search:
+
+- Name
+- Email
+- Organization where permitted
+
+Search should support partial matching where appropriate.
+
+Do not perform expensive client-side filtering over thousands of records.
+
+Use backend-supported search.
+
+============================================================
+20. FILTER UX
+============================================================
+
+Filters should be contextual.
+
+Possible filters:
+
+Academic Year
+Semester
+Batch
+Department
+Organization
+Supervisor
+Placement Status
+Report Status
+Evaluation Status
+Date Range
+
+Do not show every possible filter on every page.
+
+Keep filter state understandable.
+
+Provide:
+
+[ Apply ]
+[ Clear ]
+
+Where appropriate, display active filters as removable chips.
+
+============================================================
+21. PAGINATION
+============================================================
+
+Large management datasets must use pagination.
+
+Examples:
+
+25
+50
+100
+
+per page where appropriate.
+
+Show:
+
+Showing 26–50 of 1,200
+
+Do not load all 1,200 records just to render a table.
+
+Preserve filter/search state when moving between pages where practical.
+
+============================================================
+22. BULK ACTIONS
+============================================================
+
+Bulk actions should be introduced carefully.
+
+Examples that may be appropriate:
+
+- Export selected records
+- Export filtered records
+- Assign where policy permits
+- Notify selected users where the existing notification workflow permits
+
+Do NOT introduce dangerous bulk actions such as:
+
+- Bulk delete students
+- Bulk approve evaluations
+- Bulk change final grades
+- Bulk alter historical records
+
+unless explicitly supported by business rules and authorization.
+
+For sensitive actions, require confirmation and audit logging.
+
+============================================================
+23. EXPORT UX
+============================================================
+
+For large datasets:
+
+Export should respect the current user's authorization scope.
+
+Example:
+
+HOD:
+Export only own department.
+
+Academic Supervisor:
+Export only permitted assigned students.
+
+Company Supervisor:
+Export only authorized organization data.
+
+Coordinator:
+University-wide exports where permitted.
+
+Export options may include:
+
+CSV
+XLSX
+
+Do not allow frontend users to bypass authorization by modifying export
+parameters.
+
+============================================================
+24. DASHBOARD DESIGN
+============================================================
+
+Dashboards should be operational rather than decorative.
+
+Avoid filling the screen with charts that do not help users act.
+
+Useful dashboard components:
+
+KPI cards
+Progress indicators
+Trend charts
+Submission rates
+Exception counts
+Recent activity
+Upcoming deadlines
+Pending approvals
+Attention lists
+
+Every important dashboard metric should be actionable where possible.
+
+Example:
+
+"21 Pending Weekly Reports"
+
+should be clickable and lead to the filtered records.
+
+============================================================
+25. CHARTS AND ANALYTICS
+============================================================
+
+Use charts when they provide meaningful information.
+
+Possible analytics:
+
+- Internship students by department
+- Placements by organization
+- Active vs completed placements
+- Report submission rate
+- Evaluation completion rate
+- Internship progress
+- Students requiring attention
+
+Avoid charts for the sake of visual appearance.
+
+Charts must respect the user's authorization scope.
+
+============================================================
+26. TABLE DESIGN
+============================================================
+
+Tables should support:
+
+- Clear column hierarchy
+- Sorting where useful
+- Pagination
+- Search
+- Filters
+- Status badges
+- Responsive behavior
+- Row actions
+- Detail navigation
+
+Avoid displaying 15–20 columns simultaneously.
+
+Use:
+
+Primary information
++
+secondary information
++
+"View details"
+
+For mobile, transform large tables into suitable responsive cards or
+horizontal scrolling where necessary.
+
+============================================================
+27. MOBILE / RESPONSIVE UX
+============================================================
+
+Students and company supervisors may use mobile devices.
+
+The student experience should prioritize:
+
+- Logbook entry
+- Reports
+- Attendance where applicable
+- Documents
+- Notifications
+- Profile
+
+Management users may primarily use desktop/tablet, but pages must still
+be responsive.
+
+Do not create a completely separate mobile application.
+
+Use the existing responsive/PWA architecture.
+
+============================================================
+28. OFFLINE-FIRST LOGBOOK UX
+============================================================
+
+The student logbook must continue to support the existing offline-first
+architecture.
+
+When offline:
+
+Clearly display:
+
+OFFLINE
+
+Allow permitted local operations.
+
+Show synchronization state:
+
+Saved locally
+Pending synchronization
+Synchronizing
+Synced
+Sync failed
+
+Do not falsely display "Submitted" when the server has not received
+the record.
+
+Distinguish:
+
+LOCAL DRAFT
+SYNC PENDING
+SERVER SUBMITTED
+
+============================================================
+29. NOTIFICATIONS UX
+============================================================
+
+Notifications should help users act.
+
+Examples:
+
+Student:
+- Placement approved
+- Acceptance needs action
+- Report returned
+- Evaluation completed
+- Clearance pending
+
+Academic Supervisor:
+- New assigned student
+- Report pending
+- Supervision due
+- Evaluation pending
+
+Company Supervisor:
+- New intern
+- Weekly report submitted
+- Evaluation pending
+
+HOD:
+- Department report pending
+- Approval required
+- Students requiring attention
+
+Coordinator:
+- Placement request
+- Acceptance verification
+- Department workflow
+- Reports requiring attention
+
+Notifications should link to the relevant workflow record where
+appropriate.
+
+============================================================
+30. DOCUMENT UX
+============================================================
+
+Documents must show:
+
+Document type
+Status
+Uploaded by
+Uploaded date
+Version/history where supported
+Verification status
+Reference number where applicable
+
+Examples:
+
+Support Letter
+Acceptance Letter
+Host Agreement
+Final Report
+Other Internship Documents
+
+Do not confuse:
+
+University-generated document
+with
+Company-provided document.
+
+Company acceptance documents should retain their uploaded evidence,
+including signature/stamp evidence where provided.
+
+============================================================
+31. OFFICIAL DOCUMENT UX
+============================================================
+
+Official university-generated documents should use configured:
+
+University name
+University logo
+Branding
+Reference number
+Authorized signature/stamp representation where institutionally
+permitted
+QR verification
+
+Do not claim that a visual signature or stamp is cryptographically
+legally equivalent to a digital signature.
+
+The system should clearly distinguish:
+
+visual institutional signature/stamp
+from
+cryptographic digital signature.
+
+============================================================
+32. AUDIT UX
+============================================================
+
+Sensitive actions must remain auditable.
+
+Examples:
+
+Placement approval
+Placement rejection
+Acceptance verification
+Supervisor assignment
+Report review
+Evaluation submission
+Result calculation
+Result approval where implemented
+Profile/security changes
+Bulk import
+Bulk export
+Sensitive administrative changes
+
+Audit records should not be editable by ordinary users.
+
+HOD audit views must remain department-scoped where required.
+
+Coordinator may have broader audit access according to the existing
+authorization model.
+
+============================================================
+33. BULK IMPORT UX
+============================================================
+
+Bulk onboarding is a real university operation.
+
+Example:
+
+300 students arrive from an institutional spreadsheet.
+
+The UX should support:
+
+1. Upload CSV/XLSX
+2. Select import type
+3. Validate
+4. Preview
+5. Show row-level errors
+6. Confirm
+7. Import
+8. Show result summary
+9. Provide error/download report where appropriate
+
+Example:
+
+300 rows
+287 valid
+13 invalid
+
+Then:
+
+[ Import 287 valid rows ]
+
+Do not silently import partially invalid data.
+
+Do not create plaintext passwords in exported spreadsheets.
+
+Use secure account activation/reset mechanisms.
+
+============================================================
+34. EMPTY STATES
+============================================================
+
+Empty states must distinguish:
+
+A. No records exist.
+
+B. Records exist but current filters return none.
+
+C. User does not have permission.
+
+D. Data is still loading.
+
+E. Offline state.
+
+Do not always show:
+
+"No data"
+
+Example:
+
+"No daily activities match the selected filters."
+
+is different from:
+
+"You have no authorized daily activities yet."
+
+============================================================
+35. LOADING STATES
+============================================================
+
+Do not show a blank screen during API requests.
+
+Use:
+
+Skeleton
+Spinner
+Loading indicator
+Table loading state
+
+Avoid unnecessary full-page loading when only one component is loading.
+
+============================================================
+36. ERROR UX
+============================================================
+
+Errors must be understandable.
+
+Bad:
+
+"AxiosError 403"
+
+Better:
+
+"You do not have permission to view this internship record."
+
+For validation:
+
+"Student ID is required."
+
+For server errors:
+
+"Something went wrong while loading daily activities. Please try again."
+
+Do not expose stack traces or sensitive backend information.
+
+============================================================
+37. CONFIRMATION UX
+============================================================
+
+Use confirmation dialogs for consequential actions.
+
+Examples:
+
+Reject placement
+Reject acceptance
+Return report
+Submit evaluation
+Activate placement
+Complete defense
+Approve result
+Change sensitive account information
+
+Confirmation should explain:
+
+What will happen
+Whether it can be reversed
+What reason is required
+
+============================================================
+38. HISTORY / TIMELINE UX
+============================================================
+
+Important institutional records should have understandable history.
+
+Example:
+
+Placement
+
+Sep 10
+Request submitted
+
+Sep 12
+Approved by Coordinator
+
+Sep 13
+Support letter generated
+
+Sep 15
+Acceptance uploaded
+
+Sep 16
+Acceptance verified
+
+Sep 17
+Placement activated
+
+This helps university staff understand what happened without searching
+multiple pages.
+
+============================================================
+39. STATUS UX
+============================================================
+
+Use consistent status presentation across the system.
+
+Do not create different labels for the same backend status on different
+pages.
+
+Status should communicate:
+
+Current state
+Next possible action
+Responsible actor
+
+Do not imply that a status is final if the workflow allows changes.
+
+============================================================
+40. ACCESSIBILITY
+============================================================
+
+The UX should support:
+
+Keyboard navigation
+Visible focus states
+Readable text
+Accessible form labels
+Meaningful error messages
+Sufficient contrast
+Non-color-only status communication
+Screen-reader-friendly controls where practical
+
+Do not rely only on red/green colors.
+
+============================================================
+41. PERFORMANCE UX
+============================================================
+
+At university scale:
+
+- Paginate large lists.
+- Use server-side filtering.
+- Avoid unnecessary API requests.
+- Avoid rendering thousands of DOM nodes.
+- Use appropriate indexes already defined by the data model.
+- Lazy-load large detail sections where appropriate.
+- Cache suitable reference data.
+- Avoid repeated requests for the same dashboard data.
+- Do not sacrifice authorization for performance.
+
+Performance optimizations must not change data visibility rules.
+
+============================================================
+42. CROSS-MODULE CONSISTENCY
+============================================================
+
+The UX should feel like one system.
+
+For example:
+
+Student name
+Student ID
+Organization
+Department
+Placement
+Academic year
+Semester
+
+should be represented consistently across:
+
+Students
+Placements
+Daily Activities
+Weekly Reports
+Monthly Reports
+Attendance
+Evaluations
+Defense
+Final Results
+Clearance
+
+Do not create different concepts for the same entity in different pages.
+
+============================================================
+43. STUDENT WORKFLOW
+============================================================
+
+Student should have a simple task-oriented experience.
+
+Example:
+
+Dashboard
+
+Placement
+  ↓
+My Internship
+  ↓
+Logbook
+  ↓
+Reports
+  ↓
+Attendance
+  ↓
+Documents
+  ↓
+Evaluation
+  ↓
+Defense
+  ↓
+Final Result
+  ↓
+Clearance
+
+Students should not be exposed to management complexity unnecessarily.
+
+============================================================
+44. COMPANY SUPERVISOR WORKFLOW
+============================================================
+
+Company Supervisor:
+
+Dashboard
+  ↓
+My Interns
+  ↓
+Student
+  ↓
+Progress
+  ├── Daily Activities
+  ├── Weekly Reports
+  ├── Attendance
+  └── Company Evaluation
+
+The company supervisor should not need to understand university-wide
+administrative structures.
+
+============================================================
+45. ACADEMIC SUPERVISOR WORKFLOW
+============================================================
+
+Academic Supervisor:
+
+Dashboard
+  ↓
+My Assigned Students
+  ↓
+Student
+  ├── Placement
+  ├── Daily Activities
+  ├── Weekly Reports
+  ├── Monthly/Milestone Reports
+  ├── Attendance
+  ├── Visits
+  ├── Documents
+  ├── Academic Evaluation
+  ├── Defense
+  └── Final Result
+
+============================================================
+46. HOD WORKFLOW
+============================================================
+
+HOD:
+
+Department Dashboard
+  ↓
+Monitoring
+  ├── Students
+  ├── Daily Activities
+  ├── Weekly Reports
+  ├── Monthly/Milestone Reports
+  ├── Attendance
+  ├── Supervisors
+  ├── Evaluations
+  ├── Defense
+  ├── Final Results
+  └── Analytics
+
+HOD should operate primarily through:
+
+summary → exception → filtered records → detail.
+
+============================================================
+47. COORDINATOR WORKFLOW
+============================================================
+
+Coordinator:
+
+University Dashboard
+  ↓
+Departments
+Organizations
+Students
+Placements
+Supervisors
+Monitoring
+Reports
+Evaluations
+Defense
+Results
+Notifications
+Imports/Exports
+Configuration
+
+Coordinator has the widest operational scope.
+
+============================================================
+48. REPORTING DASHBOARD DESIGN
+============================================================
+
+For Daily / Weekly / Monthly reporting, use the same UX language.
+
+Example:
+
+------------------------------------------------------------
+REPORTING MONITOR
+------------------------------------------------------------
+
+                    EXPECTED   SUBMITTED   PENDING   RETURNED
+
+Daily Activities       300         278         22         0
+Weekly Reports         300         268         21        11
+Monthly Reports        300         252         35        13
+
+------------------------------------------------------------
+
+Clicking a metric should open the appropriate filtered dataset.
+
+Example:
+
+"Weekly Reports → Pending 21"
+
+opens exactly those records.
+
+Do not make the dashboard numbers decorative.
+
+============================================================
+49. NO HARD-CODED UNIVERSITY POLICY
+============================================================
+
+UX must not assume:
+
+- Every internship is 45 days.
+- Every department has identical reporting requirements.
+- Every department has identical evaluation weights.
+- Every department has identical grade boundaries.
+- Every department has identical defense rules.
+- Every department has identical workload limits.
+
+Where the policy is configurable, the UX must display the actual
+configuration.
+
+Where policy is unresolved, do not invent it.
+
+============================================================
+50. FINAL UX QUALITY STANDARD
+============================================================
+
+A feature is NOT considered UX-complete merely because:
+
+- The page exists.
+- The button works.
+- The API returns data.
+- The table renders.
+
+It is UX-complete when an actual university user can perform the task
+efficiently at realistic scale.
+
+For example:
+
+BAD:
+
+HOD → Daily Activities → manually inspect 300 students.
+
+GOOD:
+
+HOD → Department Dashboard
+    → "16 students need attention"
+    → filtered list of 16
+    → select student
+    → inspect internship timeline
+    → inspect daily/weekly/monthly reports
+    → take permitted action.
+
+============================================================
+51. IMPLEMENTATION INSTRUCTION FOR OPENCODE
+============================================================
+
+DO NOT immediately rewrite the frontend.
+
+FIRST:
+
+1. Read this UX.txt completely.
+2. Read the existing complete system specification.
+3. Inspect the existing frontend.
+4. Inspect the existing backend APIs.
+5. Inspect current role navigation.
+6. Inspect existing dashboards.
+7. Inspect Daily Activities.
+8. Inspect Weekly Reports.
+9. Inspect Monthly/Milestone reporting implementation.
+10. Inspect Students.
+11. Inspect Placements.
+12. Inspect Organizations.
+13. Inspect Attendance.
+14. Inspect Supervision.
+15. Inspect Evaluations.
+16. Inspect Defense.
+17. Inspect Final Results.
+18. Inspect Notifications.
+19. Inspect Documents.
+20. Inspect Imports/Exports.
+21. Inspect responsive behavior.
+22. Inspect PWA/offline behavior.
+23. Inspect authorization-aware UI behavior.
+
+Then create a UX audit.
+
+For every major page, classify:
+
+COMPLETE
+PARTIAL
+MISSING
+CONFLICT
+NEEDS REFACTOR
+
+For each issue identify:
+
+- Current page/component.
+- Current behavior.
+- Desired behavior.
+- Backend/API dependency.
+- Authorization dependency.
+- Database dependency if any.
+- UX impact.
+- Recommended implementation.
+- Testing requirement.
+
+============================================================
+52. IMPORTANT: DO NOT REBUILD WORKING FEATURES
+============================================================
+
+The current UIMMS already contains substantial completed functionality.
+
+Preserve:
+
+- Authentication
+- RBAC
+- Multi-role architecture
+- HOD department isolation
+- Organization persistence
+- Company supervisor scope
+- Academic supervisor assignment scope
+- Placement workflow
+- Support letters
+- Acceptance verification
+- Daily activities
+- Weekly reports
+- Attendance
+- Evaluations
+- Defense
+- Final results
+- Notifications
+- Audit logs
+- PWA/offline architecture
+- Existing API contracts unless a real defect requires change
+
+Improve UX around the existing system.
+
+Do not create duplicate modules.
+
+============================================================
+53. IMPORTANT: DATA VISIBILITY BUGS
+============================================================
+
+If a page displays "No records" while another authorized actor can see
+the same record:
+
+Do NOT immediately modify the frontend.
+
+Trace:
+
+Database record
+→ relationships
+→ backend query
+→ authorization scope
+→ API response
+→ frontend state
+→ rendering
+
+The backend remains authoritative.
+
+The correct fix must preserve role isolation.
+
+============================================================
+54. UX TEST SCENARIO
+============================================================
+
+Use this realistic test scenario during implementation:
+
+University:
+
+4 batches
+300 students per batch
+1,200 total students
+
+Example:
+
+8 departments
+100+ organizations
+50+ academic supervisors
+multiple company supervisors
+
+Test that:
+
+Coordinator can monitor university-wide data.
+
+HOD can monitor only their department.
+
+Academic Supervisor can monitor only assigned students.
+
+Company Supervisor can monitor only authorized organization students.
+
+Student can monitor only their own internship.
+
+Test Daily Activities.
+
+Test Weekly Reports.
+
+Test Monthly/Milestone Reports.
+
+Test Attendance.
+
+Test Evaluations.
+
+Test Defense.
+
+Test Final Results.
+
+Test search/filter/pagination.
+
+Test role switching.
+
+Test mobile/responsive behavior.
+
+Test empty states.
+
+Test authorization.
+
+Test performance with realistic result sizes.
+
+============================================================
+55. DEFINITION OF DONE FOR UX FIXATION
+============================================================
+
+UIMMS UX fixation is complete only when:
+
+[ ] Every role has clear task-oriented navigation.
+
+[ ] Management dashboards summarize rather than overwhelm.
+
+[ ] Daily Activities scale to hundreds/thousands of students.
+
+[ ] Weekly Reports scale to hundreds/thousands of students.
+
+[ ] Monthly/Milestone Reports scale to hundreds/thousands of students.
+
+[ ] Search works.
+
+[ ] Filtering works.
+
+[ ] Pagination works.
+
+[ ] Drill-down works.
+
+[ ] Exception/attention workflows work.
+
+[ ] Student 360° internship monitoring is coherent.
+
+[ ] Company Supervisor monitoring is organization-scoped.
+
+[ ] Academic Supervisor monitoring is assignment-scoped.
+
+[ ] HOD monitoring is department-scoped.
+
+[ ] Coordinator monitoring is university-scoped.
+
+[ ] Multi-role switching works safely.
+
+[ ] Bulk import UX is understandable.
+
+[ ] Export UX respects authorization.
+
+[ ] Documents are understandable.
+
+[ ] Statuses are consistent.
+
+[ ] Timelines/history are understandable.
+
+[ ] Notifications lead to actionable records.
+
+[ ] Offline logbook clearly communicates sync state.
+
+[ ] Empty/loading/error states are professional.
+
+[ ] Responsive UX works.
+
+[ ] Accessibility basics are respected.
+
+[ ] No existing security boundary is weakened.
+
+[ ] No university policy is invented.
+
+[ ] Existing backend functionality is not unnecessarily rebuilt.
+
+============================================================
+56. FINAL INSTRUCTION
+============================================================
+
+Treat this document as the UX specification for a REAL UNIVERSITY
+INFORMATION SYSTEM.
+
+Do not optimize only for a final-project demonstration.
+
+Optimize for:
+
+- Real university staff
+- Real students
+- Real supervisors
+- Real organizational scale
+- Real operational workload
+- Real historical records
+- Real authorization boundaries
+- Real monitoring requirements
+- Real document workflows
+- Real reporting workflows
+
+The goal is not to make the application look impressive.
+
+The goal is to make UIMMS usable, understandable, scalable, secure,
+and operationally realistic.
+
+FIRST AUDIT.
+THEN IDENTIFY GAPS.
+THEN PROPOSE THE IMPLEMENTATION ORDER.
+THEN IMPLEMENT CAREFULLY.
+THEN TEST.
+
+DO NOT REBUILD THE SYSTEM FROM SCRATCH.
+============================================================
+END OF UX.txt
+============================================================

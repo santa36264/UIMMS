@@ -50,4 +50,16 @@ router.post(
   ctrl.submit
 );
 
+router.post(
+  '/:id/approve',
+  validate(activityIdParamsSchema, 'params'),
+  ctrl.approve
+);
+
+router.post(
+  '/:id/return',
+  validate(activityIdParamsSchema, 'params'),
+  ctrl.returnActivity
+);
+
 export default router;

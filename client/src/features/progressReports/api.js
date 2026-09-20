@@ -1,8 +1,8 @@
 import api from '../../services/api';
 import { buildQuery } from '../../utils/query';
 
-export function listProgressReports(placementId, params = {}) {
-  return api.get(`/placements/${placementId}/progress-reports${buildQuery(params)}`);
+export function listProgressReports(params = {}) {
+  return api.get(`/progress-reports${buildQuery(params)}`);
 }
 
 export function getProgressReport(placementId, id) {

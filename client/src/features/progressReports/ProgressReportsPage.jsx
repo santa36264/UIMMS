@@ -40,7 +40,7 @@ export default function ProgressReportsPage() {
   const [formError, setFormError] = useState('');
 
   const { data, meta, loading, error, params, setPage, setFilter, refresh } = usePagedList(
-    p => placementId ? listProgressReports(placementId, p) : Promise.resolve({ data: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } }),
+    p => listProgressReports({ ...p, placementId }),
     { defaultParams: { limit: 10 } }
   );
 
@@ -52,7 +52,7 @@ export default function ProgressReportsPage() {
     }).catch(() => {});
   }, []);
 
-  useEffect(() => { if (placementId) refresh(); }, [placementId]);
+  useEffect(() => { refresh(); }, [placementId]);
 
   const field = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
 
@@ -102,7 +102,7 @@ export default function ProgressReportsPage() {
   const doSubmit = async (r) => {
     setBusy(true);
     try {
-      await submitProgressReport(placementId, r.id);
+      await submitProgressReport(r.placementId, r.id);
       toastSuccess('Report submitted');
       refresh();
     } catch (e) { toastError(getErrorMessage(e)); }
@@ -112,7 +112,7 @@ export default function ProgressReportsPage() {
   const doApprove = async (r) => {
     setBusy(true);
     try {
-      await approveProgressReport(placementId, r.id);
+      await approveProgressReport(r.placementId, r.id);
       toastSuccess('Report approved');
       refresh();
     } catch (e) { toastError(getErrorMessage(e)); }
@@ -123,7 +123,7 @@ export default function ProgressReportsPage() {
     if (!returnReason.trim()) return;
     setBusy(true);
     try {
-      await returnProgressReport(placementId, returnTarget.id, returnReason);
+      await returnProgressReport(returnTarget.placementId, returnTarget.id, returnReason);
       toastSuccess('Report returned for revision');
       setReturnTarget(null);
       setReturnReason('');
@@ -135,7 +135,7 @@ export default function ProgressReportsPage() {
   const doMentorSign = async (r) => {
     setBusy(true);
     try {
-      await mentorSignProgressReport(placementId, r.id);
+      await mentorSignProgressReport(r.placementId, r.id);
       toastSuccess('Report signed as mentor');
       refresh();
     } catch (e) { toastError(getErrorMessage(e)); }
@@ -158,7 +158,7 @@ export default function ProgressReportsPage() {
       {placements.length > 1 && (
         <div className="mb-4">
           <Select value={placementId} onChange={e => setPlacementId(e.target.value)} className="max-w-xs">
-            <option value="">Select placement</option>
+            <option value="">All placements</option>
             {placements.map(p => (
               <option key={p.id} value={p.id}>
                 {p.student?.user ? `${p.student.user.firstName} ${p.student.user.lastName} — ` : ''}
@@ -169,35 +169,29 @@ export default function ProgressReportsPage() {
         </div>
       )}
 
-      {!placementId && (
-        <EmptyState title="Select a placement" description="Choose a placement above to view its progress reports." />
-      )}
+      <div className="mb-3 flex flex-wrap gap-2">
+        <Select value={params.reportType || ''} onChange={e => setFilter({ reportType: e.target.value || undefined })} className="w-40">
+          <option value="">All types</option>
+          <option value="MONTHLY">Monthly</option>
+          <option value="MILESTONE">Milestone</option>
+        </Select>
+        <Select value={params.status || ''} onChange={e => setFilter({ status: e.target.value || undefined })} className="w-40">
+          <option value="">All statuses</option>
+          {['DRAFT','SUBMITTED','REVIEWED','APPROVED','RETURNED'].map(s => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </Select>
+      </div>
 
-      {placementId && (
-        <>
-          <div className="mb-3 flex flex-wrap gap-2">
-            <Select value={params.reportType || ''} onChange={e => setFilter({ reportType: e.target.value || undefined })} className="w-40">
-              <option value="">All types</option>
-              <option value="MONTHLY">Monthly</option>
-              <option value="MILESTONE">Milestone</option>
-            </Select>
-            <Select value={params.status || ''} onChange={e => setFilter({ status: e.target.value || undefined })} className="w-40">
-              <option value="">All statuses</option>
-              {['DRAFT','SUBMITTED','REVIEWED','APPROVED','RETURNED'].map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </Select>
-          </div>
+      {error && <div className="mb-4"><ErrorState message={getErrorMessage(error)} onRetry={refresh} /></div>}
 
-          {error && <div className="mb-4"><ErrorState message={getErrorMessage(error)} onRetry={refresh} /></div>}
-
-          <Card>
-            <CardBody>
-              {loading ? <SkeletonRow rows={5} /> :
-               data.length === 0 ? (
-                <EmptyState
-                  title="No progress reports"
-                  description="No reports yet for this placement."
+      <Card>
+        <CardBody>
+          {loading ? <SkeletonRow rows={5} /> :
+           data.length === 0 ? (
+            <EmptyState
+              title="No progress reports"
+              description="No reports yet."
                   action={isStudent ? <Button onClick={openCreate}>Create first report</Button> : null}
                 />
                ) : (
@@ -249,8 +243,6 @@ export default function ProgressReportsPage() {
           </Card>
 
           <Pagination page={meta.page} totalPages={meta.totalPages} total={meta.total} onPageChange={setPage} />
-        </>
-      )}
 
       {/* Create modal */}
       <Modal

@@ -77,6 +77,15 @@ export default function LogbookPage() {
     }
   };
 
+  // Auto-flush the offline queue as soon as connectivity returns, so that
+  // entries saved offline become visible to supervisors/HOD/coordinator
+  // without a manual "Sync now" click.
+  useEffect(() => {
+    if (!online || queue.length === 0) return;
+    handleSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
+
   return (
     <div>
       <PageHeader
@@ -104,10 +113,18 @@ export default function LogbookPage() {
           <CardBody className="space-y-2">
             {queue.map((item) => (
               <div key={item.localId} className="flex items-center justify-between rounded-md border border-slate-100 px-3 py-2 text-sm">
-                <span className="text-slate-700">
-                  {formatDate(item.payload.activityDate)} · Week {item.payload.weekNumber}
-                  {item.state === 'failed' && (
-                    <span className="ml-2 text-xs text-red-600">{item.error || 'failed'}</span>
+                <span className="flex items-center gap-2">
+                  <span className="text-slate-700">
+                    {formatDate(item.payload.activityDate)} · Week {item.payload.weekNumber}
+                  </span>
+                  {item.state === 'failed' ? (
+                    <StatusBadge status="rejected" label="SYNC FAILED" tooltip={item.error} />
+                  ) : syncing ? (
+                    <StatusBadge status="syncing" label="SYNCING" />
+                  ) : !online ? (
+                    <StatusBadge status="warning" label="SYNC PENDING" />
+                  ) : (
+                    <StatusBadge status="draft" label="LOCAL DRAFT" />
                   )}
                 </span>
                 <Button variant="secondary" size="sm" onClick={async () => { await removeQueuedItem(item.localId); loadQueue(); }}>Remove</Button>

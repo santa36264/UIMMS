@@ -337,6 +337,7 @@ model AcademicYear {
   placementRequests PlacementRequest[]
   defenseSessions   DefenseSession[]
   internshipConfigurations InternshipConfiguration[]
+  internshipPeriods InternshipPeriod[]
 
   @@map("academic_years")
 }
@@ -358,6 +359,34 @@ model Semester {
 }
 
 // ============================================================
+// INTERNSHIP PERIOD (for multi-year data management)
+// ============================================================
+// Represents distinct internship periods (e.g., Summer 2024, Fall 2024)
+// Critical for filtering data as system accumulates years of records
+
+model InternshipPeriod {
+  id             String   @id @default(uuid())
+  periodCode     String   @unique @db.VarChar(50) // e.g., "2024-summer", "2024-fall"
+  periodLabel    String   @db.VarChar(100) // e.g., "July 2024 - August 2024"
+  academicYearId String
+  season         String   @db.VarChar(20) // 'summer', 'fall', 'spring'
+  startDate      DateTime
+  endDate        DateTime
+  isActive       Boolean  @default(false) // Only one period active at a time
+  isArchived     Boolean  @default(false) // Archive old periods after 2 years
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  placements   Placement[]
+
+  @@index([periodCode])
+  @@index([isActive])
+  @@index([isArchived])
+  @@map("internship_periods")
+}
+
+// ============================================================
 // STUDENT PROFILE
 // ============================================================
 
@@ -368,6 +397,11 @@ model StudentProfile {
   departmentId  String
   programName   String        @db.VarChar(200)
   academicLevel AcademicLevel
+  batchYear     Int? // NEW: e.g., 2024
+  batchName     String?       @db.VarChar(100) // NEW: e.g., "Batch 2024"
+  cohort        String?       @db.VarChar(50) // NEW: e.g., "2024-SE-A"
+  entryYear     Int? // NEW: Year they entered university
+  currentYear   Int? // NEW: 1, 2, 3, 4, or NULL if graduated
   gender        String?       @db.VarChar(20)
   phone         String?       @db.VarChar(30)
   createdAt     DateTime      @default(now())
@@ -539,6 +573,7 @@ model Placement {
   organizationId      String
   academicYearId      String
   semesterId          String?
+  internshipPeriodId  String? // NEW: Link to specific internship period
   departmentId        String
   companySupervisorId String?
   opportunityId       String?
@@ -547,6 +582,8 @@ model Placement {
   actualEndDate       DateTime?
   status              PlacementStatus @default(DRAFT)
   placementSource     PlacementSource @default(OPPORTUNITY)
+  season              String?         @db.VarChar(20) // NEW: 'summer', 'fall', 'spring'
+  isArchived          Boolean         @default(false) // NEW: Archive flag
   approvedAt          DateTime?
   completedAt         DateTime?
   createdAt           DateTime        @default(now())
@@ -556,6 +593,7 @@ model Placement {
   organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   academicYear      AcademicYear              @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   semester          Semester?                 @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+  internshipPeriod  InternshipPeriod?         @relation(fields: [internshipPeriodId], references: [id], onDelete: SetNull) // NEW
   department        Department                @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   companySupervisor CompanySupervisorProfile? @relation(fields: [companySupervisorId], references: [id], onDelete: SetNull)
   opportunity       InternshipOpportunity?    @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
@@ -579,9 +617,12 @@ model Placement {
   @@index([studentId])
   @@index([organizationId])
   @@index([academicYearId])
+  @@index([internshipPeriodId]) // NEW
   @@index([status])
   @@index([startDate])
   @@index([expectedEndDate])
+  @@index([isArchived]) // NEW
+  @@index([season]) // NEW
   @@map("placements")
 }
 

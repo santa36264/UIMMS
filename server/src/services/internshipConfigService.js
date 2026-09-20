@@ -2,7 +2,7 @@ import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
-import { getHodProfileForUser } from './stage12Scopes.js';
+import { getHodProfileForUser, getStudentProfileForUser } from './stage12Scopes.js';
 
 /**
  * Internship Configuration service (Phase E).
@@ -167,4 +167,63 @@ export async function resolveForPlacement(departmentId, academicYearId) {
   const global   = candidates.find(c => !c.departmentId && !c.academicYearId);
 
   return byBoth ?? byDept ?? byYear ?? global ?? null;
+}
+
+/**
+ * Student self-surface: the effective reporting requirements that apply to
+ * the AUTHENTICATED student's own placement.
+ *
+ * Security:
+ *  - STUDENT role only; anything else → 403.
+ *  - Student is derived from the authenticated session (user.id) — never from
+ *    client input. No studentId / departmentId / configurationId is accepted.
+ *  - Placement → departmentId + academicYearId are resolved server-side and
+ *    are authoritative; the student cannot choose or filter them.
+ *  - Applicable configuration is resolved with the EXISTING resolveForPlacement
+ *    policy (byBoth → byDept → byYear → global). No new policy invented.
+ *  - The response contains ONLY student-facing reporting requirements:
+ *    requiredReportTypes + reportingFrequency. Administrative fields
+ *    (requiredDocuments, clearanceRequirements, etc.) are NOT exposed.
+ *
+ * Returns:
+ *  - { configured: true, ...reporting fields } when an active applicable
+ *    configuration exists.
+ *  - { configured: false, reason: 'NOT_CONFIGURED' } when none applies — the
+ *    UI must never silently assume a default frequency.
+ */
+export async function getEffectiveConfigForStudent(user, req) {
+  const prisma = getPrisma();
+  if (!user?.roles?.includes('STUDENT'))
+    throw new AppError('Only students can view their own reporting requirements', { status: 403, code: 'FORBIDDEN' });
+
+  // 1. AuthZ: resolve the student profile server-side from the session.
+  const sp = await getStudentProfileForUser(user.id); // throws 403 if absent
+
+  // 2. AuthZ: resolve the student's own active placement (server-side).
+  const placement = await prisma.placement.findFirst({
+    where: { studentId: sp.id, status: 'ACTIVE' },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, departmentId: true, academicYearId: true },
+  });
+  if (!placement)
+    return { configured: false, reason: 'NOT_CONFIGURED', placement: null };
+
+  // 3. Resolution: reuse existing policy (no new invention).
+  const config = await resolveForPlacement(placement.departmentId, placement.academicYearId);
+  if (!config || !config.isActive)
+    return { configured: false, reason: 'NOT_CONFIGURED', placement: { id: placement.id } };
+
+  return {
+    configured: true,
+    internshipConfigurationId: config.id,
+    name:            config.name,
+    requiredReportTypes: (config.requiredReportTypes || '')
+      .split(',')
+      .map((t) => t.trim().toUpperCase())
+      .filter(Boolean),
+    reportingFrequency: config.reportingFrequency || null,
+    effectiveFrom:   config.effectiveFrom,
+    effectiveTo:     config.effectiveTo ?? null,
+    placement:       { id: placement.id },
+  };
 }

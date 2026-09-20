@@ -108,8 +108,8 @@ export async function reject(user, placementId, clearanceType, reason, req) {
 
 async function assertAccess(user, placementId) {
   if (user.roles.includes('STUDENT')) {
-    const sp = await getStudentProfileForUser(user);
-    await assertStudentOwnPlacement(sp, placementId);
+    const sp = await getStudentProfileForUser(user.id);
+    await assertStudentOwnPlacement(placementId, sp.id);
     return;
   }
   if (user.roles.includes('COORDINATOR')) return;

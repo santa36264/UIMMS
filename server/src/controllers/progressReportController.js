@@ -3,14 +3,14 @@ import * as svc from '../services/progressReportService.js';
 
 export async function list(req, res, next) {
   try {
-    const { rows, meta } = await svc.list(req.user, req.params.placementId, req.query);
+    const { rows, meta } = await svc.list(req.user, req.query);
     return success(res, { data: rows, meta });
   } catch (e) { return next(e); }
 }
 
 export async function getById(req, res, next) {
   try {
-    const report = await svc.getById(req.user, req.params.id, req.params.placementId);
+    const report = await svc.getById(req.user, req.params.id);
     return success(res, { data: report });
   } catch (e) { return next(e); }
 }

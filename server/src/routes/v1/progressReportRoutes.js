@@ -6,9 +6,11 @@ import { z } from 'zod';
 
 const uuid = z.string().uuid();
 const placementParams = z.object({ placementId: uuid }).strict();
-const reportParams    = z.object({ placementId: uuid, id: uuid }).strict();
+const reportIdParams = z.object({ placementId: uuid, id: uuid }).strict();
+const reportIdOnlyParams = z.object({ id: uuid }).strict();
 
 const listSchema = z.object({
+  placementId: uuid.optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   status: z.enum(['DRAFT','SUBMITTED','REVIEWED','APPROVED','RETURNED']).optional(),
@@ -54,12 +56,12 @@ router.use(authenticateRequest);
 
 router.get('/', validate(listSchema, 'query'), ctrl.list);
 router.get('/schedule', validate(scheduleQuery, 'query'), ctrl.schedule);
-router.get('/:id', validate(reportParams, 'params'), ctrl.getById);
+router.get('/:id', validate(reportIdOnlyParams, 'params'), ctrl.getById);
 router.post('/', validate(placementParams, 'params'), validate(createSchema), ctrl.create);
-router.patch('/:id', validate(reportParams, 'params'), validate(updateSchema), ctrl.update);
-router.post('/:id/submit',     validate(reportParams, 'params'), ctrl.submit);
-router.post('/:id/approve',    validate(reportParams, 'params'), ctrl.approve);
-router.post('/:id/return',     validate(reportParams, 'params'), validate(returnSchema), ctrl.returnReport);
-router.post('/:id/mentor-sign', validate(reportParams, 'params'), ctrl.mentorSignOff);
+router.patch('/:id', validate(reportIdParams, 'params'), validate(updateSchema), ctrl.update);
+router.post('/:id/submit',     validate(reportIdParams, 'params'), ctrl.submit);
+router.post('/:id/approve',    validate(reportIdParams, 'params'), ctrl.approve);
+router.post('/:id/return',     validate(reportIdParams, 'params'), validate(returnSchema), ctrl.returnReport);
+router.post('/:id/mentor-sign', validate(reportIdParams, 'params'), ctrl.mentorSignOff);
 
 export default router;

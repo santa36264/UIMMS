@@ -77,7 +77,22 @@ function buildAuditCtx(req) {
 
 export async function listActivities(user, query) {
   const prisma = getPrisma();
-  const { placementId, status, weekNumber, dateFrom, dateTo, page, limit, sortBy, sortOrder } = query;
+  const { 
+    placementId, 
+    status, 
+    weekNumber, 
+    dateFrom, 
+    dateTo, 
+    periodId,        // NEW: Internship period filter
+    departmentId,    // NEW: Department filter
+    organizationId,  // NEW: Organization filter
+    season,          // NEW: Season filter
+    isOverdue,       // NEW: Overdue filter
+    page, 
+    limit, 
+    sortBy, 
+    sortOrder 
+  } = query;
 
   let where = {};
   if (placementId) where.placementId = placementId;
@@ -89,10 +104,47 @@ export async function listActivities(user, query) {
     if (dateTo)   where.activityDate.lte = new Date(dateTo);
   }
 
+  // NEW: Internship period filter (CRITICAL for performance)
+  if (periodId && periodId !== 'all') {
+    where.placement = {
+      ...(where.placement || {}),
+      internshipPeriodId: periodId
+    };
+  }
+
+  // NEW: Department filter
+  if (departmentId) {
+    where.placement = {
+      ...(where.placement || {}),
+      departmentId
+    };
+  }
+
+  // NEW: Organization filter
+  if (organizationId) {
+    where.placement = {
+      ...(where.placement || {}),
+      organizationId
+    };
+  }
+
+  // NEW: Season filter
+  if (season) {
+    where.placement = {
+      ...(where.placement || {}),
+      season
+    };
+  }
+
+  // NEW: Overdue filter
+  if (isOverdue === 'true' || isOverdue === true) {
+    where.isOverdue = true;
+  }
+
   // Scope based on caller role
   if (user.roles.includes('STUDENT')) {
     const sp = await getStudentProfileForUser(user.id);
-    where.placement = { studentId: sp.id };
+    where.placement = { ...(where.placement || {}), studentId: sp.id };
     if (placementId) {
       // Verify the explicitly requested placementId belongs to this student
       await assertStudentOwnPlacement(placementId, sp.id, false);
@@ -102,7 +154,7 @@ export async function listActivities(user, query) {
     if (placementId) {
       await assertCompanySupervisorPlacementScope(placementId, cs.organizationId, false);
     } else {
-      where.placement = { organizationId: cs.organizationId };
+      where.placement = { ...(where.placement || {}), organizationId: cs.organizationId };
     }
   } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
     const as = await getAcademicSupervisorProfileForUser(user.id);
@@ -110,6 +162,7 @@ export async function listActivities(user, query) {
       await assertAcademicSupervisorPlacementScope(placementId, as.id, false);
     } else {
       where.placement = {
+        ...(where.placement || {}),
         supervisorAssignments: { some: { academicSupervisorId: as.id, status: 'APPROVED' } },
       };
     }
@@ -324,4 +377,109 @@ export async function submitActivity(id, user, req) {
   return updated;
 }
 
-export default { listActivities, getActivity, createActivity, updateActivity, deleteActivity, submitActivity };
+// ─────────────────────────────────────────────────────────────────────────────
+// APPROVE (COMPANY_SUPERVISOR: SUBMITTED → APPROVED)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function approveActivity(id, user, req) {
+  const prisma = getPrisma();
+
+  const existing = await prisma.dailyActivity.findUnique({
+    where: { id },
+    select: { ...ACTIVITY_SELECT, placement: { select: { id: true, organizationId: true, departmentId: true } } },
+  });
+
+  if (!existing) throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
+
+  // Authorization: COMPANY_SUPERVISOR for their organization
+  if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
+    const cs = await getCompanySupervisorProfileForUser(user.id);
+    if (existing.placement.organizationId !== cs.organizationId) {
+      throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
+    }
+  } else if (!user.roles.includes('COORDINATOR') && !user.roles.includes('HOD')) {
+    throw new AppError('Insufficient permissions', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const allowed = ['SUBMITTED', 'REVIEWED'];
+  if (!allowed.includes(existing.status)) {
+    throw new AppError(`Activity cannot be approved from status ${existing.status}`, { status: 422, code: 'UNPROCESSABLE' });
+  }
+
+  const updated = await prisma.dailyActivity.update({
+    where: { id },
+    data: {
+      status: 'APPROVED',
+      reviewedAt: new Date(),
+      reviewedByUserId: user.id,
+    },
+    select: ACTIVITY_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.DAILY_ACTIVITY_REVIEWED,
+    entityType: 'DailyActivity',
+    entityId: id,
+    oldValue: { status: existing.status },
+    newValue: { status: 'APPROVED' },
+    ...buildAuditCtx(req),
+  });
+
+  return updated;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RETURN (COMPANY_SUPERVISOR: SUBMITTED → RETURNED)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function returnActivity(id, user, reason, req) {
+  const prisma = getPrisma();
+
+  const existing = await prisma.dailyActivity.findUnique({
+    where: { id },
+    select: { ...ACTIVITY_SELECT, placement: { select: { id: true, organizationId: true, departmentId: true } } },
+  });
+
+  if (!existing) throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
+
+  // Authorization: COMPANY_SUPERVISOR for their organization
+  if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
+    const cs = await getCompanySupervisorProfileForUser(user.id);
+    if (existing.placement.organizationId !== cs.organizationId) {
+      throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
+    }
+  } else if (!user.roles.includes('COORDINATOR') && !user.roles.includes('HOD')) {
+    throw new AppError('Insufficient permissions', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const allowed = ['SUBMITTED', 'REVIEWED'];
+  if (!allowed.includes(existing.status)) {
+    throw new AppError(`Activity cannot be returned from status ${existing.status}`, { status: 422, code: 'UNPROCESSABLE' });
+  }
+
+  // Note: Daily activities don't have a rejectionReason field, so we just set status to DRAFT
+  const updated = await prisma.dailyActivity.update({
+    where: { id },
+    data: {
+      status: 'DRAFT',
+      reviewedAt: new Date(),
+      reviewedByUserId: user.id,
+    },
+    select: ACTIVITY_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.DAILY_ACTIVITY_REVIEWED,
+    entityType: 'DailyActivity',
+    entityId: id,
+    oldValue: { status: existing.status },
+    newValue: { status: 'DRAFT', reason },
+    ...buildAuditCtx(req),
+  });
+
+  return updated;
+}
+
+export default { listActivities, getActivity, createActivity, updateActivity, deleteActivity, submitActivity, approveActivity, returnActivity };

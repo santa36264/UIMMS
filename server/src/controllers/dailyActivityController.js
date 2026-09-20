@@ -43,4 +43,18 @@ export async function submit(req, res, next) {
   } catch (err) { return next(err); }
 }
 
-export default { list, getById, create, update, remove, submit };
+export async function approve(req, res, next) {
+  try {
+    const activity = await svc.approveActivity(req.params.id, req.user, req);
+    return success(res, { message: 'Daily activity approved', data: activity });
+  } catch (err) { return next(err); }
+}
+
+export async function returnActivity(req, res, next) {
+  try {
+    const activity = await svc.returnActivity(req.params.id, req.user, req.body?.reason, req);
+    return success(res, { message: 'Daily activity returned for revision', data: activity });
+  } catch (err) { return next(err); }
+}
+
+export default { list, getById, create, update, remove, submit, approve, returnActivity };

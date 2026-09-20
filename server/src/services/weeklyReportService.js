@@ -64,12 +64,28 @@ function buildAuditCtx(req) {
 
 export async function listReports(user, query) {
   const prisma = getPrisma();
-  const { placementId, status, weekNumber, page, limit, sortBy, sortOrder } = query;
+  const { 
+    placementId, status, weekNumber, 
+    periodId, departmentId, organizationId, season,
+    page, limit, sortBy, sortOrder 
+  } = query;
 
   let where = {};
   if (placementId) where.placementId = placementId;
   if (status)      where.status = status;
   if (weekNumber)  where.weekNumber = weekNumber;
+
+  // Filter by internship period, department, organization, season
+  const placementWhere = {};
+  if (periodId) placementWhere.internshipPeriodId = periodId;
+  if (departmentId) placementWhere.departmentId = departmentId;
+  if (organizationId) placementWhere.organizationId = organizationId;
+  if (season && periodId) {
+    placementWhere.internshipPeriod = { season };
+  }
+  if (Object.keys(placementWhere).length > 0) {
+    where.placement = { ...where.placement, ...placementWhere };
+  }
 
   if (user.roles.includes('STUDENT')) {
     const sp = await getStudentProfileForUser(user.id);

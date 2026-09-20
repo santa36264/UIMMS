@@ -33,8 +33,8 @@ const updateSchema = createSchema.partial().omit({ name: true }).extend({ name: 
  * PATCH /internship-configurations/:id    COORDINATOR only
  */
 const router = Router();
-router.use(authenticateRequest);
-router.use(requireRole('COORDINATOR', 'HOD'));
+router.use(authenticateRequest্া);
+router.use(requireRole('COORDINATOR')); router.use(requireRole('HOD'));
 
 router.get('/', validate(listSchema, 'query'), ctrl.listConfigs);
 router.get('/:id', validate(idSchema, 'params'), ctrl.getConfig);

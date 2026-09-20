@@ -28,3 +28,11 @@ export function deleteActivity(id) {
 export function submitActivity(id) {
   return api.post(`/daily-activities/${id}/submit`).then((body) => body.data);
 }
+
+export function approveActivity(id) {
+  return api.post(`/daily-activities/${id}/approve`).then((body) => body.data);
+}
+
+export function returnActivity(id, reason) {
+  return api.post(`/daily-activities/${id}/return`, { reason }).then((body) => body.data);
+}

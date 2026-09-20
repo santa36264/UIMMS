@@ -7,6 +7,8 @@ import {
   assertStudentOwnPlacement,
   getAcademicSupervisorProfileForUser,
   assertAcademicSupervisorPlacementScope,
+  getCompanySupervisorProfileForUser,
+  assertCompanySupervisorPlacementScope,
   getHodProfileForUser,
   isManager,
   loadPlacement,
@@ -32,45 +34,43 @@ import {
 
 const ALLOWED_SORT = ['periodStartDate', 'monthNumber', 'status', 'createdAt'];
 
-// ─── Scope helper ─────────────────────────────────────────────────────────────
-
-async function resolveScope(user, placementId) {
-  const prisma = getPrisma();
-  if (user.roles.includes('STUDENT')) {
-    const sp = await getStudentProfileForUser(user.id);
-    await assertStudentOwnPlacement(sp, placementId);
-    return { placementId };
-  }
-  if (user.roles.includes('ACADEMIC_SUPERVISOR')) {
-    const asp = await getAcademicSupervisorProfileForUser(user.id);
-    await assertAcademicSupervisorPlacementScope(asp, placementId);
-    return { placementId };
-  }
-  if (user.roles.includes('COORDINATOR')) return { placementId };
-  if (user.roles.includes('HOD')) {
-    const hod = await getHodProfileForUser(user);
-    const p = await loadPlacement(placementId);
-    if (p.departmentId !== hod.departmentId)
-      throw new AppError('Not found', 404, 'NOT_FOUND');
-    return { placementId };
-  }
-  if (user.roles.includes('COMPANY_SUPERVISOR')) {
-    // read-only — company supervisor can view for mentor sign-off
-    return { placementId };
-  }
-  throw new AppError('Insufficient permissions', 403, 'FORBIDDEN');
-}
-
 // ─── List ─────────────────────────────────────────────────────────────────────
 
-export async function list(user, placementId, query = {}) {
+export async function list(user, query = {}) {
   const prisma = getPrisma();
-  const scope = await resolveScope(user, placementId);
-  const { page = 1, limit = 20, status, reportType, sortBy = 'periodStartDate', sortOrder = 'asc' } = query;
+  const { placementId, page = 1, limit = 20, status, reportType, sortBy = 'periodStartDate', sortOrder = 'asc' } = query;
 
-  const where = { ...scope };
+  let where = {};
+  if (placementId) where.placementId = placementId;
   if (status) where.status = status;
   if (reportType) where.reportType = reportType;
+
+  // Scope based on caller role
+  if (user.roles.includes('STUDENT')) {
+    const sp = await getStudentProfileForUser(user.id);
+    where.placement = { studentId: sp.id };
+    if (placementId) await assertStudentOwnPlacement(placementId, sp.id, false);
+  } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
+    const cs = await getCompanySupervisorProfileForUser(user.id);
+    if (placementId) {
+      await assertCompanySupervisorPlacementScope(placementId, cs.organizationId, false);
+    } else {
+      where.placement = { organizationId: cs.organizationId };
+    }
+  } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
+    const as = await getAcademicSupervisorProfileForUser(user.id);
+    if (placementId) {
+      await assertAcademicSupervisorPlacementScope(placementId, as.id, false);
+    } else {
+      where.placement = {
+        supervisorAssignments: { some: { academicSupervisorId: as.id, status: 'APPROVED' } },
+      };
+    }
+  } else if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+    const hod = await getHodProfileForUser(user);
+    where.placement = { ...(where.placement || {}), departmentId: hod.departmentId };
+  }
+  // COORDINATOR: no extra scope restriction
 
   const [rows, total] = await Promise.all([
     prisma.progressReport.findMany({
@@ -81,6 +81,19 @@ export async function list(user, placementId, query = {}) {
       include: {
         reviewedBy: { select: { id: true, firstName: true, lastName: true } },
         mentor:     { select: { id: true, firstName: true, lastName: true } },
+        placement: {
+          select: {
+            id: true,
+            student: {
+              select: {
+                id: true,
+                studentId: true,
+                user: { select: { id: true, firstName: true, lastName: true } },
+              },
+            },
+            organization: { select: { id: true, name: true } },
+          },
+        },
       },
     }),
     prisma.progressReport.count({ where }),
@@ -91,18 +104,50 @@ export async function list(user, placementId, query = {}) {
 
 // ─── Get one ──────────────────────────────────────────────────────────────────
 
-export async function getById(user, id, placementId) {
+export async function getById(user, id) {
   const prisma = getPrisma();
-  const scope = await resolveScope(user, placementId);
-
-  const report = await prisma.progressReport.findFirst({
-    where: { id, ...scope },
+  
+  const report = await prisma.progressReport.findUnique({
+    where: { id },
     include: {
       reviewedBy: { select: { id: true, firstName: true, lastName: true } },
       mentor:     { select: { id: true, firstName: true, lastName: true } },
+      placement: { 
+        select: { 
+          id: true, 
+          studentId: true, 
+          organizationId: true, 
+          departmentId: true,
+          student: {
+            select: {
+              id: true,
+              studentId: true,
+              user: { select: { id: true, firstName: true, lastName: true } },
+            },
+          },
+          organization: { select: { id: true, name: true } },
+        } 
+      },
     },
   });
+  
   if (!report) throw new AppError('Progress report not found', 404, 'NOT_FOUND');
+
+  const p = report.placement;
+  if (user.roles.includes('STUDENT')) {
+    const sp = await getStudentProfileForUser(user.id);
+    if (p.studentId !== sp.id) throw new AppError('Progress report not found', { status: 404, code: 'NOT_FOUND' });
+  } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
+    const cs = await getCompanySupervisorProfileForUser(user.id);
+    if (p.organizationId !== cs.organizationId) throw new AppError('Progress report not found', { status: 404, code: 'NOT_FOUND' });
+  } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
+    const as = await getAcademicSupervisorProfileForUser(user.id);
+    await assertAcademicSupervisorPlacementScope(p.id, as.id, false);
+  } else if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+    const hod = await getHodProfileForUser(user);
+    if (p.departmentId !== hod.departmentId) throw new AppError('Progress report not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
   return report;
 }
 
@@ -113,8 +158,8 @@ export async function create(user, placementId, data, req) {
     throw new AppError('Only students can create progress reports', 403, 'FORBIDDEN');
 
   const prisma = getPrisma();
-  const sp = await getStudentProfileForUser(user);
-  await assertStudentOwnPlacement(sp, placementId);
+  const sp = await getStudentProfileForUser(user.id);
+  await assertStudentOwnPlacement(placementId, sp.id);
 
   // Validate placement is ACTIVE
   const placement = await loadPlacement(placementId);

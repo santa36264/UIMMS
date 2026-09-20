@@ -38,6 +38,7 @@ import clearanceRoutes from './clearanceRoutes.js';
 import brandingConfigRoutes from './brandingConfigRoutes.js';
 import studentRoutes from './studentRoutes.js';
 import academicSupervisorRoutes from './academicSupervisorRoutes.js';
+import internshipPeriodRoutes from './internshipPeriodRoutes.js';
 import {
   academicYearAliasRouter,
   semesterAliasRouter,
@@ -130,6 +131,8 @@ router.use('/departments', departmentRoutes);
 // Stage 05 contract alias routes — same handlers, flat paths
 router.use('/academic-years', academicYearAliasRouter);
 router.use('/semesters', semesterAliasRouter);
+// Phase 1 — Internship Period Management (for multi-year data filtering)
+router.use('/internship-periods', internshipPeriodRoutes);
 
 // Master Fixation — analytics (COORDINATOR / HOD, HOD dept-scoped)
 router.use('/analytics', analyticsRoutes);
@@ -149,8 +152,9 @@ router.use('/import', importRoutes);
 // Phase E — Internship Configuration
 router.use('/internship-configurations', internshipConfigRoutes);
 
-// Phase F — Monthly/Milestone Progress Reports (nested under placement)
-router.use('/placements/:placementId/progress-reports', progressReportRoutes);
+// Phase F — Monthly/Milestone Progress Reports
+router.use('/progress-reports', progressReportRoutes); // Standalone route for list/get
+router.use('/placements/:placementId/progress-reports', progressReportRoutes); // Nested route for create/update
 
 // Phase G — University Branding Configuration
 router.use('/branding-config', brandingConfigRoutes);
