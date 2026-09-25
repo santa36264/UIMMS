@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   listReports,
   createReport,
@@ -33,11 +34,20 @@ export default function WeeklyReportsPage() {
   const user = useAuthStore((s) => s.user);
   const isStudent = user?.roles?.includes('STUDENT');
   const isCompanySupervisor = user?.roles?.includes('COMPANY_SUPERVISOR');
+  const [searchParams] = useSearchParams();
 
   const { data, meta, loading, error, params, setPage, setFilter, refresh } = usePagedList(
     (p) => listReports(p),
     { defaultParams: { limit: 10 } }
   );
+
+  // G3 Attention drill-down: honour ?status=RETURNED so the "Returned reports"
+  // card lands directly on the filtered, server-scoped, paginated list.
+  useEffect(() => {
+    const status = searchParams.get('status');
+    if (status) setFilter({ status });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [placements, setPlacements] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);

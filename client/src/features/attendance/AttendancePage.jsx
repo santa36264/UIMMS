@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listAttendance, createAttendance, updateAttendance } from './api';
 import { listPlacements } from '../placements/api';
 import { listOwnPlacements } from '../companySupervisors/api';
-import { listMyAssignments } from '../supervisorAssignments/api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
 import Card, { CardBody } from '../../components/ui/Card';
@@ -14,6 +13,7 @@ import { SkeletonRow } from '../../components/ui/Skeleton';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { Input, Select, Textarea } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -32,42 +32,21 @@ export default function AttendancePage() {
     { defaultParams: { limit: 10 } }
   );
 
-  const [placementOptions, setPlacementOptions] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  useEffect(() => {
-    if (!canRecord) return;
-    const load = async () => {
-      try {
-        if (user?.roles?.includes('COMPANY_SUPERVISOR')) {
-          const body = await listOwnPlacements({ limit: 100 });
-          setPlacementOptions((body.data || []).map((p) => ({
-            id: p.id,
-            label: `${p.student?.user?.firstName} ${p.student?.user?.lastName} · ${p.organization?.name || ''}`,
-          })));
-        } else if (user?.roles?.includes('ACADEMIC_SUPERVISOR')) {
-          const body = await listMyAssignments({ limit: 100 });
-          setPlacementOptions((body.data || []).map((a) => ({
-            id: a.placementId,
-            label: `${a.placement?.student?.user?.firstName} ${a.placement?.student?.user?.lastName} · ${a.placement?.organization?.name || ''}`,
-          })));
-        } else {
-          const body = await listPlacements({ limit: 100 });
-          setPlacementOptions((body.data || []).map((p) => ({
-            id: p.id,
-            label: `${p.student?.user?.firstName} ${p.student?.user?.lastName} · ${p.organization?.name || ''}`,
-          })));
-        }
-      } catch {
-        setPlacementOptions([]);
-      }
-    };
-    load();
-  }, [canRecord, user]);
+  // Server-scoped placement picker. COMPANY_SUPERVISOR → own placements;
+  // ACADEMIC_SUPERVISOR → placements of approved-assigned students;
+  // COORDINATOR/HOD → management scope. Search/pagination all server-side.
+  const placementFetcher =
+    user?.roles?.includes('COMPANY_SUPERVISOR')
+      ? (p) => listOwnPlacements(p)
+      : (p) => listPlacements(p);
+  const placementLabel = (p) =>
+    `${p.student?.user?.firstName} ${p.student?.user?.lastName} · ${p.organization?.name || ''}`;
 
   const saveCreate = async () => {
     if (!form.placementId || !form.attendanceDate || !form.status) {
@@ -195,10 +174,15 @@ export default function AttendancePage() {
       >
         {err && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
         <div className="space-y-3">
-          <Select label="Placement" required value={form.placementId || ''} onChange={(e) => setForm((f) => ({ ...f, placementId: e.target.value }))}>
-            <option value="">Select placement</option>
-            {placementOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-          </Select>
+          <SearchablePicker
+            label="Placement"
+            name="attendance-placement"
+            value={form.placementId || ''}
+            onChange={(id) => setForm((f) => ({ ...f, placementId: id }))}
+            fetcher={placementFetcher}
+            getLabel={placementLabel}
+            placeholder="Search student or organization…"
+          />
           <Input type="date" label="Date" required value={form.attendanceDate || ''} onChange={(e) => setForm((f) => ({ ...f, attendanceDate: e.target.value }))} />
           <Select label="Status" required value={form.status || ''} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}>
             <option value="">Select status</option>

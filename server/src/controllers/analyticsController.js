@@ -74,4 +74,16 @@ export async function grades(req, res, next) {
   }
 }
 
-export default { placements, organizations, supervisors, departments, completion, grades };
+export async function attention(req, res, next) {
+  try {
+    const data = await analyticsService.attentionSummary({
+      user: req.user,
+      departmentId: req.query.departmentId,
+    });
+    return success(res, { message: 'Attention analytics retrieved', data });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export default { placements, organizations, supervisors, departments, completion, grades, attention };

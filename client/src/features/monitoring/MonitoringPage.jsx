@@ -133,7 +133,7 @@ export default function MonitoringPage() {
             >
               <option value="">All departments</option>
               {departments.map((d) => (
-                <option key={d.value} value={d.value}>{d.label}</option>
+                <option key={d.id} value={d.id}>{d.name}</option>
               ))}
             </Select>
           ) : null

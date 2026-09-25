@@ -14,6 +14,12 @@ const pageField = z.coerce.number().int().min(1).default(1);
 const limitField = z.coerce.number().int().min(1).max(100).default(20);
 const sortOrderField = z.enum(['asc', 'desc']).default('desc');
 
+const PLACEMENT_STATUSES = [
+  'DRAFT', 'REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'LETTER_GENERATED',
+  'COMPANY_ACCEPTED', 'ACTIVE', 'COMPLETED', 'REJECTED', 'CANCELLED',
+  'TRANSFERRED', 'WITHDRAWN', 'FAILED',
+];
+
 // ============================================================
 // PATH PARAMS
 // ============================================================
@@ -32,11 +38,15 @@ export const listPlacementsQuerySchema = z
     departmentId: uuid.optional(),
     organizationId: uuid.optional(),
     companySupervisorId: uuid.optional(),
-    status: z.enum([
-      'DRAFT', 'REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'LETTER_GENERATED',
-      'COMPANY_ACCEPTED', 'ACTIVE', 'COMPLETED', 'REJECTED', 'CANCELLED',
-      'TRANSFERRED', 'WITHDRAWN', 'FAILED',
-    ]).optional(),
+    status: z.enum(PLACEMENT_STATUSES).optional(),
+    statuses: z
+      .preprocess((value) => {
+        if (typeof value !== 'string' || !value.trim()) return undefined;
+        return value
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }, z.array(z.enum(PLACEMENT_STATUSES)).max(PLACEMENT_STATUSES.length).optional()),
     placementSource: z.enum(['OPPORTUNITY', 'STUDENT_FOUND']).optional(),
     dateFrom: z.string().optional(),
     dateTo: z.string().optional(),

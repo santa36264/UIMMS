@@ -2,6 +2,12 @@ import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import {
+  getCompanySupervisorProfileForUser,
+  assertHodDepartmentScope,
+  isManager,
+  resolvePlacementAccess,
+} from './stage12Scopes.js';
 
 /**
  * Placement service — central internship lifecycle.
@@ -120,10 +126,6 @@ function assertValidTransition(fromStatus, toStatus) {
 // HELPERS
 // ============================================================
 
-function isManager(user) {
-  return user.roles.some((r) => r === 'COORDINATOR' || r === 'HOD');
-}
-
 async function getStudentProfile(userId) {
   const prisma = getPrisma();
   const profile = await prisma.studentProfile.findUnique({ where: { userId } });
@@ -215,6 +217,11 @@ export async function createPlacement(payload, actor, req) {
   if (!academicYear) throw new AppError('Academic year not found', { status: 404, code: 'NOT_FOUND' });
   if (!department || !department.isActive) {
     throw new AppError('Department not found or inactive', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  // HOD (non-coordinator) may only create placements in their own department.
+  if (actor.roles.includes('HOD') && !actor.roles.includes('COORDINATOR')) {
+    await assertHodDepartmentScope(actor, payload.departmentId);
   }
 
   if (payload.semesterId) {
@@ -325,6 +332,11 @@ export async function createPlacementFromRequest(payload, actor, req) {
     );
   }
 
+  // HOD (non-coordinator) may only realize requests for their own department.
+  if (actor.roles.includes('HOD') && !actor.roles.includes('COORDINATOR')) {
+    await assertHodDepartmentScope(actor, request.requestedDepartmentId);
+  }
+
   if (!request.organization || !request.organization.isActive) {
     throw new AppError('Organization is no longer available', { status: 409, code: 'CONFLICT' });
   }
@@ -410,6 +422,11 @@ export async function listPlacements(user, query) {
     // STUDENT: only their own placements
     const student = await getStudentProfile(user.id);
     where.studentId = student.id;
+  } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
+    // COMPANY_SUPERVISOR: only placements within their own organization.
+    // (Previously CS fell through with `where = {}` and saw every placement.)
+    const profile = await getCompanySupervisorProfileForUser(user.id);
+    where.organizationId = profile.organizationId;
   } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
     // ACADEMIC_SUPERVISOR: only placements of students assigned to them
     // Look up their AcademicSupervisorProfile first
@@ -418,7 +435,7 @@ export async function listPlacements(user, query) {
       select: { id: true },
     });
     if (!supervisorProfile) {
-      return { rows: [], meta: getPaginationMeta(0, page, limit) };
+      return { items: [], meta: getPaginationMeta(0, page, limit) };
     }
     // Get all approved assignments for this supervisor
     const assignments = await prisma.supervisorAssignment.findMany({
@@ -430,7 +447,7 @@ export async function listPlacements(user, query) {
     });
     const placementIds = assignments.map((a) => a.placementId);
     if (placementIds.length === 0) {
-      return { rows: [], meta: getPaginationMeta(0, page, limit) };
+      return { items: [], meta: getPaginationMeta(0, page, limit) };
     }
     where.id = { in: placementIds };
   } else if (isManager(user)) {
@@ -465,6 +482,35 @@ export async function listPlacements(user, query) {
     }
   }
 
+  // Status narrowing applies uniformly across roles. `statuses` (comma-
+  // separated list) takes precedence over the single `status`. For scoped
+  // non-manager roles (STUDENT/AS) these filters can only NARROW the role
+  // scope — they are ANDed onto the role-enforced `where`.
+  if (query.statuses && query.statuses.length) {
+    where.status = { in: query.statuses };
+  } else if (query.status) {
+    where.status = query.status;
+  }
+
+  // Search: student identity (firstName/lastName/email/studentId) or
+  // organization name. Applied to the collected filters regardless of role
+  // so scoped users (STUDENT/AS/HOD) still match names within their scope.
+  if (query.search && query.search.trim()) {
+    const term = query.search.trim();
+    where.AND = [
+      ...(where.AND || []),
+      {
+        OR: [
+          { student: { user: { firstName: { contains: term } } } },
+          { student: { user: { lastName: { contains: term } } } },
+          { student: { user: { email: { contains: term } } } },
+          { student: { studentId: { contains: term } } },
+          { organization: { name: { contains: term } } },
+        ],
+      },
+    ];
+  }
+
   const [items, total] = await Promise.all([
     prisma.placement.findMany({
       where,
@@ -487,14 +533,8 @@ export async function listPlacements(user, query) {
 
 export async function getPlacement(id, user) {
   const placement = await assertPlacement(id);
-
-  if (user.roles.includes('STUDENT') && !isManager(user)) {
-    const student = await getStudentProfile(user.id);
-    if (placement.studentId !== student.id) {
-      throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
-    }
-  }
-
+  // Enforce role scope (COORD all, HOD dept, STUDENT own, CS org, AS assignment).
+  await resolvePlacementAccess(user, id);
   return toPlacementResponse(placement);
 }
 
@@ -507,6 +547,11 @@ export async function updatePlacement(id, payload, actor, req) {
   const existing = await prisma.placement.findUnique({ where: { id } });
   if (!existing) {
     throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  // HOD (non-coordinator) may only update placements in their own department.
+  if (actor.roles.includes('HOD') && !actor.roles.includes('COORDINATOR')) {
+    await assertHodDepartmentScope(actor, existing.departmentId);
   }
 
   const data = {};
@@ -545,6 +590,11 @@ export async function transitionStatus(id, toStatus, reason, actor, req) {
   const placement = await prisma.placement.findUnique({ where: { id } });
   if (!placement) {
     throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  // HOD (non-coordinator) may only transition placements in their own department.
+  if (actor.roles.includes('HOD') && !actor.roles.includes('COORDINATOR')) {
+    await assertHodDepartmentScope(actor, placement.departmentId);
   }
 
   assertValidTransition(placement.status, toStatus);
@@ -595,20 +645,8 @@ export async function transitionStatus(id, toStatus, reason, actor, req) {
 export async function getStatusHistory(placementId, user) {
   const prisma = getPrisma();
 
-  const placement = await prisma.placement.findUnique({
-    where: { id: placementId },
-    select: { id: true, studentId: true },
-  });
-  if (!placement) {
-    throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
-  }
-
-  if (user.roles.includes('STUDENT') && !isManager(user)) {
-    const student = await getStudentProfile(user.id);
-    if (placement.studentId !== student.id) {
-      throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
-    }
-  }
+  // Enforce role scope (COORD all, HOD dept, STUDENT own, CS org, AS assignment).
+  await resolvePlacementAccess(user, placementId);
 
   const history = await prisma.placementStatusHistory.findMany({
     where: { placementId },

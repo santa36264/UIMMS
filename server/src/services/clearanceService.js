@@ -2,11 +2,11 @@ import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
 import {
-  getStudentProfileForUser,
-  assertStudentOwnPlacement,
   getHodProfileForUser,
-  isManager,
+  getCompanySupervisorProfileForUser,
+  assertCompanySupervisorPlacementScope,
   loadPlacement,
+  resolvePlacementAccess,
 } from './stage12Scopes.js';
 
 /**
@@ -37,7 +37,8 @@ export async function initClearance(placementId, tx) {
 
 export async function getStatus(user, placementId) {
   const prisma = getPrisma();
-  await assertAccess(user, placementId);
+  // IDOR-prevention: COORD all, HOD dept, STUDENT own, CS org, AS assignment.
+  await resolvePlacementAccess(user, placementId);
 
   const records = await prisma.clearanceRecord.findMany({
     where: { placementId },
@@ -106,29 +107,15 @@ export async function reject(user, placementId, clearanceType, reason, req) {
 
 // ─── Access helpers ───────────────────────────────────────────────────────────
 
-async function assertAccess(user, placementId) {
-  if (user.roles.includes('STUDENT')) {
-    const sp = await getStudentProfileForUser(user.id);
-    await assertStudentOwnPlacement(placementId, sp.id);
-    return;
-  }
-  if (user.roles.includes('COORDINATOR')) return;
-  if (user.roles.includes('HOD')) {
-    const hod = await getHodProfileForUser(user);
-    const p   = await loadPlacement(placementId);
-    if (p.departmentId !== hod.departmentId)
-      throw new AppError('Not found', 404, 'NOT_FOUND');
-    return;
-  }
-  if (user.roles.includes('COMPANY_SUPERVISOR')) return; // scoped in grant
-  if (user.roles.includes('ACADEMIC_SUPERVISOR')) return;
-  throw new AppError('Insufficient permissions', 403, 'FORBIDDEN');
-}
-
 async function assertCanGrant(user, placementId, clearanceType) {
   if (clearanceType === 'COMPANY') {
     if (!user.roles.some(r => ['COMPANY_SUPERVISOR', 'COORDINATOR'].includes(r)))
       throw new AppError('Only company supervisors or coordinators can grant company clearance', 403, 'FORBIDDEN');
+    // Company supervisors may only clear placements in their own organization.
+    if (user.roles.includes('COMPANY_SUPERVISOR') && !user.roles.includes('COORDINATOR')) {
+      const cs = await getCompanySupervisorProfileForUser(user.id);
+      await assertCompanySupervisorPlacementScope(placementId, cs.organizationId);
+    }
   } else if (clearanceType === 'DEPARTMENT') {
     if (!user.roles.some(r => ['HOD', 'COORDINATOR'].includes(r)))
       throw new AppError('Only HOD or coordinators can grant department clearance', 403, 'FORBIDDEN');

@@ -54,6 +54,7 @@ export const listPlacementRequestsQuerySchema = z
     organizationId: uuid.optional(),
     departmentId: uuid.optional(),
     studentId: uuid.optional(),
+    search: z.string().trim().max(200).optional(),
     page: pageField,
     limit: limitField,
     sortBy: z.enum(['createdAt', 'status', 'submittedAt']).default('createdAt'),

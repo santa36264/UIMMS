@@ -16,6 +16,7 @@ import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Input, Select, Textarea } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -29,7 +30,7 @@ export default function ProgressReportsPage() {
   const isStudent = user?.roles?.includes('STUDENT');
   const canReview = user?.roles?.some(r => REVIEWER_ROLES.includes(r));
 
-  const [placements, setPlacements] = useState([]);
+  const [selectedPlacement, setSelectedPlacement] = useState(null);
   const [placementId, setPlacementId] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
@@ -44,19 +45,14 @@ export default function ProgressReportsPage() {
     { defaultParams: { limit: 10 } }
   );
 
-  useEffect(() => {
-    listPlacements({ limit: 100 }).then(b => {
-      const items = b.data || [];
-      setPlacements(items);
-      if (items.length === 1) setPlacementId(items[0].id);
-    }).catch(() => {});
-  }, []);
-
   useEffect(() => { refresh(); }, [placementId]);
 
-  const field = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
+  const handlePlacementChange = (id, item) => {
+    setPlacementId(id);
+    setSelectedPlacement(id ? item : null);
+  };
 
-  const selectedPlacement = placements.find(p => p.id === placementId);
+  const field = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
 
   const openCreate = () => {
     const p = selectedPlacement;
@@ -154,20 +150,24 @@ export default function ProgressReportsPage() {
         }
       />
 
-      {/* Placement selector */}
-      {placements.length > 1 && (
-        <div className="mb-4">
-          <Select value={placementId} onChange={e => setPlacementId(e.target.value)} className="max-w-xs">
-            <option value="">All placements</option>
-            {placements.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.student?.user ? `${p.student.user.firstName} ${p.student.user.lastName} — ` : ''}
-                {p.organization?.name} ({p.status})
-              </option>
-            ))}
-          </Select>
-        </div>
-      )}
+      {/* Placement selector — server-searchable, never loads the full dataset */}
+      <div className="mb-4">
+        <SearchablePicker
+          label="Placement filter"
+          name="placement-filter"
+          value={placementId}
+          onChange={handlePlacementChange}
+          fetcher={(p) => listPlacements(p)}
+          getLabel={(p) =>
+            `${p.student?.user ? `${p.student.user.firstName} ${p.student.user.lastName} — ` : ''}${p.organization?.name} (${p.status})`
+          }
+          placeholder="Search student or organization…"
+          allowEmpty
+          emptyLabel="All placements"
+          autoSelectSingle
+          className="max-w-xs"
+        />
+      </div>
 
       <div className="mb-3 flex flex-wrap gap-2">
         <Select value={params.reportType || ''} onChange={e => setFilter({ reportType: e.target.value || undefined })} className="w-40">

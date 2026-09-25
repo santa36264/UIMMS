@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listAssignments, proposeAssignment, listEligibleSupervisors } from './api';
 import { listPlacements } from '../placements/api';
@@ -11,7 +11,8 @@ import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
-import { Input, Select, Textarea } from '../../components/ui/Form';
+import { Select, Textarea } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -30,26 +31,13 @@ export default function SupervisorAssignmentsPage() {
 
   const [proposeOpen, setProposeOpen] = useState(false);
   const [form, setForm] = useState({});
-  const [supervisors, setSupervisors] = useState([]);
-  const [placements, setPlacements] = useState([]);
   const [busy, setBusy] = useState(false);
   const [proposeErr, setProposeErr] = useState('');
 
-  const openPropose = async () => {
+  const openPropose = () => {
     setForm({});
     setProposeErr('');
     setProposeOpen(true);
-    try {
-      const [supBody, plBody] = await Promise.all([
-        listEligibleSupervisors({ limit: 100 }),
-        listPlacements({ limit: 100 }),
-      ]);
-      setSupervisors(supBody.data || []);
-      setPlacements((plBody.data || []).filter((p) => ['APPROVED', 'ACTIVE', 'LETTER_GENERATED', 'COMPANY_ACCEPTED'].includes(p.status)));
-    } catch {
-      setSupervisors([]);
-      setPlacements([]);
-    }
   };
 
   const propose = async () => {
@@ -172,22 +160,29 @@ export default function SupervisorAssignmentsPage() {
       >
         {proposeErr && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{proposeErr}</p>}
         <div className="space-y-3">
-          <Select label="Placement" required value={form.placementId || ''} onChange={(e) => setForm((f) => ({ ...f, placementId: e.target.value }))}>
-            <option value="">Select placement</option>
-            {placements.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.student?.firstName} {p.student?.lastName} · {p.status}
-              </option>
-            ))}
-          </Select>
-          <Select label="Academic supervisor" required value={form.academicSupervisorId || ''} onChange={(e) => setForm((f) => ({ ...f, academicSupervisorId: e.target.value }))}>
-            <option value="">Select supervisor</option>
-            {supervisors.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.user.firstName} {s.user.lastName} · {s.user.email} · load {s.currentWorkload || 0}
-              </option>
-            ))}
-          </Select>
+          <SearchablePicker
+            label="Placement"
+            name="propose-placement"
+            value={form.placementId || ''}
+            onChange={(id) => setForm((f) => ({ ...f, placementId: id }))}
+            fetcher={(p) => listPlacements(p)}
+            baseParams={{ statuses: 'APPROVED,ACTIVE,LETTER_GENERATED,COMPANY_ACCEPTED' }}
+            getLabel={(pl) =>
+              `${pl.student?.user?.firstName} ${pl.student?.user?.lastName} · ${pl.status || ''}`
+            }
+            placeholder="Search student or organization…"
+          />
+          <SearchablePicker
+            label="Academic supervisor"
+            name="propose-supervisor"
+            value={form.academicSupervisorId || ''}
+            onChange={(id) => setForm((f) => ({ ...f, academicSupervisorId: id }))}
+            fetcher={(p) => listEligibleSupervisors(p)}
+            getLabel={(s) =>
+              `${s.user.firstName} ${s.user.lastName} · ${s.user.email} · load ${s.currentWorkload || 0}`
+            }
+            placeholder="Search supervisor…"
+          />
           <Textarea label="Notes (optional)" rows={2} value={form.notes || ''} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
         </div>
       </Modal>

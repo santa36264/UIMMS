@@ -13,3 +13,8 @@ export function createInternshipConfig(payload) {
 export function updateInternshipConfig(id, payload) {
   return api.patch(`/internship-configurations/${id}`, payload).then(b => b.data);
 }
+
+export async function getMyReportingRequirements() {
+  const { data } = await api.get(`/internship-configurations/me`);
+  return data;
+}

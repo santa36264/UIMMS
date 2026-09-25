@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listPlacementRequests } from '../placementRequests/api';
 import { createPlacementFromRequest } from './api';
 import PageHeader from '../../components/ui/PageHeader';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
-import { Select, Input } from '../../components/ui/Form';
+import { Input } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
-import { CenterSpinner } from '../../components/ui/Spinner';
 import { getErrorMessage } from '../../services/api';
 import { toastError, toastSuccess } from '../../components/ui/Toast';
 
@@ -23,35 +23,17 @@ function requestLabel(r) {
 
 export default function CreatePlacementFromRequestPage() {
   const navigate = useNavigate();
-  const [requests,  setRequests]  = useState([]);
-  const [loading,   setLoading]   = useState(true);
-  const [error,     setError]     = useState('');
-  const [selected,  setSelected]  = useState('');
+  const [selectedRequest, setSelectedRequest] = useState(null);
   const [startDate, setStartDate] = useState('');
   const [expectedEndDate, setExpectedEndDate] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const body = await listPlacementRequests({ status: 'APPROVED', limit: 100 });
-        setRequests(body.data || []);
-      } catch (err) {
-        setError(getErrorMessage(err));
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
   const create = async () => {
-    if (!selected) return;
+    if (!selectedRequest) return;
     setBusy(true);
     try {
       const created = await createPlacementFromRequest({
-        placementRequestId: selected,
+        placementRequestId: selectedRequest.id,
         startDate: startDate || undefined,
         expectedEndDate: expectedEndDate || undefined,
       });
@@ -64,29 +46,23 @@ export default function CreatePlacementFromRequestPage() {
     }
   };
 
-  if (loading) return <CenterSpinner message="Loading approved requests…" />;
-
   return (
     <div className="max-w-2xl">
       <PageHeader backTo={() => navigate('/placements')} title="Create placement from request" subtitle="Convert an approved placement request into a placement." />
 
-      {error && <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-
       <Card>
         <CardHeader title="Approved requests" />
         <CardBody className="space-y-4">
-          <Select label="Approved placement request" required value={selected} onChange={(e) => setSelected(e.target.value)}>
-            <option value="">Select a request</option>
-            {requests.map((r) => (
-              <option key={r.id} value={r.id}>
-                {requestLabel(r)}
-              </option>
-            ))}
-          </Select>
-
-          {requests.length === 0 && (
-            <p className="text-sm text-slate-500">No approved placement requests are available.</p>
-          )}
+          <SearchablePicker
+            label="Approved placement request"
+            name="approved-request"
+            value={selectedRequest?.id || ''}
+            onChange={(id, item) => setSelectedRequest(id ? item : null)}
+            fetcher={(p) => listPlacementRequests(p)}
+            baseParams={{ status: 'APPROVED' }}
+            getLabel={requestLabel}
+            placeholder="Search student, organization or department…"
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
@@ -104,12 +80,10 @@ export default function CreatePlacementFromRequestPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Button onClick={create} disabled={!selected} loading={busy}>
+            <Button onClick={create} disabled={!selectedRequest} loading={busy}>
               Create placement
             </Button>
-            {selected && requests.find((r) => r.id === selected) && (
-              <StatusBadge status="APPROVED" />
-            )}
+            {selectedRequest && <StatusBadge status="APPROVED" />}
           </div>
         </CardBody>
       </Card>

@@ -13,6 +13,7 @@ import { SkeletonRow } from '../../components/ui/Skeleton';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { Select } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -32,7 +33,6 @@ export default function FinalResultsPage() {
 
   const [departments, setDepartments] = useState([]);
   const [calcOpen, setCalcOpen] = useState(false);
-  const [eligible, setEligible] = useState([]);
   const [placementId, setPlacementId] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -45,9 +45,6 @@ export default function FinalResultsPage() {
     setPlacementId('');
     setErr('');
     setCalcOpen(true);
-    listPlacements({ limit: 100 })
-      .then(({ data }) => setEligible((data || []).filter((p) => ['ACTIVE', 'COMPLETED'].includes(p.status))))
-      .catch(() => setEligible([]));
   };
 
   const calculate = async () => {
@@ -159,14 +156,18 @@ export default function FinalResultsPage() {
         <p className="mb-3 text-sm text-slate-500">
           Uses the active grading configuration from published/reviewed evaluations and completed defenses.
         </p>
-        <Select label="Placement (active or completed)" required value={placementId} onChange={(e) => setPlacementId(e.target.value)}>
-          <option value="">Select placement</option>
-          {eligible.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.student?.user?.firstName} {p.student?.user?.lastName} — {p.organization?.name || 'Org'}
-            </option>
-          ))}
-        </Select>
+        <SearchablePicker
+          label="Placement (active or completed)"
+          name="calc-placement"
+          value={placementId}
+          onChange={setPlacementId}
+          fetcher={(p) => listPlacements(p)}
+          baseParams={{ statuses: 'ACTIVE,COMPLETED' }}
+          getLabel={(p) =>
+            `${p.student?.user?.firstName} ${p.student?.user?.lastName} — ${p.organization?.name || 'Org'}`
+          }
+          placeholder="Search student or organization…"
+        />
       </Modal>
     </div>
   );

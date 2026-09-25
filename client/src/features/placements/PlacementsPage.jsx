@@ -7,7 +7,7 @@ import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
-import { Select } from '../../components/ui/Form';
+import { Input, Select } from '../../components/ui/Form';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -31,6 +31,13 @@ export default function PlacementsPage() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Input
+          type="search"
+          placeholder={isManager ? 'Search student or organization…' : 'Search organization…'}
+          className="w-64"
+          value={params.search || ''}
+          onChange={(e) => setFilter({ search: e.target.value || undefined })}
+        />
         <Select
           className="w-52"
           value={params.status || ''}

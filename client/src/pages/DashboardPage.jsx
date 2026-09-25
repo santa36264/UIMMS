@@ -13,6 +13,7 @@ import { listPlacementRequests } from '../features/placementRequests/api';
 import { listDefenseSessions } from '../features/defense/api';
 import { listEvaluations } from '../features/evaluations/api';
 import { listFinalResults } from '../features/finalResults/api';
+import { getAttentionAnalytics } from '../features/analytics/api';
 import { PLACEMENT_STATUSES } from '../constants';
 
 /** Max limit accepted by the server validator (stage 05: max 100). */
@@ -70,6 +71,7 @@ export default function DashboardPage() {
   const [defense,      setDefense]      = useState([]);
   const [evaluations,  setEvaluations]  = useState([]);
   const [finalResults, setFinalResults] = useState([]);
+  const [attention,    setAttention]    = useState(null);
   const [loading,      setLoading]      = useState(true);
 
   useEffect(() => {
@@ -116,6 +118,13 @@ export default function DashboardPage() {
       tasks.push({ key: 'finalResults', promise: listFinalResults({ limit: LIMIT }) });
     }
 
+    // G3 Attention workspace: COORDINATOR / HOD / ACADEMIC_SUPERVISOR only.
+    // Scope (department / approved assignment) is derived SERVER-side; no
+    // departmentId / supervisorId is ever sent for authorization.
+    if (isManager || isAS) {
+      tasks.push({ key: 'attention', promise: getAttentionAnalytics() });
+    }
+
     Promise.allSettled(tasks.map((t) => t.promise)).then((results) => {
       if (cancelled) return;
 
@@ -130,6 +139,7 @@ export default function DashboardPage() {
       setDefense(settled(map.defense));
       setEvaluations(settled(map.evaluations));
       setFinalResults(settled(map.finalResults));
+      setAttention((map.attention?.status === 'fulfilled' ? map.attention.value.data : null) || null);
       setLoading(false);
     });
 
@@ -155,6 +165,35 @@ export default function DashboardPage() {
   const completedCount  = placements.filter((p) => p.status === 'COMPLETED').length;
   const pendingRequests = requests.filter((r) => ['SUBMITTED', 'UNDER_REVIEW'].includes(r.status)).length;
   const link = (to) => () => navigate(to);
+
+  const attentionCards = attention
+    ? [
+        {
+          key: 'noRecentActivity',
+          label: 'No recent activity',
+          hint: 'Students whose latest daily activity is older than the configured reporting cadence.',
+          count: attention.attention?.noRecentActivity?.count || 0,
+          tone: 'text-amber-700',
+          to: '/daily-activities',
+        },
+        {
+          key: 'pendingReports',
+          label: 'Pending reports',
+          hint: 'Students with no weekly report that reached a terminal state for the current period.',
+          count: attention.attention?.pendingReports?.count || 0,
+          tone: 'text-indigo-700',
+          to: '/weekly-reports',
+        },
+        {
+          key: 'returnedReports',
+          label: 'Returned reports',
+          hint: 'Weekly reports returned for correction.',
+          count: attention.attention?.returnedReports?.count || 0,
+          tone: 'text-red-700',
+          to: '/weekly-reports?status=RETURNED',
+        },
+      ]
+    : [];
 
   return (
     <div>
@@ -198,6 +237,22 @@ export default function DashboardPage() {
           <StatCard label="Final results" value={finalResults.length} tone="text-violet-700" onClick={link('/final-results')} />
         )}
       </div>
+
+      {(isManager || isAS) && attentionCards.length > 0 && (
+        <div className="mt-6">
+          <h3 className="mb-3 text-sm font-semibold text-slate-700">Attention</h3>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {attentionCards.map((c) => (
+              <StatCard key={c.key} label={c.label} value={c.count} tone={c.tone} hint={c.hint} onClick={link(c.to)} />
+            ))}
+          </div>
+          {attention?.notConfigured?.count > 0 && (
+            <p className="mt-2 text-xs text-slate-400">
+              {attention.notConfigured.count} active placement(s) have no applicable internship configuration — policy-based attention counts exclude them.
+            </p>
+          )}
+        </div>
+      )}
 
       {(byStatus.length > 0 || (isManager && evalByStatus.length > 0)) && (
         <div className="mt-6 grid gap-4 lg:grid-cols-2">

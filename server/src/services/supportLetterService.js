@@ -2,8 +2,9 @@ import crypto from 'node:crypto';
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
-import { generateSupportLetterPdf, getSupportLetterFilePath } from '../utils/pdfService.js';
+import { generateSupportLetterPdf } from '../utils/pdfService.js';
 import { notifySupportLetterGenerated } from './notificationService.js';
+import { resolvePlacementAccess } from './stage12Scopes.js';
 
 /**
  * Support letter service — official university placement-support document.
@@ -62,19 +63,6 @@ const LETTER_SELECT = {
 // ============================================================
 // HELPERS
 // ============================================================
-
-function isManager(user) {
-  return user.roles.some((r) => r === 'COORDINATOR' || r === 'HOD');
-}
-
-async function getStudentProfile(userId) {
-  const prisma = getPrisma();
-  const profile = await prisma.studentProfile.findUnique({ where: { userId } });
-  if (!profile) {
-    throw new AppError('Student profile not found', { status: 403, code: 'FORBIDDEN' });
-  }
-  return profile;
-}
 
 /**
  * Generate a cryptographically random opaque QR token.
@@ -271,6 +259,10 @@ export async function generateSupportLetter(placementId, actor, req) {
 export async function getSupportLetterByPlacement(placementId, user) {
   const prisma = getPrisma();
 
+  // IDOR-prevention: place-based access scoping (student own / HOD dept /
+  // coordinator all / CS org / AS assignment) before exposing the letter.
+  await resolvePlacementAccess(user, placementId);
+
   const placement = await prisma.placement.findUnique({
     where: { id: placementId },
     select: { id: true, studentId: true, supportLetter: { select: LETTER_SELECT } },
@@ -278,13 +270,6 @@ export async function getSupportLetterByPlacement(placementId, user) {
 
   if (!placement) {
     throw new AppError('Placement not found', { status: 404, code: 'NOT_FOUND' });
-  }
-
-  if (user.roles.includes('STUDENT') && !isManager(user)) {
-    const student = await getStudentProfile(user.id);
-    if (placement.studentId !== student.id) {
-      throw new AppError('Support letter not found', { status: 404, code: 'NOT_FOUND' });
-    }
   }
 
   if (!placement.supportLetter) {
@@ -304,7 +289,7 @@ export async function getSupportLetterPdfPath(placementId, user) {
   const prisma = getPrisma();
   const fullLetter = await prisma.supportLetter.findUnique({
     where: { id: letter.id },
-    select: { ...LETTER_SELECT, status: true },
+    select: { ...LETTER_SELECT, status: true, pdfFileName: true },
   });
 
   if (!fullLetter || fullLetter.status === 'PDF_FAILED') {
@@ -320,28 +305,19 @@ export async function getSupportLetterPdfPath(placementId, user) {
     throw new AppError('PDF not available', { status: 404, code: 'NOT_FOUND' });
   }
 
-  // Primary: look for <letterId>.pdf (naming convention for all new letters)
-  const primaryPath = await import('node:path').then((m) =>
-    m.default.join(dir, `${fullLetter.id}.pdf`)
-  );
-  if (fs.default.existsSync(primaryPath)) {
-    await writeAuditLog({
-      userId: user.id,
-      action: AuditAction.DOCUMENT_ACCESSED,
-      entityType: 'SupportLetter',
-      entityId: letter.id,
-      ipAddress: null,
-      userAgent: null,
-    });
-    return { filePath: primaryPath, letterNumber: letter.letterNumber };
-  }
+  // Prefer the stored file name (source of truth for the generated file).
+  // Fall back to the letterId naming convention for legacy records whose
+  // pdfFileName was not persisted.
+  const candidates = [
+    fullLetter.pdfFileName,
+    `${fullLetter.id}.pdf`,
+  ].filter(Boolean);
 
-  // Fallback: scan directory for legacy letters (random UUID filenames)
-  const files = fs.default.readdirSync(dir).filter((f) => f.endsWith('.pdf'));
-
-  for (const f of files) {
-    const fullPath = getSupportLetterFilePath(f);
-    if (fullPath) {
+  for (const name of candidates) {
+    const candidatePath = await import('node:path').then((m) =>
+      m.default.join(dir, m.default.basename(name))
+    );
+    if (fs.default.existsSync(candidatePath)) {
       await writeAuditLog({
         userId: user.id,
         action: AuditAction.DOCUMENT_ACCESSED,
@@ -350,7 +326,7 @@ export async function getSupportLetterPdfPath(placementId, user) {
         ipAddress: null,
         userAgent: null,
       });
-      return { filePath: fullPath, letterNumber: letter.letterNumber };
+      return { filePath: candidatePath, letterNumber: letter.letterNumber };
     }
   }
 

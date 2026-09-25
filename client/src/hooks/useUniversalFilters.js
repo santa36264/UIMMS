@@ -11,6 +11,8 @@ export default function useUniversalFilters(options = {}) {
     defaultFilters = {},
     persistInUrl = true,
     enablePeriodFilter = true,
+    enableAcademicYearFilter = true,
+    enableSeasonFilter = false,
     enableBatchFilter = false,
     enableDepartmentFilter = true,
   } = options;
@@ -28,7 +30,9 @@ export default function useUniversalFilters(options = {}) {
     }
 
     // Academic Year
-    filters.academicYear = searchParams.get('academicYear') || defaultFilters.academicYear || 'current';
+    if (enableAcademicYearFilter) {
+      filters.academicYear = searchParams.get('academicYear') || defaultFilters.academicYear || 'current';
+    }
 
     // Department (default to user's department if HOD)
     if (enableDepartmentFilter) {
@@ -36,7 +40,9 @@ export default function useUniversalFilters(options = {}) {
     }
 
     // Season
-    filters.season = searchParams.get('season') || defaultFilters.season || '';
+    if (enableSeasonFilter) {
+      filters.season = searchParams.get('season') || defaultFilters.season || '';
+    }
 
     // Batch filter
     if (enableBatchFilter) {
@@ -176,9 +182,4 @@ export default function useUniversalFilters(options = {}) {
     setMultipleFilters,
     clearFilter,
     resetFilters,
-    applyQuickFilter,
-    switchToCurrentPeriod,
-    hasActiveFilters,
-    activeFilterCount
-  };
-}
+    applyQuickFilt

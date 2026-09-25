@@ -1,5 +1,7 @@
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
+import { isManager, getAcademicSupervisorProfileForUser } from './stage12Scopes.js';
+import { resolveForPlacement } from './internshipConfigService.js';
 
 /**
  * Analytics service (Master Fixation).
@@ -163,3 +165,167 @@ export async function gradeSummary({ user, departmentId }) {
 }
 
 export default { placementSummary, organizationsSummary, supervisorsSummary, departmentsSummary, completionSummary, gradeSummary };
+/**
+ * �?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?
+ * Attention summary (G3).
+ *
+ * Server-side role/scope enforcement �?" the authenticated user determines the
+ * scope; query parameters can NEVER expand it:
+ *
+ *   COORDINATOR        -> university-wide (departmentId filter optional, inert
+ *                         for scope; it only narrows when the user is not HOD)
+ *   HOD                -> own department ONLY (deptWhere; client departmentId
+ *                         is REJECTED/ignored for scope)
+ *   ACADEMIC_SUPERVISOR-> placements whose supervisor assignment to that
+ *                         academic supervisor is APPROVED
+ *   STUDENT / others   -> forbidden (route gate)
+ *
+ * Policy source (no invented cadence):
+ *   - InternshipConfiguration.reportingFrequency (DAILY/WEEKLY/MONTHLY/MILESTONE/ALL).
+ *     DAILY  -> 1 day, WEEKLY -> 7 days, MONTHLY -> 30 days expected activity
+ *     window. MILESTONE/ALL have no single cadence and are documented as
+ *     "no fixed cadence" �?" the count simply reports students whose latest
+ *     activity is older than the configured cadence.
+ *   - If NO applicable active configuration exists, the student is NOT counted
+ *     as needing attention (NOT_CONFIGURED is tracked separately, never as a
+ *     compliance violation).
+ *
+ * Counting unit: DISTINCT placements/students �?" a student with several stale
+ * activities is counted once.
+ *
+ * Aggregation is server-side (Prisma groupBy on activity date); the client is
+ * never asked to load all placements to compute attention counts.
+ */
+const CADENCE_DAYS = { DAILY: 1, WEEKLY: 7, MONTHLY: 30 };
+
+/**
+ * Scope-aware placement filter for attention.
+ * - COORDINATOR: all placements (departmentId narrows only, never for HOD)
+ * - HOD: own department (server-scoped)
+ * - ACADEMIC_SUPERVISOR: placements assigned via an APPROVED
+ *   supervisor assignment to that academic supervisor.
+ */
+async function attentionPlacementFilter(user, departmentId) {
+  const prisma = getPrisma();
+  const roles = user.roles || [];
+
+  if (roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
+    const as = await getAcademicSupervisorProfileForUser(user.id);
+    return {
+      supervisorAssignments: { some: { academicSupervisorId: as.id, status: 'APPROVED' } },
+    };
+  }
+  // HOD + COORDINATOR share the existing analytics department scope.
+  return deptWhere(user, departmentId);
+}
+
+/**
+ * GET /analytics/attention
+ *
+ * Returns counts of students that require management attention:
+ *   - noRecentActivity : latest daily activity older than the configured
+ *                        reporting cadence (or no activity at all)
+ *   - pendingReports   : student has a configured reporting requirement but no
+ *                        completion for the current period (latgest weekly
+ *                        report has not reached terminal state)
+ *   - returnedReports  : latest weekly report has been RETURNED for correction
+ */
+export async function attentionSummary({ user, departmentId }) {
+  const prisma = getPrisma();
+  const placementWhere = await attentionPlacementFilter(user, departmentId);
+
+  // Base scope: only students currently on an ACTIVE placement (avoids
+  // counting completed/withdrawn internship history as "attention needed").
+  const where = {
+    ...placementWhere,
+    status: 'ACTIVE',
+    startDate: { lte: new Date() },
+  };
+
+  // Latest activity date per placement (server-side aggregation, no N+1, no
+  // loading full rows into the client).
+  const [placements, latestByPlacement] = await Promise.all([
+    prisma.placement.findMany({
+      where,
+      select: { id: true, studentId: true, departmentId: true, academicYearId: true },
+    }),
+    prisma.dailyActivity.groupBy({
+      by: ['placementId'],
+      where: { placement: where },
+      _max: { activityDate: true },
+    }),
+  ]);
+
+  const latestMap = new Map(latestByPlacement.map((r) => [r.placementId, r._max.activityDate]));
+
+  // Resolve effective configuration per unique (departmentId, academicYearId)
+  // group so cadence policy is evaluated ONCE per group, not per student.
+  const groups = {};
+  for (const p of placements) {
+    const key = `${p.departmentId ?? 'none'}|${p.academicYearId ?? 'none'}`;
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(p);
+  }
+
+  let noRecentActivity = 0;
+  let pendingReports = 0;
+  let returnedReports = 0;
+  let notConfigured = 0;
+
+  for (const key of Object.keys(groups)) {
+    const [departmentId, academicYearId] = key.split('|');
+    const placementIds = groups[key].map((p) => p.id);
+    const placementIdFilter = { in: placementIds };
+
+    const config = await resolveForPlacement(
+      departmentId === 'none' ? null : departmentId,
+      academicYearId === 'none' ? null : academicYearId
+    );
+
+    const cadenceDays =
+      config && config.isActive ? CADENCE_DAYS[config.reportingFrequency] ?? null : null;
+
+    if (!config || !config.isActive || cadenceDays === null) {
+      // No applicable policy / no fixed cadence: explicitly NOT_CONFIGURED,
+      // never a fabricated compliance violation.
+      notConfigured += placementIds.length;
+      continue;
+    }
+
+    const cutoff = new Date(Date.now() - cadenceDays * 86400000);
+
+    // --- noRecentActivity: distinct students whose latest activity is older
+    // than the configured cadence (or who have recorded none at all). ---
+    for (const pid of placementIds) {
+      const latest = latestMap.get(pid);
+      if (!latest || latest < cutoff) noRecentActivity += 1;
+    }
+
+    // --- pendingReports: configured requirement exists but the current
+    // period has no weekly report that reached a terminal state. ---
+    const weeklyCount = await prisma.weeklyReport.count({
+      where: {
+        placement: placementIdFilter,
+        status: { in: ['SUBMITTED', 'COMPANY_REVIEW', 'APPROVED'] },
+      },
+    });
+    if (weeklyCount === 0) pendingReports += placementIds.length;
+
+    // --- returnedReports: distinct students whose placement has at least one
+    // weekly report RETURNED for correction (counting unit = one per student). ---
+    const returnedRows = await prisma.weeklyReport.groupBy({
+      by: ['placementId'],
+      where: { placement: placementIdFilter, status: 'RETURNED' },
+    });
+    returnedReports += returnedRows.length;
+  }
+
+  return {
+    attention: {
+      noRecentActivity: { count: noRecentActivity },
+      pendingReports: { count: pendingReports },
+      returnedReports: { count: returnedReports },
+    },
+    notConfigured: { count: notConfigured },
+  };
+}

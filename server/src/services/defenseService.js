@@ -525,7 +525,14 @@ export async function listScores(id, user) {
       panelMember: {
         select: { id: true, role: true, user: { select: { id: true, firstName: true, lastName: true } } },
       },
-      placement: { select: { id: true, studentId: true, departmentId: true } },
+      placement: {
+        select: {
+          id: true,
+          studentId: true,
+          departmentId: true,
+          student: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
+        },
+      },
     },
     orderBy: { createdAt: 'asc' },
   });

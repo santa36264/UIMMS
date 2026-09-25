@@ -171,7 +171,12 @@ async function assertReadScope(evaluation, user) {
     }
     return;
   }
-  // COORDINATOR: unrestricted read
+  // COORDINATOR: unrestricted read.
+  // Terminal else: any role that matched none of the branches above must NOT
+  // fall through into coordinator-level access.
+  if (!user.roles.includes('COORDINATOR')) {
+    throw new AppError('Forbidden', { status: 403, code: 'FORBIDDEN' });
+  }
 }
 
 /**
@@ -312,6 +317,10 @@ export async function listEvaluations(user, query) {
   } else if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
     const hod = await getHodProfileForUser(user);
     where.placement = { ...(where.placement || {}), departmentId: hod.departmentId };
+  } else if (!user.roles.includes('COORDINATOR')) {
+    // Terminal else: a role that matched no branch above must not fall through
+    // to unrestricted coordinator-level reads.
+    return { items: [], meta: getPaginationMeta(0, page, limit) };
   }
   // COORDINATOR: unrestricted
 
@@ -657,7 +666,7 @@ export async function submitEvaluation(id, body, user, req) {
 export async function reviewEvaluation(id, user, req) {
   const prisma = getPrisma();
 
-  if (!isManager(user) && !user.roles.includes('COORDINATOR')) {
+  if (!user.roles.includes('COORDINATOR')) {
     throw new AppError('Only coordinators may mark an evaluation as reviewed', {
       status: 403, code: 'FORBIDDEN',
     });
@@ -700,7 +709,7 @@ export async function reviewEvaluation(id, user, req) {
 export async function publishEvaluation(id, user, req) {
   const prisma = getPrisma();
 
-  if (!isManager(user) && !user.roles.includes('COORDINATOR')) {
+  if (!user.roles.includes('COORDINATOR')) {
     throw new AppError('Only coordinators may publish an evaluation', {
       status: 403, code: 'FORBIDDEN',
     });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listActivities, createActivity, updateActivity, deleteActivity, submitActivity } from './api';
 import { listPlacements } from '../placements/api';
+import ReportingRequirementsPanel from '../internshipConfigurations/ReportingRequirementsPanel';
 import usePagedList from '../../hooks/usePagedList';
 import useOnlineStatus from '../../hooks/useOnlineStatus';
 import {
@@ -92,6 +93,8 @@ export default function LogbookPage() {
         title="Logbook"
         subtitle="Your daily activity journal for your placement."
       />
+
+      <ReportingRequirementsPanel />
 
       {!online && (
         <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

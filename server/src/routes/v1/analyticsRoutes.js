@@ -20,6 +20,19 @@ import { analyticsQuerySchema } from '../../validators/analyticsValidators.js';
 
 const analyticsRoutes = Router();
 analyticsRoutes.use(authenticateRequest);
+
+// Attention workspace (G3) is registered BEFORE the coordinator/HOD gate and
+// carries its OWN role gate so an ACADEMIC_SUPERVISOR can read the attention
+// summary scoped to their APPROVED supervisor assignments. The service scope
+// (attentionPlacementFilter -> isManager / getAcademicSupervisorProfileForUser)
+// is enforced server-side; the client cannot widen it.
+analyticsRoutes.get(
+  '/attention',
+  requireRole('COORDINATOR', 'HOD', 'ACADEMIC_SUPERVISOR'),
+  validate(analyticsQuerySchema, 'query'),
+  analyticsController.attention
+);
+
 analyticsRoutes.use(requireRole('COORDINATOR', 'HOD'));
 
 analyticsRoutes.get('/placements', validate(analyticsQuerySchema, 'query'), analyticsController.placements);

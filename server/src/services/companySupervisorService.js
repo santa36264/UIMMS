@@ -393,6 +393,25 @@ export async function listOwnPlacements(user, query) {
     ...(query.status ? { status: query.status } : {}),
   };
 
+  // Search: student identity (firstName/lastName/email/studentId) or
+  // organization name. Applied on top of the company supervisor scope so
+  // results always stay within this supervisor's own placements.
+  if (query.search && query.search.trim()) {
+    const term = query.search.trim();
+    where.AND = [
+      ...(where.AND || []),
+      {
+        OR: [
+          { student: { user: { firstName: { contains: term } } } },
+          { student: { user: { lastName: { contains: term } } } },
+          { student: { user: { email: { contains: term } } } },
+          { student: { studentId: { contains: term } } },
+          { organization: { name: { contains: term } } },
+        ],
+      },
+    ];
+  }
+
   const [items, total] = await Promise.all([
     prisma.placement.findMany({
       where,

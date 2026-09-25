@@ -70,6 +70,7 @@ export const myPlacementsQuerySchema = z
   .object({
     academicYearId: uuid.optional(),
     status: z.string().trim().max(30).optional(),
+    search: z.string().trim().max(200).optional(),
     page: pageField,
     limit: limitField,
     sortBy: z.enum(['startDate', 'expectedEndDate', 'createdAt', 'status']).default('createdAt'),

@@ -1,4 +1,4 @@
-import { success } from '../utils/apiResponse.js';
+﻿import { success } from '../utils/apiResponse.js';
 import * as svc from '../services/internshipConfigService.js';
 
 export async function listConfigs(req, res, next) {
@@ -30,27 +30,16 @@ export async function updateConfig(req, res, next) {
 }
 
 /**
- * GET /internship-configurations/me  (STUDENT, ROLE-GATED IN ROUTES)
- * Thin passthrough — all authorization and resolution live in the service.
- */
-export async function getMyRequirements(req, res, next) {
-  try {
-    const data = await svc.getEffectiveForStudent(req.user, req);
-    return success(res, { data });
-  } catch (e) { return next(e); }
-}
-
-/**
  * GET /internship-configurations/me  (STUDENT)
  *
- * Student-facing read-only surface. The authenticated student (from the
- * session — req.user) has their own placement, department and applicable
- * configuration resolved server-side. No studentId / departmentId /
- * configurationId is accepted from the client.
+ * Student-facing read-only surface. All authorization and resolution (student
+ * profile, own active placement, applicable configuration) are resolved
+ * server-side from req.user. No studentId / departmentId / configurationId is
+ * accepted from the client.
  */
 export async function getMyRequirements(req, res, next) {
   try {
-    const requirements = await svc.getEffectiveForStudent(req.user, req);
+    const requirements = await svc.getEffectiveConfigForStudent(req.user, req);
     return success(res, { data: requirements });
   } catch (e) { return next(e); }
 }

@@ -22,6 +22,7 @@ import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Input, Select } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import { CenterSpinner } from '../../components/ui/Spinner';
 import { ErrorState } from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
@@ -29,7 +30,13 @@ import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
 
-const EDITABLE = ['SCHEDULED'];
+const EDITABLE = ['SCHEDULED', 'IN_PROGRESS'];
+
+function placementLabel(scores, placementId) {
+  const found = scores.find((s) => s.placement?.id === placementId);
+  const u = found?.placement?.student?.user;
+  return u ? `${u.firstName} ${u.lastName}`.trim() : 'Placement';
+}
 
 function PanelMemberForm({ onAdded }) {
   const [candidates, setCandidates] = useState([]);
@@ -97,7 +104,6 @@ export default function DefenseSessionDetailPage() {
   const [session, setSession] = useState(null);
   const [scores, setScores] = useState([]);
   const [totals, setTotals] = useState([]);
-  const [placements, setPlacements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panelOpen, setPanelOpen] = useState(false);
@@ -117,10 +123,8 @@ export default function DefenseSessionDetailPage() {
       setSession(s);
       setEditForm({ defenseDate: '', location: s.location || '', maxScore: s.maxScore ?? '' });
       const scoreData = await listScores(id);
-      setScores(scoreData.scores || []);
-      setTotals(scoreData.totals || []);
-      const all = await listPlacements({ limit: 100 }).catch(() => ({ data: [] }));
-      setPlacements((all.data || []).filter((p) => p.departmentId === s.departmentId));
+      setScores(scoreData?.data || []);
+      setTotals(scoreData?.meta || []);
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -340,7 +344,7 @@ export default function DefenseSessionDetailPage() {
                     <tbody className="divide-y divide-slate-50">
                       {totals.map((t) => (
                         <tr key={t.placementId}>
-                          <td className="px-2 py-2.5 text-slate-800">Placement</td>
+                          <td className="px-2 py-2.5 text-slate-800">{placementLabel(scores, t.placementId)}</td>
                           <td className="px-2 py-2.5 text-slate-600">{t.panelCount}</td>
                           <td className="px-2 py-2.5 font-medium text-slate-800">{t.totalScore}</td>
                           <td className="px-2 py-2.5 text-slate-600">{t.totalMaximumScore ?? '—'}</td>
@@ -364,14 +368,18 @@ export default function DefenseSessionDetailPage() {
       <Modal open={scoreOpen} onClose={() => setScoreOpen(false)} title="Record score" size="sm"
         footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setScoreOpen(false)} disabled={busy}>Cancel</Button><Button onClick={submitScore} loading={busy}>Save</Button></div>}>
         <div className="space-y-3">
-          <Select label="Placement" required value={scoreForm.placementId || ''} onChange={(e) => setScoreForm((f) => ({ ...f, placementId: e.target.value }))}>
-            <option value="">Select placement</option>
-            {placements.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.student?.user?.firstName} {p.student?.user?.lastName} — {p.organization?.name || 'Org'}
-              </option>
-            ))}
-          </Select>
+          <SearchablePicker
+            label="Placement"
+            name="score-placement"
+            value={scoreForm.placementId || ''}
+            onChange={(id) => setScoreForm((f) => ({ ...f, placementId: id }))}
+            fetcher={(p) => listPlacements(p)}
+            baseParams={{ departmentId: session.departmentId }}
+            getLabel={(p) =>
+              `${p.student?.user?.firstName} ${p.student?.user?.lastName} — ${p.organization?.name || 'Org'}`
+            }
+            placeholder="Search student or organization…"
+          />
           <Input type="number" label="Score" required step="0.01" value={scoreForm.score ?? ''} onChange={(e) => setScoreForm((f) => ({ ...f, score: e.target.value }))} />
           <Input label="Comments" value={scoreForm.comments || ''} onChange={(e) => setScoreForm((f) => ({ ...f, comments: e.target.value }))} />
         </div>

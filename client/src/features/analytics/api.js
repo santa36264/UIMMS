@@ -30,6 +30,12 @@ export function getGradeAnalytics(params = {}) {
   return api.get(`/analytics/grades${buildQuery(params)}`).then((body) => body.data);
 }
 
+/** G3 Attention workspace: server-scoped counts. No departmentId/supervisorId
+ * is ever sent for authorization — the server derives scope from the session. */
+export function getAttentionAnalytics(params = {}) {
+  return api.get(`/analytics/attention${buildQuery(params)}`).then((body) => body.data);
+}
+
 export default {
   getPlacementAnalytics,
   getOrganizationAnalytics,
@@ -37,4 +43,5 @@ export default {
   getDepartmentAnalytics,
   getCompletionAnalytics,
   getGradeAnalytics,
+  getAttentionAnalytics,
 };

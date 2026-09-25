@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import * as ctrl from '../../controllers/internshipConfigController.js';
 import { validate } from '../../middleware/validate.js';
 import { authenticateRequest } from '../../middleware/authenticate.js';
@@ -33,8 +33,9 @@ const updateSchema = createSchema.partial().omit({ name: true }).extend({ name: 
  * PATCH /internship-configurations/:id    COORDINATOR only
  */
 const router = Router();
-router.use(authenticateRequest্া);
-router.use(requireRole('COORDINATOR')); router.use(requireRole('HOD'));
+router.use(authenticateRequest);
+router.get('/me', ctrl.getMyRequirements);
+router.use(requireRole('COORDINATOR', 'HOD'));
 
 router.get('/', validate(listSchema, 'query'), ctrl.listConfigs);
 router.get('/:id', validate(idSchema, 'params'), ctrl.getConfig);

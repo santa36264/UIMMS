@@ -88,10 +88,12 @@ export default function EvaluationDetailPage() {
     setSaving(true);
     try {
       const payload = {
-        scores: Object.entries(scores).map(([criterionId, value]) => ({
-          criterionId,
-          score: Number(value),
-        })),
+        scores: Object.entries(scores)
+          .filter(([, value]) => value !== '' && value !== null && value !== undefined)
+          .map(([criterionId, value]) => ({
+            criterionId,
+            score: Number(value),
+          })),
       };
       await updateEvaluation(evaluation.id, payload);
       savedScoresRef.current = { ...scores };

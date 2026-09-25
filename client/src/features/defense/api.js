@@ -42,7 +42,7 @@ export function removePanelMember(id, memberId) {
 }
 
 export function listScores(id) {
-  return api.get(`/defense-sessions/${id}/scores`).then((body) => body.data);
+  return api.get(`/defense-sessions/${id}/scores`);
 }
 
 export function createScore(id, payload) {
