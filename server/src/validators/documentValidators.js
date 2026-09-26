@@ -27,7 +27,15 @@ export const DocumentTypeValues = [
 ];
 
 // SUPPORT_LETTER is system-generated (via PDF service) and never uploaded.
-export const uploadableDocumentTypes = new Set(DocumentTypeValues);
+// ACCEPTANCE_LETTER has a dedicated lifecycle (submit -> review -> verify/reject
+// -> activate) and is uploaded ONLY through the acceptance submission endpoint
+// (POST /placements/:id/acceptance). Accepting it here would create acceptance
+// records outside the state machine, on placements that can never be verified.
+export const genericUploadDocumentTypeValues = DocumentTypeValues.filter(
+  (t) => t !== 'ACCEPTANCE_LETTER'
+);
+
+export const uploadableDocumentTypes = new Set(genericUploadDocumentTypeValues);
 
 export const listDocumentsQuerySchema = z
   .object({
@@ -38,7 +46,10 @@ export const listDocumentsQuerySchema = z
 
 export const uploadDocumentSchema = z
   .object({
-    type: z.enum(DocumentTypeValues, 'Invalid document type'),
+    type: z.enum(
+      genericUploadDocumentTypeValues,
+      'Invalid document type. Acceptance letters must be submitted from the Acceptance tab.'
+    ),
     fileName: z.string().trim().max(255).optional(),
   })
   .strict();
@@ -61,4 +72,6 @@ export default {
   listDocumentsQuerySchema,
   uploadDocumentSchema,
   reviewDocumentSchema,
+  genericUploadDocumentTypeValues,
+  uploadableDocumentTypes,
 };

@@ -116,13 +116,26 @@ api.interceptors.response.use(
 export function getErrorMessage(error) {
   if (error && error.response && error.response.data) {
     const data = error.response.data;
-    if (typeof data.message === 'string') return data.message;
-    if (Array.isArray(data.errors)) {
-      return data.errors
-        .map((e) => (typeof e === 'string' ? e : e.message || e.path))
-        .filter(Boolean)
-        .join('; ');
+    if (data.errors) {
+      if (Array.isArray(data.errors)) {
+        return data.errors
+          .map((e) => (typeof e === 'string' ? e : e.message || e.path))
+          .filter(Boolean)
+          .join('; ');
+      }
+      if (typeof data.errors === 'object') {
+        const parts = [];
+        for (const [field, msgs] of Object.entries(data.errors)) {
+          const list = (Array.isArray(msgs) ? msgs : [msgs])
+            .map((m) => (typeof m === 'string' ? m : m?.message || m?.path))
+            .filter(Boolean)
+            .join('; ');
+          parts.push(list ? `${field}: ${list}` : field);
+        }
+        if (parts.length) return parts.join('; ');
+      }
     }
+    if (typeof data.message === 'string') return data.message;
     return 'Request failed. Please try again.';
   }
   if (error && error.message) {

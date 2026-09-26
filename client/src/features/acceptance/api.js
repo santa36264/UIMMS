@@ -13,12 +13,26 @@ export function getAcceptanceDetail(placementId) {
   return api.get(`/placements/${placementId}/acceptance/detail`).then((body) => body.data);
 }
 
-export function submitAcceptance(placementId, payload) {
-  return api.post(`/placements/${placementId}/acceptance/`, payload).then((body) => body.data);
+/** Submit the acceptance document file (multipart; stored server-side). */
+export function submitAcceptance(placementId, file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  return api
+    .post(`/placements/${placementId}/acceptance/`, formData, {
+      headers: { 'Content-Type': undefined },
+    })
+    .then((body) => body.data);
 }
 
-export function resubmitAcceptance(placementId, payload) {
-  return api.post(`/placements/${placementId}/acceptance/resubmit`, payload).then((body) => body.data);
+/** Resubmit a rejected acceptance document file (multipart). */
+export function resubmitAcceptance(placementId, file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  return api
+    .post(`/placements/${placementId}/acceptance/resubmit`, formData, {
+      headers: { 'Content-Type': undefined },
+    })
+    .then((body) => body.data);
 }
 
 export function reviewAcceptance(placementId) {

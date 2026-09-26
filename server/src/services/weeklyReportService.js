@@ -50,6 +50,21 @@ const REPORT_SELECT = {
   rejectionReason: true,
   createdAt: true,
   updatedAt: true,
+  // Reviewers (HOD / company / academic supervisor) must be able to tell whose
+  // report they are looking at — the list is not filtered to a single student.
+  // getReport() overrides this with its own narrow placement select.
+  placement: {
+    select: {
+      id: true,
+      student: {
+        select: {
+          id: true,
+          user: { select: { firstName: true, lastName: true } },
+        },
+      },
+      organization: { select: { id: true, name: true } },
+    },
+  },
 };
 
 const ALLOWED_SORT = ['weekNumber', 'weekStartDate', 'status', 'submittedAt', 'createdAt'];

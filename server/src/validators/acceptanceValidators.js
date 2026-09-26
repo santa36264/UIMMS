@@ -23,12 +23,14 @@ export const placementIdParamsSchema = z.object({ id: uuid }).strict();
 // SUBMIT ACCEPTANCE (student / company-supervisor)
 // ============================================================
 
+// Multipart: the actual file is uploaded via multer; these optional text
+// overrides are validated (multer parses them into req.body). filePath is
+// intentionally excluded — it is always set server-side from the stored file.
 export const submitAcceptanceSchema = z
   .object({
-    fileName: z.string().trim().min(1, 'File name is required').max(255),
-    mimeType: z.string().trim().min(1, 'MIME type is required').max(100),
-    fileSize: z.number().int().min(0).optional(),
-    // filePath is intentionally excluded — it is set server-side only ('pending-upload' placeholder).
+    fileName: z.string().trim().min(1, 'File name must not be empty').max(255).optional(),
+    mimeType: z.string().trim().min(1, 'MIME type must not be empty').max(100).optional(),
+    fileSize: z.coerce.number().int().min(0).optional(),
   })
   .strict();
 
@@ -38,10 +40,9 @@ export const submitAcceptanceSchema = z
 
 export const resubmitAcceptanceSchema = z
   .object({
-    fileName: z.string().trim().min(1, 'File name is required').max(255),
-    mimeType: z.string().trim().min(1, 'MIME type is required').max(100),
-    fileSize: z.number().int().min(0).optional(),
-    // filePath is intentionally excluded — it is set server-side only ('pending-upload' placeholder).
+    fileName: z.string().trim().min(1, 'File name must not be empty').max(255).optional(),
+    mimeType: z.string().trim().min(1, 'MIME type must not be empty').max(100).optional(),
+    fileSize: z.coerce.number().int().min(0).optional(),
   })
   .strict();
 

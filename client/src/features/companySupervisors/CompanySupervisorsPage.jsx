@@ -40,6 +40,7 @@ export default function CompanySupervisorsPage() {
 
 function CompanySupervisorHome({ onNavigate }) {
   const [profile, setProfile] = useState(null);
+  const [tab, setTab] = useState('students');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -84,16 +85,14 @@ function CompanySupervisorHome({ onNavigate }) {
           { key: 'students', label: 'My students' },
           { key: 'placements', label: 'My placements' },
         ]}
-      >
-        {(tab) => <CompanySupervisorTab tab={tab} onNavigate={onNavigate} />}
-      </Tabs>
+        active={tab}
+        onChange={setTab}
+      />
+
+      {tab === 'students' && <StudentsTab onNavigate={onNavigate} />}
+      {tab === 'placements' && <OwnPlacementsTab onNavigate={onNavigate} />}
     </div>
   );
-}
-
-function CompanySupervisorTab({ tab, onNavigate }) {
-  if (tab === 'students') return <StudentsTab onNavigate={onNavigate} />;
-  return <OwnPlacementsTab onNavigate={onNavigate} />;
 }
 
 function StudentsTab({ onNavigate }) {

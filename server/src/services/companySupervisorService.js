@@ -347,8 +347,12 @@ export async function listOwnStudents(user, query) {
 
   const own = await getCompanySupervisorProfile(user.id);
 
+  // Scope by organization — the same authority used by
+  // assertCompanySupervisorPlacementScope and every other company-supervisor
+  // code path. `Placement.companySupervisorId` is an optional fine-grained
+  // assignment and is not populated for organization-hosted placements.
   const where = {
-    companySupervisorId: own.id,
+    organizationId: own.organizationId,
     ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}),
     ...(query.departmentId ? { departmentId: query.departmentId } : {}),
   };
@@ -387,8 +391,9 @@ export async function listOwnPlacements(user, query) {
 
   const own = await getCompanySupervisorProfile(user.id);
 
+  // Organization scope (see listOwnStudents).
   const where = {
-    companySupervisorId: own.id,
+    organizationId: own.organizationId,
     ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}),
     ...(query.status ? { status: query.status } : {}),
   };

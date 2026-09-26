@@ -35,6 +35,7 @@ export default function ProgressReportsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [returnTarget, setReturnTarget] = useState(null);
+  const [detailTarget, setDetailTarget] = useState(null);
   const [returnReason, setReturnReason] = useState('');
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
@@ -199,6 +200,8 @@ export default function ProgressReportsPage() {
                   <table className="w-full text-left text-sm">
                     <thead>
                       <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
+                        <th className="px-2 py-2">Student</th>
+                        <th className="px-2 py-2">Organization</th>
                         <th className="px-2 py-2">Type</th>
                         <th className="px-2 py-2">Period</th>
                         <th className="px-2 py-2">Month #</th>
@@ -211,6 +214,12 @@ export default function ProgressReportsPage() {
                     <tbody className="divide-y divide-slate-50">
                       {data.map(r => (
                         <tr key={r.id} className="hover:bg-slate-50/60">
+                          <td className="px-2 py-2.5 font-medium">
+                            {r.placement?.student?.user
+                              ? `${r.placement.student.user.firstName} ${r.placement.student.user.lastName}`
+                              : '—'}
+                          </td>
+                          <td className="px-2 py-2.5 text-slate-600">{r.placement?.organization?.name || '—'}</td>
                           <td className="px-2 py-2.5 font-medium">{TYPE_LABELS[r.reportType] || r.reportType}</td>
                           <td className="px-2 py-2.5 text-slate-600">{formatDate(r.periodStartDate)} – {formatDate(r.periodEndDate)}</td>
                           <td className="px-2 py-2.5 text-slate-600">{r.monthNumber ?? r.milestoneLabel ?? '—'}</td>
@@ -219,6 +228,7 @@ export default function ProgressReportsPage() {
                           <td className="px-2 py-2.5 text-slate-500">{r.mentorSignedAt ? formatDate(r.mentorSignedAt) : '—'}</td>
                           <td className="px-2 py-2.5">
                             <div className="flex justify-end flex-wrap gap-1">
+                              <Button size="sm" variant="secondary" onClick={() => setDetailTarget(r)}>View</Button>
                               {isStudent && (r.status === 'DRAFT' || r.status === 'RETURNED') && (
                                 <Button size="sm" variant="secondary" onClick={() => doSubmit(r)} loading={busy}>Submit</Button>
                               )}
@@ -291,6 +301,75 @@ export default function ProgressReportsPage() {
           loading={busy}
         />
       )}
+
+      {/* Detail modal */}
+      {detailTarget && (
+        <Modal
+          open
+          onClose={() => setDetailTarget(null)}
+          title={`${TYPE_LABELS[detailTarget.reportType] || 'Progress report'}${detailTarget.monthNumber ? ` — month ${detailTarget.monthNumber}` : ''}`}
+          size="lg"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDetailTarget(null)}>Close</Button>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Student</p>
+                <p className="text-sm text-slate-700">
+                  {detailTarget.placement?.student?.user
+                    ? `${detailTarget.placement.student.user.firstName} ${detailTarget.placement.student.user.lastName}`
+                    : isStudent ? 'You' : '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Organization</p>
+                <p className="text-sm text-slate-700">{detailTarget.placement?.organization?.name || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Period</p>
+                <p className="text-sm text-slate-700">
+                  {formatDate(detailTarget.periodStartDate)} – {formatDate(detailTarget.periodEndDate)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Status</p>
+                <div className="mt-1"><StatusBadge status={detailTarget.status} /></div>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Submitted</p>
+                <p className="text-sm text-slate-700">{detailTarget.submittedAt ? formatDate(detailTarget.submittedAt) : '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Mentor signed</p>
+                <p className="text-sm text-slate-700">{detailTarget.mentorSignedAt ? formatDate(detailTarget.mentorSignedAt) : '—'}</p>
+              </div>
+            </div>
+            <DetailBlock label="Summary" value={detailTarget.summary} />
+            <DetailBlock label="Achievements" value={detailTarget.achievements} />
+            <DetailBlock label="Challenges" value={detailTarget.challenges} />
+            <DetailBlock label="Learning outcomes" value={detailTarget.learningOutcomes} />
+            {detailTarget.rejectionReason && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Return reason</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-red-600">{detailTarget.rejectionReason}</p>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function DetailBlock({ label, value }) {
+  return (
+    <div>
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{value?.trim() || <span className="text-slate-400">Not provided</span>}</p>
     </div>
   );
 }

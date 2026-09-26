@@ -16,7 +16,6 @@ export const listActivitiesQuerySchema = z
     departmentId: uuid.optional(),
     organizationId: uuid.optional(),
     season: z.string().trim().optional(),
-    isOverdue: z.enum(['true', 'false']).optional(),
     dateFrom: z.string().date().optional(),
     dateTo: z.string().date().optional(),
     page: pageField,

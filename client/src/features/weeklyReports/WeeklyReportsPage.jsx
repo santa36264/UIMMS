@@ -41,11 +41,13 @@ export default function WeeklyReportsPage() {
     { defaultParams: { limit: 10 } }
   );
 
-  // G3 Attention drill-down: honour ?status=RETURNED so the "Returned reports"
-  // card lands directly on the filtered, server-scoped, paginated list.
+  // G3 Attention drill-down: honour a status from the URL so attention cards
+  // can land on a server-scoped, paginated list. RETURNED is deliberately NOT
+  // honoured — the RETURNED filter is removed from the UI (UX decision), so a
+  // stale ?status=RETURNED URL must not re-apply it (avoids the error path).
   useEffect(() => {
     const status = searchParams.get('status');
-    if (status) setFilter({ status });
+    if (status && status !== 'RETURNED') setFilter({ status });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -55,6 +57,7 @@ export default function WeeklyReportsPage() {
   const [submitTarget, setSubmitTarget] = useState(null);
   const [approveTarget, setApproveTarget] = useState(null);
   const [returnTarget, setReturnTarget] = useState(null);
+  const [detailTarget, setDetailTarget] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [returnReason, setReturnReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -193,7 +196,6 @@ export default function WeeklyReportsPage() {
           <option value="DRAFT">Draft</option>
           <option value="SUBMITTED">Submitted</option>
           <option value="COMPANY_REVIEW">Company review</option>
-          <option value="RETURNED">Returned</option>
           <option value="APPROVED">Approved</option>
         </Select>
       </div>
@@ -220,9 +222,18 @@ export default function WeeklyReportsPage() {
                       <span className="ml-2 text-xs text-slate-400">
                         {formatDate(r.weekStartDate)} — {formatDate(r.weekEndDate)}
                       </span>
+                      {!isStudent && (
+                        <span className="ml-2 text-xs text-slate-500">
+                          {r.placement?.student?.user
+                            ? `${r.placement.student.user.firstName} ${r.placement.student.user.lastName}`
+                            : 'Unknown student'}
+                          {r.placement?.organization?.name ? ` · ${r.placement.organization.name}` : ''}
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={r.status} />
+                      <Button variant="secondary" size="sm" onClick={() => setDetailTarget(r)}>View</Button>
                       {isStudent && r.status === 'DRAFT' && (
                         <>
                           <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>Edit</Button>
@@ -326,6 +337,74 @@ export default function WeeklyReportsPage() {
           <Textarea label="Reason (required)" required rows={3} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
         </Modal>
       )}
+
+      {detailTarget && (
+        <Modal
+          open
+          onClose={() => setDetailTarget(null)}
+          title={`Weekly report — week ${detailTarget.weekNumber}`}
+          size="lg"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDetailTarget(null)}>Close</Button>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Student</p>
+                <p className="text-sm text-slate-700">
+                  {detailTarget.placement?.student?.user
+                    ? `${detailTarget.placement.student.user.firstName} ${detailTarget.placement.student.user.lastName}`
+                    : isStudent ? 'You' : '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Organization</p>
+                <p className="text-sm text-slate-700">{detailTarget.placement?.organization?.name || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Week range</p>
+                <p className="text-sm text-slate-700">
+                  {formatDate(detailTarget.weekStartDate)} — {formatDate(detailTarget.weekEndDate)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Status</p>
+                <div className="mt-1"><StatusBadge status={detailTarget.status} /></div>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Submitted</p>
+                <p className="text-sm text-slate-700">{detailTarget.submittedAt ? formatDate(detailTarget.submittedAt) : '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Reviewed</p>
+                <p className="text-sm text-slate-700">{detailTarget.reviewedAt ? formatDate(detailTarget.reviewedAt) : '—'}</p>
+              </div>
+            </div>
+            <DetailBlock label="Summary" value={detailTarget.summary} />
+            <DetailBlock label="Learning outcomes" value={detailTarget.learningOutcomes} />
+            <DetailBlock label="Challenges" value={detailTarget.challenges} />
+            <DetailBlock label="Student reflection" value={detailTarget.studentReflection} />
+            {detailTarget.rejectionReason && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Return reason</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-red-600">{detailTarget.rejectionReason}</p>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function DetailBlock({ label, value }) {
+  return (
+    <div>
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{value?.trim() || <span className="text-slate-400">Not provided</span>}</p>
     </div>
   );
 }

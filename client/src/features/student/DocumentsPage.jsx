@@ -18,8 +18,9 @@ import { formatDateTime, formatBytes } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
 
+// ACCEPTANCE_LETTER is intentionally excluded: it has a dedicated review
+// lifecycle and must be submitted from the Acceptance tab.
 const UPLOAD_TYPES = [
-  'ACCEPTANCE_LETTER',
   'HOST_AGREEMENT',
   'LOGBOOK',
   'FINAL_REPORT',

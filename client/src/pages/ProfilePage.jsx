@@ -17,6 +17,56 @@ import { toastSuccess, toastError } from '../components/ui/Toast';
  * editing the display fields (firstName / lastName / phone). Roles and
  * assignment context are read-only. Authorization fields are never edited here.
  */
+
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Could not read this image. Only JPEG, PNG or WebP photos are supported.'));
+    };
+    img.src = url;
+  });
+}
+
+async function preparePhotoFile(file) {
+  if (file.size <= PHOTO_MAX_BYTES && ALLOWED_PHOTO_TYPES.includes(file.type)) {
+    return file;
+  }
+  const img = await readImage(file);
+  const MAX_EDGE = 1280;
+  const scale = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+  const width = Math.max(1, Math.round(img.naturalWidth * scale));
+  const height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+  const attempts = [
+    { type: file.type === 'image/png' ? 'image/png' : 'image/jpeg', quality: 0.9 },
+    { type: 'image/jpeg', quality: 0.85 },
+    { type: 'image/jpeg', quality: 0.6 },
+  ];
+  for (const attempt of attempts) {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, attempt.type, attempt.quality));
+    if (blob && blob.size <= PHOTO_MAX_BYTES) {
+      return new File([blob], `${baseName}.${attempt.type === 'image/png' ? 'png' : 'jpg'}`, { type: blob.type });
+    }
+  }
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.5));
+  if (!blob) throw new Error('Could not prepare the photo. Please try a smaller image.');
+  return new File([blob], `${baseName}.jpg`, { type: blob.type });
+}
+
 export default function ProfilePage() {
   const navigate = useNavigate();
   const authUser = useAuthStore((s) => s.user);
@@ -103,7 +153,7 @@ export default function ProfilePage() {
     if (!file) return;
     setUploading(true);
     try {
-      const data = await uploadProfilePhoto(file);
+      const data = await uploadProfilePhoto(await preparePhotoFile(file));
       setProfile((p) => (p ? { ...p, photoUrl: data.photoUrl } : p));
       setUserPhoto(data.photoUrl);
       toastSuccess('Profile photo updated');

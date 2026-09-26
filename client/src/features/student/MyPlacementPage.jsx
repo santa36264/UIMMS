@@ -17,7 +17,9 @@ import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
 
-const UPLOAD_TYPES = ['ACCEPTANCE_LETTER', 'HOST_AGREEMENT', 'LOGBOOK', 'FINAL_REPORT', 'COMPANY_EVALUATION', 'CLEARANCE_FORM', 'OTHER'];
+// ACCEPTANCE_LETTER is intentionally excluded: it has a dedicated review
+// lifecycle and must be submitted from the Acceptance tab.
+const UPLOAD_TYPES = ['HOST_AGREEMENT', 'LOGBOOK', 'FINAL_REPORT', 'COMPANY_EVALUATION', 'CLEARANCE_FORM', 'OTHER'];
 
 function Stat({ label, value }) {
   return (

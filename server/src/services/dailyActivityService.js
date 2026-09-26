@@ -87,7 +87,6 @@ export async function listActivities(user, query) {
     departmentId,    // NEW: Department filter
     organizationId,  // NEW: Organization filter
     season,          // NEW: Season filter
-    isOverdue,       // NEW: Overdue filter
     page, 
     limit, 
     sortBy, 
@@ -136,11 +135,6 @@ export async function listActivities(user, query) {
     };
   }
 
-  // NEW: Overdue filter
-  if (isOverdue === 'true' || isOverdue === true) {
-    where.isOverdue = true;
-  }
-
   // Scope based on caller role
   if (user.roles.includes('STUDENT')) {
     const sp = await getStudentProfileForUser(user.id);
@@ -182,8 +176,6 @@ export async function listActivities(user, query) {
       take: limit,
     }),
   ]);
-
-  console.log('[dailyActivityService] listActivities query:', JSON.stringify({ where, userRole: user.roles, total, itemsCount: items.length }));
 
   return { items, meta: getPaginationMeta(total, page, limit) };
 }

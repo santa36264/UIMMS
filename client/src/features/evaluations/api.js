@@ -26,9 +26,10 @@ export function updateEvaluation(id, payload) {
 }
 
 export function submitEvaluation(id, comments) {
-  return api
-    .post(`/evaluations/${id}/submit`, comments ? { comments } : {})
-    .then((body) => body.data);
+  // The server schema types `comments` as a string; only forward a real string
+  // so an object/empty-object argument can never produce a 422.
+  const payload = typeof comments === 'string' && comments.trim() ? { comments: comments.trim() } : {};
+  return api.post(`/evaluations/${id}/submit`, payload).then((body) => body.data);
 }
 
 export function reviewEvaluation(id) {

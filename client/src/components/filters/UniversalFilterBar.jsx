@@ -28,8 +28,8 @@ export default function UniversalFilterBar({
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   // Check if viewing archived data
-  const isViewingArchived = filters.academicYear !== 'current' && filters.academicYear !== '';
-  const isViewingAllData = filters.period === 'all';
+  const isViewingArchived = showAcademicYearFilter && filters.academicYear && filters.academicYear !== 'current';
+  const isViewingAllData = showPeriodFilter && filters.period === 'all';
 
   // Get current active period
   const currentPeriod = periods.find(p => p.isActive);
@@ -245,7 +245,7 @@ export default function UniversalFilterBar({
         <div className="flex gap-2 mt-3 flex-wrap items-center">
           <span className="text-sm text-slate-600">Active filters:</span>
           
-          {filters.period && filters.period !== 'current' && (
+          {showPeriodFilter && filters.period && filters.period !== 'current' && (
             <Badge onRemove={() => clearFilter('period')}>
               Period: {periods.find(p => p.id === filters.period)?.periodLabel || filters.period}
             </Badge>
@@ -257,7 +257,7 @@ export default function UniversalFilterBar({
             </Badge>
           )}
           
-          {filters.season && (
+          {showSeasonFilter && filters.season && (
             <Badge onRemove={() => clearFilter('season')}>
               Season: {filters.season}
             </Badge>

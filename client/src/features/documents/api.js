@@ -37,8 +37,8 @@ export function reviewDocument(id, payload) {
 
 /** Fetch a document's file through the authenticated client and save it locally. */
 export async function downloadDocumentFile(id, fileName) {
-  const response = await api.get(`/documents/${id}/file`, { responseType: 'blob' });
-  const url = URL.createObjectURL(response.data);
+  const blob = await api.get(`/documents/${id}/file`, { responseType: 'blob' });
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName || `document-${id}`;

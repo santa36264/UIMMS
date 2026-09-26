@@ -81,7 +81,12 @@ export async function uploadDocument({ user, placementId, file, payload, req }) 
     throw new AppError('A file is required', { status: 400, code: 'VALIDATION' });
   }
   if (!uploadableDocumentTypes.has(payload.type)) {
-    throw new AppError('Document type not allowed for upload', { status: 422, code: 'VALIDATION' });
+    throw new AppError(
+      payload.type === 'ACCEPTANCE_LETTER'
+        ? 'Acceptance letters must be submitted from the Acceptance tab (POST /placements/:id/acceptance)'
+        : 'Document type not allowed for upload',
+      { status: 422, code: 'VALIDATION' }
+    );
   }
   if (!storageProvider.isAllowedMimeType(file.mimetype)) {
     throw new AppError('Unsupported file type', { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' });

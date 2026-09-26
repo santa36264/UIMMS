@@ -17,10 +17,10 @@ export function getSupportLetterDownloadUrl(placementId) {
  * (keeps the token out of the URL).
  */
 export async function downloadSupportLetter(placementId) {
-  const response = await api.get(`/placements/${placementId}/support-letter/download`, {
+  const blob = await api.get(`/placements/${placementId}/support-letter/download`, {
     responseType: 'blob',
   });
-  const url = URL.createObjectURL(response.data);
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = `support-letter-${placementId}.pdf`;

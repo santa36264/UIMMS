@@ -27,6 +27,7 @@ import {
   calculateFinalResult,
 } from '../finalResults/api';
 import { getMySupervisor } from '../supervisorAssignments/api';
+import { downloadDocumentFile } from '../documents/api';
 import { useAuthStore } from '../../stores/authStore';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
@@ -56,6 +57,7 @@ export default function PlacementDetailPage() {
   const user = useAuthStore((s) => s.user);
   const roles = user?.roles || [];
   const isManager = roles.some((r) => ['COORDINATOR', 'HOD'].includes(r));
+  const isCoordinator = roles.includes('COORDINATOR');
   const isStudent = roles.includes('STUDENT');
 
   const [placement, setPlacement] = useState(null);
@@ -130,7 +132,7 @@ export default function PlacementDetailPage() {
         <LetterTab placement={placement} letter={letter} isManager={isManager} onUpdated={loadBase} />
       )}
       {tab === 'acceptance' && (
-        <AcceptanceTab placement={placement} acceptance={acceptance} isManager={isManager} user={user} onUpdated={loadBase} />
+        <AcceptanceTab placement={placement} acceptance={acceptance} isManager={isManager} isCoordinator={isCoordinator} user={user} onUpdated={loadBase} />
       )}
       {tab === 'progress' && <ProgressTab placementId={placement.id} />}
       {tab === 'supervisor' && <SupervisorTab placementId={placement.id} onUpdated={loadBase} />}
@@ -397,7 +399,7 @@ function LetterTab({ placement, letter, isManager, onUpdated }) {
 
 const STEP_LABELS = ['Upload', 'Confirm'];
 
-function AcceptanceTab({ placement, acceptance, isManager, user, onUpdated }) {
+function AcceptanceTab({ placement, acceptance, isManager, isCoordinator, user, onUpdated }) {
   const [file, setFile] = useState(null);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -412,21 +414,17 @@ function AcceptanceTab({ placement, acceptance, isManager, user, onUpdated }) {
   const placementStatus = acceptance.placementStatus;
   const canSubmit = isManager ? false : acceptance.canSubmit;
   const canResubmit = isManager ? false : acceptance.canResubmit;
-
-  const uploadPayload = (f) => ({
-    fileName: f?.name || 'acceptance.pdf',
-    mimeType: f?.type || 'application/pdf',
-    fileSize: f?.size || 0,
-  });
+  // Acceptance review/verify requires the placement to be awaiting acceptance.
+  const canManageAcceptance = placementStatus === 'LETTER_GENERATED';
 
   const doSubmit = async (resubmit) => {
+    if (!file) return;
     setBusy(true);
     try {
-      const payload = uploadPayload(file);
       if (resubmit) {
-        await resubmitAcceptance(placement.id, payload);
+        await resubmitAcceptance(placement.id, file);
       } else {
-        await submitAcceptance(placement.id, payload);
+        await submitAcceptance(placement.id, file);
       }
       toastSuccess('Acceptance document submitted');
       setStep(0);
@@ -436,6 +434,17 @@ function AcceptanceTab({ placement, acceptance, isManager, user, onUpdated }) {
       toastError(getErrorMessage(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const downloadSubmitted = async () => {
+    setBusy('download');
+    try {
+      await downloadDocumentFile(acceptance.document.id, acceptance.document.fileName);
+    } catch (err) {
+      toastError(getErrorMessage(err));
+    } finally {
+      setBusy('');
     }
   };
 
@@ -487,7 +496,7 @@ function AcceptanceTab({ placement, acceptance, isManager, user, onUpdated }) {
                   accept="application/pdf,.pdf"
                 />
                 <p className="mt-2 text-xs text-slate-400">
-                  The backend stores file metadata (name/type/size) for now; the review workflow references it by placement.
+                  The acceptance document is uploaded and stored securely; the coordinator or HOD reviews it before acceptance.
                 </p>
               </div>
             )}
@@ -496,7 +505,7 @@ function AcceptanceTab({ placement, acceptance, isManager, user, onUpdated }) {
                 <p className="text-sm text-slate-700">
                   Submitting <strong>{file?.name || 'acceptance.pdf'}</strong> ({formatBytes(file?.size || 0)})
                 </p>
-                <p className="mt-1 text-xs text-slate-500">Review: coordinator verifies the letter.</p>
+                <p className="mt-1 text-xs text-slate-500">Review: the coordinator or HOD reviews the letter.</p>
               </div>
             )}
             <div className="mt-4 flex gap-2">
@@ -521,14 +530,33 @@ function AcceptanceTab({ placement, acceptance, isManager, user, onUpdated }) {
 
       {isManager && ['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED'].includes(status) && (
         <Card>
-          <CardHeader title="Coordinator review" />
+          <CardHeader title="Acceptance review" subtitle="Review the submitted acceptance document, then verify or reject it." />
           <CardBody className="flex flex-wrap gap-2">
-            {status === 'SUBMITTED' && (
+            {acceptance.document && (
+              <div className="w-full rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm text-slate-700">
+                    <strong>{acceptance.document.fileName}</strong>{' '}
+                    <span className="text-xs text-slate-400">
+                      ({formatBytes(acceptance.document.fileSize || 0)}
+                      {acceptance.document.uploadedAt ? ` · submitted ${formatDateTime(acceptance.document.uploadedAt)}` : ''})
+                    </span>
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={downloadSubmitted} loading={busy === 'download'}>
+                    Download
+                  </Button>
+                </div>
+                {acceptance.document.uploadedBy && (
+                  <p className="mt-1 text-xs text-slate-500">Submitted by {fullName(acceptance.document.uploadedBy)}</p>
+                )}
+              </div>
+            )}
+            {status === 'SUBMITTED' && canManageAcceptance && (
               <Button onClick={() => coordinatorAction('review', reviewAcceptance, 'Acceptance moved under review')} loading={busy === 'review'}>
                 Start review
               </Button>
             )}
-            {status === 'UNDER_REVIEW' && (
+            {status === 'UNDER_REVIEW' && canManageAcceptance && (
               <>
                 <Button variant="danger" onClick={() => setRejectOpen(true)} disabled={!!busy}>
                   Reject
@@ -538,10 +566,21 @@ function AcceptanceTab({ placement, acceptance, isManager, user, onUpdated }) {
                 </Button>
               </>
             )}
-            {status === 'ACCEPTED' && placementStatus === 'COMPANY_ACCEPTED' && (
+            {['SUBMITTED', 'UNDER_REVIEW'].includes(status) && !canManageAcceptance && (
+              <p className="w-full text-xs text-slate-500">
+                This acceptance cannot be reviewed while the placement is <strong>{placementStatus}</strong>.
+                Acceptance is only reviewable while the placement is in LETTER_GENERATED.
+              </p>
+            )}
+            {status === 'ACCEPTED' && placementStatus === 'COMPANY_ACCEPTED' && isCoordinator && (
               <Button variant="success" onClick={() => coordinatorAction('activate', activatePlacement, 'Placement activated')} loading={busy === 'activate'}>
                 Activate placement
               </Button>
+            )}
+            {status === 'ACCEPTED' && placementStatus === 'COMPANY_ACCEPTED' && !isCoordinator && (
+              <p className="w-full text-xs text-slate-500">
+                Acceptance verified. Placement activation is performed by the Internship Coordinator.
+              </p>
             )}
           </CardBody>
         </Card>

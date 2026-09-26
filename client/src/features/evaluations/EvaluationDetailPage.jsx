@@ -110,7 +110,7 @@ export default function EvaluationDetailPage() {
     setSubmitting(true);
     try {
       if (confirm === 'submit') {
-        await submitEvaluation(evaluation.id, {});
+        await submitEvaluation(evaluation.id);
         toastSuccess('Evaluation submitted');
       } else if (confirm === 'review') {
         await reviewEvaluation(evaluation.id);

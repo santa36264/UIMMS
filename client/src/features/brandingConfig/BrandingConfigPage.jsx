@@ -19,6 +19,12 @@ const EMPTY = {
   website: '', referencePrefix: 'KIOT/UIL', referenceStartNumber: '1', isActive: true,
 };
 
+function normalizeWebsite(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return undefined;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+}
+
 export default function BrandingConfigPage() {
   const [configs, setConfigs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +59,7 @@ export default function BrandingConfigPage() {
         address:        form.address.trim()  || undefined,
         phone:          form.phone.trim()    || undefined,
         email:          form.email.trim()    || undefined,
-        website:        form.website.trim()  || undefined,
+        website: normalizeWebsite(form.website),
         referencePrefix: form.referencePrefix.trim() || undefined,
         referenceStartNumber: form.referenceStartNumber ? Number(form.referenceStartNumber) : undefined,
         isActive: form.isActive,

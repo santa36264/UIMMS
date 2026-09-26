@@ -17,6 +17,10 @@ export default function PlacementsPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const isManager = user?.roles?.some((r) => ['COORDINATOR', 'HOD'].includes(r));
+  const isCompanySupervisor = user?.roles?.includes('COMPANY_SUPERVISOR');
+  // Managers and company supervisors both supervise specific students, so the
+  // student identity and their department are meaningful for them.
+  const showStudent = isManager || isCompanySupervisor;
 
   const { data, meta, loading, error, params, setPage, setFilter, refresh } = usePagedList(
     (p) => listPlacements(p),
@@ -72,8 +76,9 @@ export default function PlacementsPage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    {isManager && <th className="px-2 py-2 font-medium">Student</th>}
+                    {showStudent && <th className="px-2 py-2 font-medium">Student</th>}
                     <th className="px-2 py-2 font-medium">Organization</th>
+                    {showStudent && <th className="px-2 py-2 font-medium">Department</th>}
                     <th className="px-2 py-2 font-medium">Start</th>
                     <th className="px-2 py-2 font-medium">Expected end</th>
                     <th className="px-2 py-2 font-medium">Source</th>
@@ -88,7 +93,7 @@ export default function PlacementsPage() {
                       className="cursor-pointer hover:bg-slate-50"
                       onClick={() => navigate(`/placements/${p.id}`)}
                     >
-                      {isManager && (
+                      {showStudent && (
                         <td className="px-2 py-2.5">
                           <p className="font-medium text-slate-800">
                             {p.student?.user
@@ -101,6 +106,9 @@ export default function PlacementsPage() {
                       <td className="px-2 py-2.5 font-medium text-slate-800">
                         {p.organization?.name || p.organizationId?.slice(0, 8) + '…'}
                       </td>
+                      {showStudent && (
+                        <td className="px-2 py-2.5 text-slate-600">{p.department?.name || '—'}</td>
+                      )}
                       <td className="px-2 py-2.5 text-slate-600">{formatDate(p.startDate)}</td>
                       <td className="px-2 py-2.5 text-slate-600">{formatDate(p.expectedEndDate)}</td>
                       <td className="px-2 py-2.5 text-slate-600">{p.placementSource || '—'}</td>

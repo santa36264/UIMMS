@@ -3,6 +3,8 @@ import * as acceptanceController from '../../controllers/acceptanceController.js
 import { validate } from '../../middleware/validate.js';
 import { authenticateRequest } from '../../middleware/authenticate.js';
 import { requireRole } from '../../middleware/authorize.js';
+import { uploadLimiter } from '../../middleware/rateLimiter.js';
+import { uploadDocumentFile } from '../../utils/storageProvider.js';
 import {
   placementIdParamsSchema,
   submitAcceptanceSchema,
@@ -22,15 +24,15 @@ import {
  * Student / Company Supervisor:
  *   GET    /placements/:id/acceptance/status       AUTHENTICATED (placement-scoped)
  *   GET    /placements/:id/acceptance              AUTHENTICATED (placement-scoped)
- *   POST   /placements/:id/acceptance              STUDENT, COMPANY_SUPERVISOR (own)
- *   POST   /placements/:id/acceptance/resubmit     STUDENT, COMPANY_SUPERVISOR (after rejection)
+ *   POST   /placements/:id/acceptance              STUDENT, COMPANY_SUPERVISOR (own; multipart file)
+ *   POST   /placements/:id/acceptance/resubmit     STUDENT, COMPANY_SUPERVISOR (after rejection; multipart file)
  *
- * Coordinator:
+ * Coordinator / HOD (HOD department-scoped):
  *   GET    /placements/acceptance-submissions      COORDINATOR (list all)
- *   GET    /placements/:id/acceptance/detail       COORDINATOR (full detail)
- *   POST   /placements/:id/acceptance/review       COORDINATOR
- *   POST   /placements/:id/acceptance/verify       COORDINATOR
- *   POST   /placements/:id/acceptance/reject       COORDINATOR
+ *   GET    /placements/:id/acceptance/detail       COORDINATOR, HOD (full detail)
+ *   POST   /placements/:id/acceptance/review       COORDINATOR, HOD
+ *   POST   /placements/:id/acceptance/verify       COORDINATOR, HOD
+ *   POST   /placements/:id/acceptance/reject       COORDINATOR, HOD
  *   POST   /placements/:id/acceptance/activate     COORDINATOR (only)
  */
 
@@ -64,10 +66,10 @@ acceptancePlacementRouter.get(
   acceptanceController.getStatus
 );
 
-// ── Coordinator: full detail view ──
+// ── Coordinator / HOD (dept-scoped): full detail view ──
 acceptancePlacementRouter.get(
   '/detail',
-  requireRole('COORDINATOR'),
+  requireRole('COORDINATOR', 'HOD'),
   validate(placementIdParamsSchema, 'params'),
   acceptanceController.getDetail
 );
@@ -79,46 +81,50 @@ acceptancePlacementRouter.get(
   acceptanceController.get
 );
 
-// ── Student / Company Supervisor: submit acceptance ──
+// ── Student / Company Supervisor: submit acceptance (multipart file) ──
 acceptancePlacementRouter.post(
   '/',
   requireRole('STUDENT', 'COMPANY_SUPERVISOR'),
   validate(placementIdParamsSchema, 'params'),
+  uploadLimiter,
+  uploadDocumentFile('file'),
   validate(submitAcceptanceSchema),
   acceptanceController.submit
 );
 
-// ── Student / Company Supervisor: resubmit after rejection ──
+// ── Student / Company Supervisor: resubmit after rejection (multipart file) ──
 acceptancePlacementRouter.post(
   '/resubmit',
   requireRole('STUDENT', 'COMPANY_SUPERVISOR'),
   validate(placementIdParamsSchema, 'params'),
+  uploadLimiter,
+  uploadDocumentFile('file'),
   validate(resubmitAcceptanceSchema),
   acceptanceController.resubmit
 );
 
-// ── Coordinator: start review ──
+// ── Coordinator / HOD (dept-scoped): start review ──
 acceptancePlacementRouter.post(
   '/review',
-  requireRole('COORDINATOR'),
+  requireRole('COORDINATOR', 'HOD'),
   validate(placementIdParamsSchema, 'params'),
   validate(emptyBodySchema),
   acceptanceController.review
 );
 
-// ── Coordinator: reject acceptance ──
+// ── Coordinator / HOD (dept-scoped): reject acceptance ──
 acceptancePlacementRouter.post(
   '/reject',
-  requireRole('COORDINATOR'),
+  requireRole('COORDINATOR', 'HOD'),
   validate(placementIdParamsSchema, 'params'),
   validate(rejectAcceptanceSchema),
   acceptanceController.reject
 );
 
-// ── Coordinator: verify acceptance ──
+// ── Coordinator / HOD (dept-scoped): verify acceptance ──
 acceptancePlacementRouter.post(
   '/verify',
-  requireRole('COORDINATOR'),
+  requireRole('COORDINATOR', 'HOD'),
   validate(placementIdParamsSchema, 'params'),
   validate(emptyBodySchema),
   acceptanceController.verify

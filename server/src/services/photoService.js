@@ -74,6 +74,7 @@ export async function servePhotoFile(filename, _req, res) {
   const filePath = path.join(env.PHOTO_DIR, filename);
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.setHeader('Content-Disposition', 'inline');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   return res.sendFile(filePath);
 }
 

@@ -1,5 +1,7 @@
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
+import * as storageProvider from '../utils/storageProvider.js';
+import { assertHodDepartmentScope } from './stage12Scopes.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
 import { initClearance } from './clearanceService.js';
 import {
@@ -14,9 +16,10 @@ import {
  *
  * Workflow:
  *   1. Placement must be in LETTER_GENERATED status (support letter issued).
- *   2. Student/company-supervisor uploads acceptance document (DocumentType.ACCEPTANCE_LETTER).
- *   3. Coordinator reviews the submission.
- *   4. Coordinator verifies (accepts) or rejects the acceptance.
+ *   2. Student/company-supervisor uploads the acceptance document file
+ *      (multipart; stored server-side as DocumentType.ACCEPTANCE_LETTER).
+ *   3. Coordinator or HOD (own department) reviews the submission.
+ *   4. Coordinator or HOD verifies (accepts) or rejects the acceptance.
  *   5. On verify: Placement -> COMPANY_ACCEPTED (PlacementStatusHistory created).
  *   6. Coordinator activates: Placement -> ACTIVE (controlled transition; HOD excluded).
  *
@@ -89,6 +92,17 @@ const PLACEMENT_SELECT = {
 
 function isManager(user) {
   return user.roles.some((r) => r === 'COORDINATOR' || r === 'HOD');
+}
+
+/**
+ * Enforce HOD department scope for acceptance management operations.
+ * Coordinators are unconstrained; HODs may only manage placements in their
+ * own department (consistent with resolvePlacementAccess elsewhere).
+ */
+async function assertHodScope(user, placement) {
+  if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
+    await assertHodDepartmentScope(user, placement.departmentId);
+  }
 }
 
 async function getStudentProfile(userId) {
@@ -284,19 +298,37 @@ export async function submitAcceptance(placementId, payload, user, req) {
     );
   }
 
-  const doc = await prisma.document.create({
-    data: {
-      placementId,
-      type: 'ACCEPTANCE_LETTER',
-      fileName: payload.fileName,
-      filePath: 'pending-upload',   // always server-set; never taken from client
-      mimeType: payload.mimeType,
-      fileSize: payload.fileSize || 0,
-      uploadedByUserId: user.id,
-      status: 'UPLOADED',
-    },
-    select: ACCEPTANCE_DOCUMENT_SELECT,
-  });
+  // The submitted file is the authoritative document (ADR-SEC-09).
+  const file = req?.file;
+  if (!file) {
+    throw new AppError('Acceptance document file is required', { status: 400, code: 'VALIDATION_ERROR' });
+  }
+  if (!storageProvider.isAllowedMimeType(file.mimetype) || !storageProvider.verifyFileSignature(file.path, file.mimetype)) {
+    storageProvider.removeStoredFile(file.path);
+    throw new AppError('Invalid or corrupted file upload', { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' });
+  }
+
+  const docData = {
+    placementId,
+    type: 'ACCEPTANCE_LETTER',
+    fileName: payload.fileName || file.originalname || 'acceptance.pdf',
+    filePath: file.path,          // always server-set from the stored file; never taken from client
+    mimeType: file.mimetype,
+    fileSize: file.size,
+    uploadedByUserId: user.id,
+    status: 'UPLOADED',
+  };
+
+  let doc;
+  try {
+    doc = await prisma.document.create({
+      data: docData,
+      select: ACCEPTANCE_DOCUMENT_SELECT,
+    });
+  } catch (err) {
+    storageProvider.removeStoredFile(file.path);
+    throw err;
+  }
 
   await writeAuditLog({
     userId: user.id,
@@ -306,7 +338,7 @@ export async function submitAcceptance(placementId, payload, user, req) {
     newValue: {
       placementId,
       actorType,
-      fileName: payload.fileName,
+      fileName: docData.fileName,
       status: 'UPLOADED',
     },
     ipAddress: req?.ip,
@@ -354,20 +386,41 @@ export async function resubmitAcceptance(placementId, payload, user, req) {
     );
   }
 
-  const doc = await prisma.document.update({
-    where: { id: existing.id },
-    data: {
-      fileName: payload.fileName,
-      filePath: 'pending-upload',   // always server-set; never taken from client
-      mimeType: payload.mimeType,
-      fileSize: payload.fileSize || 0,
-      status: 'UPLOADED',
-      rejectionReason: null,
-      verifiedByUserId: null,
-      verifiedAt: null,
-    },
-    select: ACCEPTANCE_DOCUMENT_SELECT,
-  });
+  // The resubmitted file is the authoritative document (ADR-SEC-09).
+  const file = req?.file;
+  if (!file) {
+    throw new AppError('Acceptance document file is required', { status: 400, code: 'VALIDATION_ERROR' });
+  }
+  if (!storageProvider.isAllowedMimeType(file.mimetype) || !storageProvider.verifyFileSignature(file.path, file.mimetype)) {
+    storageProvider.removeStoredFile(file.path);
+    throw new AppError('Invalid or corrupted file upload', { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' });
+  }
+
+  const updateData = {
+    fileName: payload.fileName || file.originalname || existing.fileName || 'acceptance.pdf',
+    filePath: file.path,          // always server-set from the stored file; never taken from client
+    mimeType: file.mimetype,
+    fileSize: file.size,
+    status: 'UPLOADED',
+    rejectionReason: null,
+    verifiedByUserId: null,
+    verifiedAt: null,
+  };
+
+  let doc;
+  try {
+    doc = await prisma.document.update({
+      where: { id: existing.id },
+      data: updateData,
+      select: ACCEPTANCE_DOCUMENT_SELECT,
+    });
+  } catch (err) {
+    storageProvider.removeStoredFile(file.path);
+    throw err;
+  }
+
+  // Best-effort cleanup of the previously rejected file.
+  storageProvider.removeStoredFile(existing.filePath);
 
   await writeAuditLog({
     userId: user.id,
@@ -488,6 +541,7 @@ export async function getAcceptanceDetail(placementId, user) {
   }
 
   const placement = await assertPlacement(placementId);
+  await assertHodScope(user, placement);
   const doc = await getLatestAcceptanceDocument(placementId);
 
   return {
@@ -516,6 +570,7 @@ export async function reviewAcceptance(placementId, user, req) {
   }
 
   const placement = await assertPlacement(placementId);
+  await assertHodScope(user, placement);
 
   if (placement.status !== 'LETTER_GENERATED') {
     throw new AppError(
@@ -572,6 +627,7 @@ export async function rejectAcceptance(placementId, rejectionReason, user, req) 
   }
 
   const placement = await assertPlacement(placementId);
+  await assertHodScope(user, placement);
 
   const doc = await getLatestAcceptanceDocument(placementId);
   if (!doc) {
@@ -624,6 +680,7 @@ export async function verifyAcceptance(placementId, user, req) {
   }
 
   const placement = await assertPlacement(placementId);
+  await assertHodScope(user, placement);
 
   if (placement.status !== 'LETTER_GENERATED') {
     throw new AppError(
@@ -713,7 +770,10 @@ export async function activatePlacement(placementId, user, req) {
   const prisma = getPrisma();
 
   if (!user.roles.includes('COORDINATOR')) {
-    throw new AppError('Access denied', { status: 403, code: 'FORBIDDEN' });
+    throw new AppError('Access denied: only the Internship Coordinator can activate a placement', {
+      status: 403,
+      code: 'FORBIDDEN',
+    });
   }
 
   const placement = await assertPlacement(placementId);
@@ -791,6 +851,23 @@ export async function getAcceptanceStatus(placementId, user) {
     canSubmit: placement.status === 'LETTER_GENERATED' && (!doc || doc.status === 'REJECTED'),
     canResubmit: doc?.status === 'REJECTED' && placement.status !== 'COMPANY_ACCEPTED' && placement.status !== 'ACTIVE',
     rejectionReason: doc?.status === 'REJECTED' ? doc.rejectionReason : null,
+    document: doc
+      ? {
+          id: doc.id,
+          fileName: doc.fileName,
+          mimeType: doc.mimeType,
+          fileSize: doc.fileSize,
+          status: doc.status,
+          uploadedAt: doc.uploadedAt,
+          uploadedBy: doc.uploadedBy
+            ? { id: doc.uploadedBy.id, firstName: doc.uploadedBy.firstName, lastName: doc.uploadedBy.lastName }
+            : null,
+          verifiedAt: doc.verifiedAt,
+          verifiedBy: doc.verifiedBy
+            ? { id: doc.verifiedBy.id, firstName: doc.verifiedBy.firstName, lastName: doc.verifiedBy.lastName }
+            : null,
+        }
+      : null,
   };
 }
 

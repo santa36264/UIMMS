@@ -190,7 +190,7 @@ export default function DashboardPage() {
           hint: 'Weekly reports returned for correction.',
           count: attention.attention?.returnedReports?.count || 0,
           tone: 'text-red-700',
-          to: '/weekly-reports?status=RETURNED',
+          to: '/weekly-reports',
         },
       ]
     : [];

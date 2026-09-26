@@ -1,112 +1,72 @@
 import { useEffect, useState } from 'react';
-import { getDailyActivities, approveActivity, returnActivity } from './api';
+import { useSearchParams } from 'react-router-dom';
+import { listActivities, approveActivity, returnActivity } from './api';
 import { useAuthStore } from '../../stores/authStore';
-import useUniversalFilters from '../../hooks/useUniversalFilters';
-import UniversalFilterBar from '../../components/filters/UniversalFilterBar';
-import { getFilterOptions } from '../../services/periodService';
-import PageHeader from '../../components/ui/PageHeader';
+import usePagedList from '../../hooks/usePagedList';
 import Card, { CardBody } from '../../components/ui/Card';
-import { CenterSpinner } from '../../components/ui/Spinner';
+import PageHeader from '../../components/ui/PageHeader';
+import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
+import { SkeletonRow } from '../../components/ui/Skeleton';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Select, Textarea } from '../../components/ui/Form';
-import { getErrorMessage } from '../../services/api';
 import { formatDate } from '../../utils/format';
+import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
 
+// Mirrors the DailyActivityStatus enum. Note there is no RETURNED state:
+// the server "returns" an activity by moving it back to DRAFT.
+const STATUS_OPTIONS = ['DRAFT', 'SUBMITTED', 'REVIEWED', 'APPROVED', 'REJECTED'];
+
+// Roles the server authorises for approve/return (academic supervisor is read-only).
+const REVIEW_ROLES = ['COMPANY_SUPERVISOR', 'COORDINATOR', 'HOD'];
+const REVIEWABLE_STATUSES = ['SUBMITTED', 'REVIEWED'];
+
 /**
- * Read-only view of daily activities for supervisors/managers.
- * Shows activities filtered by their scope (organization, department, or assignments).
+ * Read-only daily activity logbook for supervisors/managers, scoped server-side
+ * by organization (company supervisor), approved assignments (academic
+ * supervisor) or department (HOD). Layout mirrors the weekly and monthly
+ * report pages: filter row, table, paginated, with the full entry in a
+ * View dialog.
  */
 export default function DailyActivitiesPage() {
   const user = useAuthStore((s) => s.user);
-  
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [returnTarget, setReturnTarget] = useState(null);
-  const [returnReason, setReturnReason] = useState('');
-  
-  // Filter options (periods, academic years, departments)
-  const [filterOptions, setFilterOptions] = useState({
-    periods: [],
-    academicYears: [],
-    departments: []
-  });
+  const [searchParams] = useSearchParams();
 
-  // Universal filters with smart defaults
-  const {
-    filters,
-    setFilter,
-    clearFilter,
-    resetFilters,
-    hasActiveFilters,
-    applyQuickFilter
-  } = useUniversalFilters({
-    defaultFilters: {
-      status: 'SUBMITTED', // Default to submitted for supervisors
-      period: 'current', // Always default to current period
-      placementStatus: 'active'
-    },
-    enableDepartmentFilter: true
-  });
+  const { data, meta, loading, error, params, setPage, setFilter, refresh } = usePagedList(
+    (p) => listActivities(p),
+    { defaultParams: { limit: 10 } }
+  );
 
-  const canReview = user?.roles?.some(r => ['COMPANY_SUPERVISOR', 'COORDINATOR', 'HOD'].includes(r));
-
-  // Load filter options on mount
+  // Honour a status from the URL so dashboard/notification cards can deep-link
+  // into a pre-filtered list.
   useEffect(() => {
-    getFilterOptions().then(setFilterOptions);
+    const status = searchParams.get('status');
+    if (status) setFilter({ status });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load activities when filters change
-  useEffect(() => {
-    loadActivities();
-  }, [filters]);
+  const [detailTarget, setDetailTarget] = useState(null);
+  const [returnTarget, setReturnTarget] = useState(null);
+  const [returnReason, setReturnReason] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  async function loadActivities() {
-    setLoading(true);
-    setError('');
-    try {
-      // Build API params from filters
-      const params = {};
-      
-      // Period filter (most important)
-      if (filters.period && filters.period !== 'current') {
-        params.periodId = filters.period;
-      }
-      // Note: 'current' is handled by backend as default
-      
-      if (filters.department) params.departmentId = filters.department;
-      if (filters.status) params.status = filters.status;
-      if (filters.season) params.season = filters.season;
-      if (filters.organization) params.organizationId = filters.organization;
-      if (filters.weekNumber) params.weekNumber = filters.weekNumber;
-      if (filters.dateFrom) params.dateFrom = filters.dateFrom;
-      if (filters.dateTo) params.dateTo = filters.dateTo;
-      if (filters.showOverdue) params.isOverdue = true;
-      if (filters.placementId) params.placementId = filters.placementId;
-      
-      const result = await getDailyActivities(params);
-      setData(result || []);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }
+  const canReview = user?.roles?.some((r) => REVIEW_ROLES.includes(r));
+  const isCompanySupervisor = user?.roles?.includes('COMPANY_SUPERVISOR');
+  const isAcademicSupervisor = user?.roles?.includes('ACADEMIC_SUPERVISOR');
 
-  const title = user?.roles.includes('COMPANY_SUPERVISOR')
+  const title = isCompanySupervisor
     ? 'Student Daily Activities'
-    : user?.roles.includes('ACADEMIC_SUPERVISOR')
+    : isAcademicSupervisor
     ? 'Daily Activities - My Students'
     : 'Daily Activities';
 
-  const description = user?.roles.includes('COMPANY_SUPERVISOR')
-    ? 'View daily activity logs from your organization\'s students.'
-    : user?.roles.includes('ACADEMIC_SUPERVISOR')
+  const subtitle = isCompanySupervisor
+    ? "View daily activity logs from your organization's students."
+    : isAcademicSupervisor
     ? 'View daily activity logs from students you supervise.'
     : 'View daily activity logs from students.';
 
@@ -115,7 +75,8 @@ export default function DailyActivitiesPage() {
     try {
       await approveActivity(activity.id);
       toastSuccess('Activity approved');
-      loadActivities();
+      setDetailTarget((cur) => (cur?.id === activity.id ? null : cur));
+      refresh();
     } catch (err) {
       toastError(getErrorMessage(err));
     } finally {
@@ -131,7 +92,8 @@ export default function DailyActivitiesPage() {
       toastSuccess('Activity returned for revision');
       setReturnTarget(null);
       setReturnReason('');
-      loadActivities();
+      setDetailTarget((cur) => (cur?.id === returnTarget.id ? null : cur));
+      refresh();
     } catch (err) {
       toastError(getErrorMessage(err));
     } finally {
@@ -139,180 +101,199 @@ export default function DailyActivitiesPage() {
     }
   };
 
-  if (loading) return <CenterSpinner />;
-  if (error) return <ErrorState message={error} />;
-
-  // Quick filter stats (for buttons)
-  const overdueCount = data.filter(a => a.isOverdue).length;
-  const returnedCount = data.filter(a => a.status === 'RETURNED').length;
-
   return (
-    <div className="space-y-6">
-      <PageHeader title={title} description={description} />
+    <div>
+      <PageHeader title={title} subtitle={subtitle} />
 
-      {/* Universal Filter Bar */}
-      <UniversalFilterBar
-        filters={filters}
-        setFilter={setFilter}
-        clearFilter={clearFilter}
-        resetFilters={resetFilters}
-        hasActiveFilters={hasActiveFilters}
-        periods={filterOptions.periods}
-        academicYears={filterOptions.academicYears}
-        departments={filterOptions.departments}
-        statusOptions={[
-          { value: 'DRAFT', label: 'Draft' },
-          { value: 'SUBMITTED', label: 'Submitted' },
-          { value: 'APPROVED', label: 'Approved' },
-          { value: 'RETURNED', label: 'Returned' }
-        ]}
-        showPeriodFilter={true}
-        showAcademicYearFilter={true}
-        showDepartmentFilter={true}
-        showSeasonFilter={true}
-        loading={loading}
-      >
-        {/* Additional filters specific to daily activities */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <Select
-          label="Week Number"
-          value={filters.weekNumber || ''}
-          onChange={(e) => setFilter('weekNumber', e.target.value)}
-          className="w-32"
+          className="w-40"
+          value={params.status || ''}
+          onChange={(e) => setFilter({ status: e.target.value || undefined })}
         >
-          <option value="">All Weeks</option>
+          <option value="">All statuses</option>
+          {STATUS_OPTIONS.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </Select>
+        <Select
+          className="w-32"
+          value={params.weekNumber || ''}
+          onChange={(e) => setFilter({ weekNumber: e.target.value || undefined })}
+        >
+          <option value="">All weeks</option>
           {[...Array(16)].map((_, i) => (
             <option key={i + 1} value={i + 1}>Week {i + 1}</option>
           ))}
         </Select>
-      </UniversalFilterBar>
+      </div>
 
-      {/* Quick Action Buttons */}
-      {canReview && (
-        <div className="flex gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => applyQuickFilter('overdue')}
-            disabled={loading}
-          >
-            🔴 Overdue ({overdueCount})
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => applyQuickFilter('submitted-today')}
-            disabled={loading}
-          >
-            🆕 Submitted Today
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => applyQuickFilter('returned-not-revised')}
-            disabled={loading}
-          >
-            ⏰ Returned ({returnedCount})
-          </Button>
+      {error && (
+        <div className="mb-4">
+          <ErrorState message={getErrorMessage(error)} onRetry={() => refresh()} />
         </div>
       )}
 
-      {data.length === 0 ? (
-        <EmptyState
-          icon="📖"
-          title="No activities yet"
-          message="No daily activity logs have been submitted by students in your scope."
-        />
-      ) : (
-        <div className="space-y-4">
-          {data.map((activity) => (
-            <Card key={activity.id}>
-              <div className="border-b border-slate-200 px-6 py-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                      <h3 className="text-lg font-semibold text-slate-900">
-                        {formatDate(activity.activityDate)}
-                      </h3>
-                      {activity.weekNumber && (
-                        <span className="text-sm text-slate-500">Week {activity.weekNumber}</span>
-                      )}
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                        activity.status === 'DRAFT' ? 'bg-amber-100 text-amber-800' :
-                        activity.status === 'SUBMITTED' ? 'bg-blue-100 text-blue-800' :
-                        activity.status === 'APPROVED' ? 'bg-green-100 text-green-800' :
-                        activity.status === 'RETURNED' ? 'bg-red-100 text-red-800' :
-                        'bg-slate-100 text-slate-800'
-                      }`}>
-                        {activity.status}
-                      </span>
-                    </div>
-                    <p className="text-sm text-slate-600">
-                      {activity.placement?.student?.user?.firstName}{' '}
-                      {activity.placement?.student?.user?.lastName}
-                      {' - '}
-                      {activity.placement?.student?.studentId}
-                    </p>
-                    <p className="text-sm text-slate-500">
-                      {activity.placement?.organization?.name}
-                    </p>
-                  </div>
-                  {canReview && activity.status === 'SUBMITTED' && (
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={() => doApprove(activity)} loading={busy}>
-                        Approve
-                      </Button>
-                      <Button size="sm" variant="secondary" onClick={() => { setReturnTarget(activity); setReturnReason(''); }}>
-                        Return
-                      </Button>
-                    </div>
-                  )}
-                </div>
+      <Card>
+        <CardBody>
+          {loading ? (
+            <SkeletonRow rows={6} />
+          ) : data.length === 0 ? (
+            <EmptyState
+              title="No daily activities"
+              description="No daily activity logs match the current filters."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
+                    <th className="px-2 py-2">Student</th>
+                    <th className="px-2 py-2">Organization</th>
+                    <th className="px-2 py-2">Date</th>
+                    <th className="px-2 py-2">Week</th>
+                    <th className="px-2 py-2">Status</th>
+                    <th className="px-2 py-2">Submitted</th>
+                    <th className="px-2 py-2" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {data.map((a) => (
+                    <tr key={a.id} className="hover:bg-slate-50/60">
+                      <td className="px-2 py-2.5 font-medium">
+                        {a.placement?.student?.user
+                          ? `${a.placement.student.user.firstName} ${a.placement.student.user.lastName}`
+                          : '—'}
+                        {a.placement?.student?.studentId && (
+                          <span className="ml-1 text-xs font-normal text-slate-400">
+                            {a.placement.student.studentId}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2.5 text-slate-600">{a.placement?.organization?.name || '—'}</td>
+                      <td className="px-2 py-2.5 text-slate-600">{formatDate(a.activityDate)}</td>
+                      <td className="px-2 py-2.5 text-slate-600">{a.weekNumber ?? '—'}</td>
+                      <td className="px-2 py-2.5"><StatusBadge status={a.status} /></td>
+                      <td className="px-2 py-2.5 text-slate-500">
+                        {a.submittedAt ? formatDate(a.submittedAt) : '—'}
+                      </td>
+                      <td className="px-2 py-2.5">
+                        <div className="flex justify-end flex-wrap gap-1">
+                          <Button size="sm" variant="secondary" onClick={() => setDetailTarget(a)}>View</Button>
+                          {canReview && REVIEWABLE_STATUSES.includes(a.status) && (
+                            <>
+                              <Button size="sm" onClick={() => doApprove(a)} loading={busy}>Approve</Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => { setReturnTarget(a); setReturnReason(''); }}
+                              >
+                                Return
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      <Pagination page={meta.page} totalPages={meta.totalPages} total={meta.total} onPageChange={setPage} />
+
+      {detailTarget && (
+        <Modal
+          open
+          onClose={() => setDetailTarget(null)}
+          title={`Daily activity — ${formatDate(detailTarget.activityDate)}`}
+          size="lg"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDetailTarget(null)}>Close</Button>
+              {canReview && REVIEWABLE_STATUSES.includes(detailTarget.status) && (
+                <>
+                  <Button
+                    variant="secondary"
+                    onClick={() => { setReturnTarget(detailTarget); setReturnReason(''); }}
+                  >
+                    Return
+                  </Button>
+                  <Button onClick={() => doApprove(detailTarget)} loading={busy}>Approve</Button>
+                </>
+              )}
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Student</p>
+                <p className="text-sm text-slate-700">
+                  {detailTarget.placement?.student?.user
+                    ? `${detailTarget.placement.student.user.firstName} ${detailTarget.placement.student.user.lastName}`
+                    : '—'}
+                  {detailTarget.placement?.student?.studentId
+                    ? ` (${detailTarget.placement.student.studentId})`
+                    : ''}
+                </p>
               </div>
-              <CardBody>
-                <div className="prose prose-sm max-w-none">
-                  <div className="mb-4">
-                    <h4 className="text-sm font-semibold text-slate-900 mb-2">Activities Performed</h4>
-                    <p className="text-slate-700 whitespace-pre-wrap">{activity.activities}</p>
-                  </div>
-                  
-                  {activity.skillsCompetencies && (
-                    <div className="mb-4">
-                      <h4 className="text-sm font-semibold text-slate-900 mb-2">Skills & Competencies</h4>
-                      <p className="text-slate-700 whitespace-pre-wrap">{activity.skillsCompetencies}</p>
-                    </div>
-                  )}
-                  
-                  {activity.challenges && (
-                    <div className="mb-4">
-                      <h4 className="text-sm font-semibold text-slate-900 mb-2">Challenges</h4>
-                      <p className="text-slate-700 whitespace-pre-wrap">{activity.challenges}</p>
-                    </div>
-                  )}
-                  
-                  {activity.studentReflection && (
-                    <div className="mb-4">
-                      <h4 className="text-sm font-semibold text-slate-900 mb-2">Student Reflection</h4>
-                      <p className="text-slate-700 whitespace-pre-wrap">{activity.studentReflection}</p>
-                    </div>
-                  )}
-                </div>
-              </CardBody>
-            </Card>
-          ))}
-        </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Organization</p>
+                <p className="text-sm text-slate-700">{detailTarget.placement?.organization?.name || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Date</p>
+                <p className="text-sm text-slate-700">{formatDate(detailTarget.activityDate)}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Week</p>
+                <p className="text-sm text-slate-700">{detailTarget.weekNumber ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Status</p>
+                <div className="mt-1"><StatusBadge status={detailTarget.status} /></div>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Submitted</p>
+                <p className="text-sm text-slate-700">
+                  {detailTarget.submittedAt ? formatDate(detailTarget.submittedAt) : '—'}
+                </p>
+              </div>
+            </div>
+            <DetailBlock label="Activities performed" value={detailTarget.activities} />
+            <DetailBlock label="Skills & competencies" value={detailTarget.skillsCompetencies} />
+            <DetailBlock label="Challenges" value={detailTarget.challenges} />
+            <DetailBlock label="Student reflection" value={detailTarget.studentReflection} />
+          </div>
+        </Modal>
       )}
 
       {returnTarget && (
         <ConfirmDialog
           open
           title="Return activity for revision"
-          message={<Textarea label="Return reason" required rows={3} value={returnReason} onChange={e => setReturnReason(e.target.value)} placeholder="Explain what needs to be revised…" />}
+          message={<Textarea label="Return reason" required rows={3} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Explain what needs to be revised…" />}
           confirmLabel="Return"
           onConfirm={doReturn}
           onClose={() => { setReturnTarget(null); setReturnReason(''); }}
           loading={busy}
         />
       )}
+    </div>
+  );
+}
+
+function DetailBlock({ label, value }) {
+  return (
+    <div>
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
+        {value?.trim() || <span className="text-slate-400">Not provided</span>}
+      </p>
     </div>
   );
 }

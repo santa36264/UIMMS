@@ -71,7 +71,6 @@ export default function useUniversalFilters(options = {}) {
 
     // Special flags
     filters.showOverdue = searchParams.get('showOverdue') === 'true' || defaultFilters.showOverdue || false;
-    filters.showReturned = searchParams.get('showReturned') === 'true' || defaultFilters.showReturned || false;
     filters.includeArchived = searchParams.get('includeArchived') === 'true' || defaultFilters.includeArchived || false;
 
     return filters;
@@ -135,12 +134,6 @@ export default function useUniversalFilters(options = {}) {
           status: 'SUBMITTED'
         });
         break;
-      case 'returned-not-revised':
-        setMultipleFilters({
-          status: 'RETURNED',
-          showReturned: true
-        });
-        break;
       case 'current-period':
         setMultipleFilters({
           period: 'current',
@@ -182,4 +175,9 @@ export default function useUniversalFilters(options = {}) {
     setMultipleFilters,
     clearFilter,
     resetFilters,
-    applyQuickFilt
+    applyQuickFilter,
+    switchToCurrentPeriod,
+    hasActiveFilters,
+    activeFilterCount
+  };
+}
