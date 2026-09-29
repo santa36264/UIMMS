@@ -128,6 +128,16 @@ async function listCoordinatorUserIds() {
   return rows.map((r) => r.id);
 }
 
+async function userHasRole(userId, role) {
+  const prisma = getPrisma();
+  if (!userId) return false;
+  const found = await prisma.user.findFirst({
+    where: { id: userId, roleAssignments: { some: { role: { role } } } },
+    select: { id: true },
+  });
+  return !!found;
+}
+
 async function listHodUserIdsByDepartment(departmentId) {
   const prisma = getPrisma();
   const rows = await prisma.hodProfile.findMany({
@@ -361,12 +371,21 @@ function assignmentSupervisorName(assignment) {
 export const notifySupervisorAssignmentProposed = safeNotifier(async (assignment) => {
   const departmentId = assignment?.placement?.department?.id;
   if (!departmentId) return;
-  const hodUserIds = await listHodUserIdsByDepartment(departmentId);
-  if (hodUserIds.length === 0) return;
+  // Counterparty routing: the reviewer is never the proposer.
+  //   - proposed by a COORDINATOR -> the HOD(s) of the placement's department
+  //   - proposed by a HOD         -> the coordinator(s), institution-wide
+  const proposerUserId = assignment?.assignedByUserId ?? assignment?.assignedBy?.id;
+  const proposedByCoordinator = proposerUserId
+    ? await userHasRole(proposerUserId, 'COORDINATOR')
+    : false;
+  const recipientIds = proposedByCoordinator
+    ? await listHodUserIdsByDepartment(departmentId)
+    : await listCoordinatorUserIds();
+  if (recipientIds.length === 0) return;
   const studentName = assignmentStudentName(assignment);
   const supervisorName = assignmentSupervisorName(assignment);
   await createNotifications(
-    hodUserIds.map((userId) => ({
+    recipientIds.map((userId) => ({
       userId,
       type: NotificationType.SUPERVISOR_ASSIGNMENT_PROPOSED,
       title: 'Supervisor proposal pending review',
@@ -416,30 +435,36 @@ export const notifySupervisorAssignmentRejected = safeNotifier(async (assignment
   ]);
 });
 
-export const notifySupervisorAssignmentAdjusted = safeNotifier(async (active) => {
-  const notifications = [];
-  const studentUserId = active?.placement?.student?.user?.id;
-  const supervisorUserId = active?.academicSupervisor?.user?.id;
-  const studentName = assignmentStudentName(active);
-  const supervisorName = assignmentSupervisorName(active);
-
-  if (studentUserId) {
-    notifications.push({
-      userId: studentUserId,
+/**
+ * Adjustment notice.
+ *
+ * An adjustment does NOT change the assignment in force: the counterparty
+ * rejects the original proposal and signs off on a replacement that starts
+ * PROPOSED. Student/supervisor notifications therefore belong to
+ * `notifySupervisorAssignmentApproved`, not here. This only alerts the
+ * counterparty reviewer that a revised proposal is waiting for them.
+ */
+export const notifySupervisorAssignmentAdjusted = safeNotifier(async (replacement) => {
+  const departmentId = replacement?.placement?.department?.id;
+  if (!departmentId) return;
+  const proposerUserId = replacement?.assignedByUserId ?? replacement?.assignedBy?.id;
+  const proposedByCoordinator = proposerUserId
+    ? await userHasRole(proposerUserId, 'COORDINATOR')
+    : false;
+  const recipientIds = proposedByCoordinator
+    ? await listHodUserIdsByDepartment(departmentId)
+    : await listCoordinatorUserIds();
+  if (recipientIds.length === 0) return;
+  const studentName = assignmentStudentName(replacement);
+  const supervisorName = assignmentSupervisorName(replacement);
+  await createNotifications(
+    recipientIds.map((userId) => ({
+      userId,
       type: NotificationType.SUPERVISOR_ASSIGNMENT_ADJUSTED,
-      title: 'Academic supervisor updated',
-      message: `Your academic supervisor has been updated to ${supervisorName}.`,
-    });
-  }
-  if (supervisorUserId) {
-    notifications.push({
-      userId: supervisorUserId,
-      type: NotificationType.SUPERVISOR_ASSIGNMENT_ADJUSTED,
-      title: 'Supervisor assignment adjusted',
-      message: `You have been assigned as the academic supervisor for ${studentName} (adjusted by the HOD).`,
-    });
-  }
-  await createNotifications(notifications);
+      title: 'Revised supervisor proposal pending review',
+      message: `A proposal to assign ${supervisorName} as academic supervisor for ${studentName} replaces an earlier proposal and is awaiting your review.`,
+    }))
+  );
 });
 
 // ── Weekly reports ───────────────────────────────────────────

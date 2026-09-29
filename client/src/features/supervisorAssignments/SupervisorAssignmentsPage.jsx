@@ -70,11 +70,22 @@ export default function SupervisorAssignmentsPage() {
         title="Supervisor assignments"
         subtitle="Academic supervisor proposals and workload management."
         actions={
+          // Both roles may propose. A HOD is restricted server-side to their own
+          // department (student AND adviser); the coordinator signs off so the
+          // reviewer is never the proposer.
           isCoordinator || isHod ? (
             <Button onClick={openPropose}>Propose assignment</Button>
           ) : null
         }
       />
+
+      {isHod && (
+        <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          You can propose academic supervisors for your own department&apos;s students, pairing them
+          with advisers from your department. The coordinator reviews the proposal — you approve
+          proposals raised by the coordinator.
+        </p>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Select

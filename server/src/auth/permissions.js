@@ -52,6 +52,8 @@ const ROLE_PERMISSIONS = {
     Permissions.PLACEMENT_CREATE,
     Permissions.SUPERVISOR_ASSIGNMENT_PROPOSE,
     Permissions.SUPERVISOR_ASSIGNMENT_REASSIGN,
+    // Reviews proposals raised by a HOD for their own department.
+    Permissions.SUPERVISOR_ASSIGNMENT_APPROVE,
     Permissions.HOD_PROFILE_MANAGE,
     Permissions.GRADE_CONFIG_MANAGE,
     Permissions.DEFENSE_MANAGE,
@@ -63,6 +65,12 @@ const ROLE_PERMISSIONS = {
   HOD: [
     Permissions.AUDIT_VIEW,
     Permissions.PLACEMENT_CREATE,
+    // Proposes academic supervisors for their own department's students; the
+    // COORDINATOR signs off so the reviewer is never the proposer.
+    Permissions.SUPERVISOR_ASSIGNMENT_PROPOSE,
+    // Raises a replacement proposal for an approved assignment in their own
+    // department (the COORDINATOR still countersigns it).
+    Permissions.SUPERVISOR_ASSIGNMENT_REASSIGN,
     Permissions.SUPERVISOR_ASSIGNMENT_APPROVE,
     Permissions.GRADE_CONFIG_MANAGE,
     Permissions.DEFENSE_MANAGE,

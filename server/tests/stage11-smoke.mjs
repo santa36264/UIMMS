@@ -1,4 +1,5 @@
 import http from 'node:http';
+import fs from 'node:fs';
 
 const BASE = 'http://localhost:5000/api/v1';
 
@@ -33,10 +34,58 @@ function request(method, path, { token, body } = {}) {
 const GET = (p, t) => request('GET', p, { token: t });
 const POST = (p, t, b) => request('POST', p, { token: t, body: b });
 
+/**
+ * Multipart upload with a real (minimal) PDF body. Acceptance upload stores the
+ * file through multer and validates the MIME allowlist plus `%PDF` magic bytes,
+ * so a metadata-only JSON body is rejected with 400.
+ */
+function POST_FILE(p, token, { fileName = 'acceptance.pdf' } = {}) {
+  return new Promise((resolve, reject) => {
+    const boundary = `----s11Smoke${Date.now()}`;
+    const head = Buffer.from(
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="${fileName}"\r\n` +
+      'Content-Type: application/pdf\r\n\r\n',
+      'utf8'
+    );
+    const body = Buffer.concat([
+      head,
+      Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n', 'utf8'),
+      Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
+    ]);
+
+    const url = new URL(`${BASE}${p}`);
+    const req = http.request(
+      url,
+      {
+        method: 'POST',
+        agent: false,
+        headers: {
+          'Content-Type': `multipart/form-data; boundary=${boundary}`,
+          'Content-Length': body.length,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (c) => (data += c));
+        res.on('end', () => {
+          try { resolve({ status: res.statusCode, body: JSON.parse(data) }); }
+          catch { resolve({ status: res.statusCode, body: data }); }
+        });
+        res.on('error', (e) => resolve({ status: 0, body: `RESET: ${e.message}` }));
+      }
+    );
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
 let passed = 0;
 let failed = 0;
 const failures = [];
-const cleanupIds = { users: [], organizations: [], placements: [], hodProfiles: [] };
+const cleanupIds = { users: [], organizations: [], placements: [], hodProfiles: [], files: [] };
 
 function assert(label, condition, detail = '') {
   if (condition) {
@@ -55,6 +104,12 @@ async function cleanup(prisma) {
     if (cleanupIds.placements.length) {
       await prisma.placementStatusHistory.deleteMany({ where: { placementId: { in: cleanupIds.placements } } });
       await prisma.supervisorAssignment.deleteMany({ where: { placementId: { in: cleanupIds.placements } } });
+      // Collect remaining files before the rows disappear so nothing is orphaned.
+      const docs = await prisma.document.findMany({
+        where: { placementId: { in: cleanupIds.placements } },
+        select: { filePath: true },
+      });
+      for (const d of docs) if (d.filePath) cleanupIds.files.push(d.filePath);
       await prisma.placement.deleteMany({ where: { id: { in: cleanupIds.placements } } });
     }
     await prisma.placementRequest.deleteMany({ where: { student: { userId: { in: cleanupIds.users } } } });
@@ -69,6 +124,13 @@ async function cleanup(prisma) {
     await prisma.studentProfile.deleteMany({ where: { userId: { in: cleanupIds.users } } });
     await prisma.userRoleAssignment.deleteMany({ where: { userId: { in: cleanupIds.users } } });
     await prisma.user.deleteMany({ where: { id: { in: cleanupIds.users } } });
+    let removedFiles = 0;
+    for (const filePath of new Set(cleanupIds.files)) {
+      try {
+        if (fs.existsSync(filePath)) { fs.unlinkSync(filePath); removedFiles++; }
+      } catch { /* best effort */ }
+    }
+    if (removedFiles) console.log(`Removed ${removedFiles} test file(s) from storage.`);
     console.log('Cleanup done.');
   } catch (e) {
     console.log('Cleanup warning:', e.message);
@@ -113,20 +175,35 @@ async function createPlacementAtLetterStage(prisma, { coordinator, student, org,
   await POST(`/placements/${placementId}/support-letter`, coordToken, {});
 
   const letter = await prisma.supportLetter.findFirst({ where: { placementId } });
-  if (letter) await prisma.supportLetter.delete({ where: { id: letter.id } });
+  if (letter) {
+    // Track the generated PDF so cleanup removes it from disk too.
+    if (letter.pdfFilePath) cleanupIds.files.push(letter.pdfFilePath);
+    await prisma.supportLetter.delete({ where: { id: letter.id } });
+  }
 
   return placementId;
 }
 
-async function activatePlacement(placementId, { studentToken, coordToken }) {
-  await POST(`/placements/${placementId}/acceptance`, studentToken, {
+async function activatePlacement(placementId, { studentToken, coordToken, prisma }) {
+  const up = await POST_FILE(`/placements/${placementId}/acceptance`, studentToken, {
     fileName: `acceptance-${placementId}.pdf`,
-    mimeType: 'application/pdf',
-    fileSize: 1024,
   });
+  if (up.status !== 201) {
+    console.log(`  (activate ${String(placementId).slice(0, 8)}: upload failed ${up.status} ${JSON.stringify(up.body)})`);
+    return false;
+  }
+  // Track the uploaded file so cleanup removes it from disk as well.
+  const doc = await prisma.document.findFirst({
+    where: { placementId, type: 'ACCEPTANCE_LETTER' },
+    select: { filePath: true },
+  });
+  if (doc?.filePath) cleanupIds.files.push(doc.filePath);
   await POST(`/placements/${placementId}/acceptance/review`, coordToken, {});
   await POST(`/placements/${placementId}/acceptance/verify`, coordToken, {});
   const act = await POST(`/placements/${placementId}/acceptance/activate`, coordToken, {});
+  if (act.body?.data?.status !== 'ACTIVE') {
+    console.log(`  (activate ${String(placementId).slice(0, 8)}: ${act.status} ${JSON.stringify(act.body)})`);
+  }
   return act.body?.data?.status === 'ACTIVE';
 }
 
@@ -190,7 +267,12 @@ async function main() {
         passwordHash: await argon2.hash('TestPass123!'),
         roleAssignments: { create: { role: { connect: { role: 'STUDENT' } } } } },
     });
-    cleanupIds.users.push(coordinator.id, hod.id, sup1.id, sup2.id, sup3.id, supInactive.id, stud1.id, stud2.id, stud3.id, stud4.id);
+    const stud5 = await prisma.user.create({
+      data: { firstName: 'ST', lastName: 'Five', email: `st5-s11-${ts}@t.local`,
+        passwordHash: await argon2.hash('TestPass123!'),
+        roleAssignments: { create: { role: { connect: { role: 'STUDENT' } } } } },
+    });
+    cleanupIds.users.push(coordinator.id, hod.id, sup1.id, sup2.id, sup3.id, supInactive.id, stud1.id, stud2.id, stud3.id, stud4.id, stud5.id);
 
     const academicYear = await prisma.academicYear.findFirst({ where: { isActive: true } });
     const department = await prisma.department.findFirst({ where: { isActive: true } });
@@ -238,6 +320,7 @@ async function main() {
     const stud2Token = await login(stud2);
     const stud3Token = await login(stud3);
     const stud4Token = await login(stud4);
+    const stud5Token = await login(stud5);
 
     assert('Coordinator login succeeds', !!coordToken);
     assert('HOD login succeeds', !!hodToken);
@@ -251,18 +334,22 @@ async function main() {
     const p2 = await createPlacementAtLetterStage(prisma, { coordinator, student: stud2, org, academicYear, department, studentToken: stud2Token, coordToken });
     const p3 = await createPlacementAtLetterStage(prisma, { coordinator, student: stud3, org, academicYear, department, studentToken: stud3Token, coordToken });
     const p4 = await createPlacementAtLetterStage(prisma, { coordinator, student: stud4, org, academicYear, department, studentToken: stud4Token, coordToken });
+    const p5 = await createPlacementAtLetterStage(prisma, { coordinator, student: stud5, org, academicYear, department, studentToken: stud5Token, coordToken });
 
     assert('Placement P1 created', !!p1);
     assert('Placement P2 created', !!p2);
     assert('Placement P3 created', !!p3);
     assert('Placement P4 (stays LETTER_GENERATED) created', !!p4);
+    assert('Placement P5 created (reserved for HOD proposal)', !!p5);
 
-    const a1 = await activatePlacement(p1, { studentToken: stud1Token, coordToken });
-    const a2 = await activatePlacement(p2, { studentToken: stud2Token, coordToken });
-    const a3 = await activatePlacement(p3, { studentToken: stud3Token, coordToken });
+    const a1 = await activatePlacement(p1, { studentToken: stud1Token, coordToken, prisma });
+    const a2 = await activatePlacement(p2, { studentToken: stud2Token, coordToken, prisma });
+    const a3 = await activatePlacement(p3, { studentToken: stud3Token, coordToken, prisma });
+    const a5 = await activatePlacement(p5, { studentToken: stud5Token, coordToken, prisma });
     assert('P1 activated', a1 === true);
     assert('P2 activated', a2 === true);
     assert('P3 activated', a3 === true);
+    assert('P5 activated', a5 === true);
 
     // ============================================================
     // A. AUTHENTICATION
@@ -287,7 +374,10 @@ async function main() {
     const eligibleStudent = await GET(`/supervisor-assignments/eligible-supervisors?academicYearId=${academicYear.id}`, stud1Token);
     assert('B6: Student denied eligible supervisors (403)', eligibleStudent.status === 403);
     const wlEmpty = await GET(`/supervisor-assignments/workload?academicYearId=${academicYear.id}`, coordToken);
-    assert('B7: Workload endpoint empty initially (200)', wlEmpty.status === 200 && wlEmpty.body?.data?.length === 0);
+    // Scoped to this run's supervisors: a shared dev DB may hold unrelated assignments.
+    const testSupIds = [aS1.id, aS2.id, aS3.id];
+    assert('B7: Workload empty for test supervisors initially (200)', wlEmpty.status === 200
+      && !wlEmpty.body?.data?.some((i) => testSupIds.includes(i.academicSupervisor.id)));
 
     // ============================================================
     // C. PROPOSE
@@ -314,8 +404,17 @@ async function main() {
     const inactiveSup = await POST('/supervisor-assignments', coordToken, { placementId: p2, academicSupervisorId: aSI.id });
     assert('C5: Proposal for inactive supervisor rejected (404)', inactiveSup.status === 404);
 
-    const hodPropose = await POST('/supervisor-assignments', hodToken, { placementId: p1, academicSupervisorId: aS1.id });
-    assert('C6: HOD cannot propose (403)', hodPropose.status === 403);
+    const hodPropose = await POST('/supervisor-assignments', hodToken, { placementId: p5, academicSupervisorId: aS1.id });
+    assert('C6: HOD proposes within own department (201)', hodPropose.status === 201);
+    assert('C6: HOD proposal is PROPOSED and attributed to the HOD',
+      hodPropose.body?.data?.status === 'PROPOSED' && hodPropose.body?.data?.assignedByUserId === hod.id);
+    const hodPropId = hodPropose.body?.data?.id;
+
+    const hodProposeDup = await POST('/supervisor-assignments', hodToken, { placementId: p1, academicSupervisorId: aS1.id });
+    assert('C6: HOD blocked when an assignment is already proposed/approved (409)', hodProposeDup.status === 409);
+
+    const hodSelfApprove = await POST(`/supervisor-assignments/${hodPropId}/approve`, hodToken, {});
+    assert('C6: HOD cannot approve its own proposal (403)', hodSelfApprove.status === 403);
 
     const missing = await POST('/supervisor-assignments', coordToken, { placementId: p1 });
     assert('C7: Proposal missing supervisor rejected (422)', missing.status === 422);
@@ -368,15 +467,27 @@ async function main() {
 
     const adjustRes = await POST(`/supervisor-assignments/${propP2.body?.data?.id}/adjust`, hodToken, { academicSupervisorId: aS2.id, reason: 'Better specialization match' });
     assert('F2: HOD adjusts proposed supervisor (200)', adjustRes.status === 200);
-    assert('F2: Adjusted assignment is APPROVED with sup2', adjustRes.body?.data?.approved?.status === 'APPROVED'
-      && adjustRes.body?.data?.approved?.academicSupervisorId === aS2.id);
+    assert('F2: Adjustment returns a PROPOSED replacement with sup2', adjustRes.body?.data?.proposal?.status === 'PROPOSED'
+      && adjustRes.body?.data?.proposal?.academicSupervisorId === aS2.id);
+    assert('F2: Replacement is attributed to the HOD (no self-approval)',
+      adjustRes.body?.data?.proposal?.assignedByUserId === hod.id
+      && !adjustRes.body?.data?.proposal?.approvedByUserId);
+    const replacementId = adjustRes.body?.data?.proposal?.id;
+
+    const hodApproveOwn = await POST(`/supervisor-assignments/${replacementId}/approve`, hodToken, {});
+    assert('F2: HOD cannot approve its own adjustment (403)', hodApproveOwn.status === 403);
+
+    const coordCountersign = await POST(`/supervisor-assignments/${replacementId}/approve`, coordToken, {});
+    assert('F2: Coordinator counter-signs HOD adjustment (200)', coordCountersign.status === 200
+      && coordCountersign.body?.data?.status === 'APPROVED'
+      && coordCountersign.body?.data?.academicSupervisorId === aS2.id);
 
     const oldAdjusted = await prisma.supervisorAssignment.findFirst({
       where: { placementId: p2, status: 'REJECTED' },
       orderBy: { updatedAt: 'desc' },
     });
     assert('F3: Original P2 proposal preserved as REJECTED (Adjusted)',
-      !!oldAdjusted && oldAdjusted.notes?.includes('Adjusted'));
+      !!oldAdjusted && oldAdjusted.notes?.includes('Adjusted by'));
 
     const propP3 = await POST('/supervisor-assignments', coordToken, { placementId: p3, academicSupervisorId: aS1.id });
     assert('F4: Proposal for P3 created (201)', propP3.status === 201);
@@ -402,8 +513,10 @@ async function main() {
     const reassignRejected = await POST(`/supervisor-assignments/${prop2Id}/reassign`, coordToken, { academicSupervisorId: aS3.id });
     assert('G3: Reassign a non-APPROVED assignment rejected (422)', reassignRejected.status === 422);
 
-    const hodReassign = await POST(`/supervisor-assignments/${prop1Id}/reassign`, hodToken, { academicSupervisorId: aS3.id });
-    assert('G4: HOD cannot reassign (403)', hodReassign.status === 403);
+    const hodReassign = await POST(`/supervisor-assignments/${propP3.body?.data?.id}/reassign`, hodToken, { academicSupervisorId: aS3.id, notes: 'HOD balancing workload' });
+    assert('G4: HOD reassigns within own department (201)', hodReassign.status === 201);
+    assert('G4: HOD reassignment is PROPOSED and attributed to the HOD', hodReassign.body?.data?.status === 'PROPOSED'
+      && hodReassign.body?.data?.assignedByUserId === hod.id);
 
     const approveReassign = await POST(`/supervisor-assignments/${reassignId}/approve`, hodToken, {});
     assert('G5: HOD approves reassignment (200)', approveReassign.status === 200 && approveReassign.body?.data?.status === 'APPROVED');
@@ -470,9 +583,9 @@ async function main() {
     const k3 = await POST(`/supervisor-assignments/${prop1Id}/approve`, sup2Token, {});
     assert('K3: Academic supervisor cannot approve (403)', k3.status === 403);
     const k4 = await POST('/supervisor-assignments', hodToken, { placementId: p1, academicSupervisorId: aS1.id });
-    assert('K4: HOD cannot propose (403)', k4.status === 403);
+    assert('K4: HOD propose blocked when an assignment already exists (409)', k4.status === 409);
     const k5 = await POST(`/supervisor-assignments/${prop1Id}/approve`, coordToken, {});
-    assert('K5: Coordinator cannot approve (403)', k5.status === 403);
+    assert('K5: Coordinator cannot review their own proposal (403)', k5.status === 403);
     const k6 = await GET(`/supervisor-assignments/workload?academicYearId=${academicYear.id}`, stud1Token);
     assert('K6: Student denied workload (403)', k6.status === 403);
 
@@ -503,6 +616,23 @@ async function main() {
     assert('L4: Regression — placements list works (200)', regr1.status === 200);
     const regr2 = await GET('/placements/acceptance-submissions', coordToken);
     assert('L5: Regression — acceptance submissions list works (200)', regr2.status === 200);
+
+    // ============================================================
+    // M. ACCEPTANCE BYPASS GUARD
+    // ============================================================
+    console.log('\n--- M. ACCEPTANCE BYPASS GUARD ---');
+    // P4 is still at LETTER_GENERATED with no acceptance document, so the
+    // generic status endpoint must not be able to walk it into COMPANY_ACCEPTED.
+    const bypass = await POST(`/placements/${p4}/status`, coordToken, { status: 'COMPANY_ACCEPTED' });
+    assert('M1: Generic status cannot set COMPANY_ACCEPTED without a verified letter (409)', bypass.status === 409,
+      `got ${bypass.status} ${JSON.stringify(bypass.body)}`);
+
+    const p4After = await prisma.placement.findUnique({ where: { id: p4 }, select: { status: true } });
+    assert('M2: Rejected bypass left P4 at LETTER_GENERATED', p4After?.status === 'LETTER_GENERATED');
+
+    // Non-gated transitions must keep working.
+    const cancel = await POST(`/placements/${p4}/status`, coordToken, { status: 'CANCELLED', reason: 'guard scope check' });
+    assert('M3: Non-gated transition (CANCELLED) still allowed (200)', cancel.status === 200, `got ${cancel.status}`);
 
   } catch (err) {
     console.error('FATAL ERROR:', err);

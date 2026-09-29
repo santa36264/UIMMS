@@ -76,7 +76,7 @@ export default function SupervisorAssignmentDetailPage() {
         toastSuccess('Assignment rejected');
       } else if (action === 'adjust') {
         await adjustAssignment(assignment.id, form.academicSupervisorId, form.reason);
-        toastSuccess('Supervisor adjusted');
+        toastSuccess('Adjustment proposed — pending review by the other party');
       } else if (action === 'reassign') {
         await reassignAssignment(assignment.id, { academicSupervisorId: form.academicSupervisorId, notes: form.notes });
         toastSuccess('Reassignment proposed');
@@ -91,8 +91,12 @@ export default function SupervisorAssignmentDetailPage() {
     }
   };
 
-  const canHodAct = isHod && assignment.status === 'PROPOSED';
-  const canReassign = isCoordinator && ['APPROVED'].includes(assignment.status);
+  // Review authority is the COUNTERPARTY: the proposer can never approve,
+  // reject or adjust their own proposal (enforced server-side too).
+  const isProposer = assignment.assignedByUserId === user?.id;
+  const canReview = (isCoordinator || isHod) && !isProposer && assignment.status === 'PROPOSED';
+  const canReassign = (isCoordinator || isHod) && ['APPROVED'].includes(assignment.status);
+  const awaitingOtherParty = (isCoordinator || isHod) && isProposer && assignment.status === 'PROPOSED';
 
   return (
     <div>
@@ -139,7 +143,7 @@ export default function SupervisorAssignmentDetailPage() {
         <Card>
           <CardHeader title="Actions" />
           <CardBody>
-            {canHodAct && (
+            {canReview && (
               <div className="space-y-2">
                 <Button className="w-full" onClick={() => { setAction('approve'); setForm({}); }}>Approve</Button>
                 <Button variant="secondary" className="w-full" onClick={() => { setAction('adjust'); setForm({}); }}>Adjust supervisor</Button>
@@ -151,7 +155,13 @@ export default function SupervisorAssignmentDetailPage() {
                 Propose reassignment
               </Button>
             )}
-            {!canHodAct && !canReassign && (
+            {awaitingOtherParty && (
+              <p className="text-sm text-slate-500">
+                You proposed this assignment, so it must be reviewed by the other party. It stays
+                pending until then.
+              </p>
+            )}
+            {!canReview && !canReassign && !awaitingOtherParty && (
               <p className="text-sm text-slate-500">No actions available for this assignment in its current state.</p>
             )}
           </CardBody>

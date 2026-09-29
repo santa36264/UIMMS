@@ -89,7 +89,8 @@ export async function listReports(user, query) {
   if (placementId) where.placementId = placementId;
   if (status)      where.status = status;
   if (weekNumber)  where.weekNumber = weekNumber;
-
+  // True when the caller is scoped as a company/academic adviser (not staff).
+  let adviserScope = false;
   // Filter by internship period, department, organization, season
   const placementWhere = {};
   if (periodId) placementWhere.internshipPeriodId = periodId;
@@ -108,6 +109,7 @@ export async function listReports(user, query) {
     if (placementId) await assertStudentOwnPlacement(placementId, sp.id, false);
   } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
     const cs = await getCompanySupervisorProfileForUser(user.id);
+    adviserScope = true;
     if (placementId) {
       await assertCompanySupervisorPlacementScope(placementId, cs.organizationId, false);
     } else {
@@ -115,6 +117,7 @@ export async function listReports(user, query) {
     }
   } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
     const as = await getAcademicSupervisorProfileForUser(user.id);
+    adviserScope = true;
     if (placementId) {
       await assertAcademicSupervisorPlacementScope(placementId, as.id, false);
     } else {
@@ -125,6 +128,11 @@ export async function listReports(user, query) {
   } else if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
     const hod = await getHodProfileForUser(user);
     where.placement = { ...(where.placement || {}), departmentId: hod.departmentId };
+  }
+
+  // Company and academic supervisors never see unsubmitted student drafts.
+  if (adviserScope) {
+    where.status = where.status ? { equals: where.status, not: 'DRAFT' } : { not: 'DRAFT' };
   }
 
   const [total, items] = await prisma.$transaction([
@@ -154,18 +162,26 @@ export async function getReport(id, user) {
   if (!report) throw new AppError('Weekly report not found', { status: 404, code: 'NOT_FOUND' });
 
   const p = report.placement;
+  let adviserScope = false;
   if (user.roles.includes('STUDENT')) {
     const sp = await getStudentProfileForUser(user.id);
     if (p.studentId !== sp.id) throw new AppError('Weekly report not found', { status: 404, code: 'NOT_FOUND' });
   } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
     const cs = await getCompanySupervisorProfileForUser(user.id);
+    adviserScope = true;
     if (p.organizationId !== cs.organizationId) throw new AppError('Weekly report not found', { status: 404, code: 'NOT_FOUND' });
   } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
     const as = await getAcademicSupervisorProfileForUser(user.id);
+    adviserScope = true;
     await assertAcademicSupervisorPlacementScope(p.id, as.id, false);
   } else if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
     const hod = await getHodProfileForUser(user);
     if (p.departmentId !== hod.departmentId) throw new AppError('Weekly report not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  // Unsubmitted drafts stay private to the student (404 hides existence).
+  if (adviserScope && report.status === 'DRAFT') {
+    throw new AppError('Weekly report not found', { status: 404, code: 'NOT_FOUND' });
   }
 
   const { placement: _, ...rest } = report;

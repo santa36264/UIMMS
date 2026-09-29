@@ -1,11 +1,13 @@
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { listNotifications, markNotificationRead } from '../../features/notifications/api';
 import { ROLE_LABELS } from '../../config/nav.jsx';
+import { BRAND } from '../../config/brand';
 import { apiBase } from '../../services/api';
 import Dropdown, { DropdownItem } from '../ui/Dropdown';
+import BrandSeal from '../brand/BrandSeal';
 import { formatDateTime } from '../../utils/format';
 
 function notificationTarget(n) {
@@ -90,9 +92,15 @@ export default function Header({ onMenuClick }) {
           <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
         </svg>
       </button>
-      <span className="hidden text-sm font-semibold text-slate-700 sm:block">
-        UIMMS
-      </span>
+      <Link
+        to="/dashboard"
+        className="flex min-w-0 items-center gap-2 rounded-md py-1 pr-2 hover:bg-slate-50"
+      >
+        <BrandSeal size="xs" className="md:hidden" />
+        <span className="truncate text-sm font-semibold text-slate-700">
+          {BRAND.systemName}
+        </span>
+      </Link>
 
       <div className="ml-auto flex items-center gap-2">
         {(user?.roles?.length || 0) > 1 && (

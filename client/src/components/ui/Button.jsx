@@ -17,6 +17,7 @@ export default function Button({
   };
   const variants = {
     primary: 'bg-indigo-600 text-white hover:bg-indigo-700',
+    brand: 'bg-brand-700 text-white hover:bg-brand-800 focus-visible:ring-brand-500',
     secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
     danger: 'bg-red-600 text-white hover:bg-red-700',
     ghost: 'text-slate-600 hover:bg-slate-100',

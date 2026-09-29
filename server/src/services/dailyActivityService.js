@@ -136,6 +136,7 @@ export async function listActivities(user, query) {
   }
 
   // Scope based on caller role
+  let adviserScope = false;
   if (user.roles.includes('STUDENT')) {
     const sp = await getStudentProfileForUser(user.id);
     where.placement = { ...(where.placement || {}), studentId: sp.id };
@@ -145,6 +146,7 @@ export async function listActivities(user, query) {
     }
   } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
     const cs = await getCompanySupervisorProfileForUser(user.id);
+    adviserScope = true;
     if (placementId) {
       await assertCompanySupervisorPlacementScope(placementId, cs.organizationId, false);
     } else {
@@ -152,6 +154,7 @@ export async function listActivities(user, query) {
     }
   } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
     const as = await getAcademicSupervisorProfileForUser(user.id);
+    adviserScope = true;
     if (placementId) {
       await assertAcademicSupervisorPlacementScope(placementId, as.id, false);
     } else {
@@ -165,6 +168,11 @@ export async function listActivities(user, query) {
     where.placement = { ...(where.placement || {}), departmentId: hod.departmentId };
   }
   // COORDINATOR: no extra scope restriction
+
+  // Company and academic supervisors never see unsubmitted student drafts.
+  if (adviserScope) {
+    where.status = where.status ? { equals: where.status, not: 'DRAFT' } : { not: 'DRAFT' };
+  }
 
   const [total, items] = await prisma.$transaction([
     prisma.dailyActivity.count({ where }),
@@ -193,18 +201,26 @@ export async function getActivity(id, user) {
   if (!activity) throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
 
   const p = activity.placement;
+  let adviserScope = false;
   if (user.roles.includes('STUDENT')) {
     const sp = await getStudentProfileForUser(user.id);
     if (p.studentId !== sp.id) throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
   } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
     const cs = await getCompanySupervisorProfileForUser(user.id);
+    adviserScope = true;
     if (p.organizationId !== cs.organizationId) throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
   } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
     const as = await getAcademicSupervisorProfileForUser(user.id);
+    adviserScope = true;
     await assertAcademicSupervisorPlacementScope(p.id, as.id, false);
   } else if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
     const hod = await getHodProfileForUser(user);
     if (p.departmentId !== hod.departmentId) throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  // Unsubmitted drafts stay private to the student (404 hides existence).
+  if (adviserScope && activity.status === 'DRAFT') {
+    throw new AppError('Daily activity not found', { status: 404, code: 'NOT_FOUND' });
   }
 
   // strip nested placement from response

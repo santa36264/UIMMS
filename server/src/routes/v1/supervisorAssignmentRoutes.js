@@ -20,17 +20,26 @@ import {
 /**
  * Academic Supervisor Assignment (Stage 11) routes.
  *
- * Workflow: COORDINATOR proposes -> HOD reviews -> approves / rejects / adjusts.
- * Reassignment (Coordinator) creates a new PROPOSED record; the previous
+ * Workflow: a proposal is raised, then reviewed by the COUNTERPARTY:
+ *   COORDINATOR proposes -> HOD of that placement's department approves.
+ *   HOD proposes (own department only) -> COORDINATOR approves.
+ * A proposer can never review their own proposal, so every approval is
+ * countersigned by the other party.
+ *
+ * Reassignment (either party) creates a new PROPOSED record; the previous
  * APPROVED assignment is preserved as history and only ended once the new
  * proposal is approved.
  *
  * Roles / permissions (see permissions.js):
- *   COORDINATOR  — propose, reassign, list eligible supervisors, workload
- *   HOD          — approve / reject / adjust (department-scoped: HOD isolation
- *                  is enforced server-side via HodProfile — see
- *                  supervisorAssignmentService.js §HOD DEPARTMENT SCOPE GUARD
- *                  and tests/stage11-hod-security.mjs)
+ *   COORDINATOR  — propose, reassign, list eligible supervisors, workload,
+ *                  and review HOD proposals
+ *   HOD          — propose + reassign within their OWN department (student and
+ *                  adviser must both be in that department), and review
+ *                  COORDINATOR proposals for their own department.
+ *                  Department isolation is enforced server-side via
+ *                  HodProfile — see supervisorAssignmentService.js
+ *                  §HOD DEPARTMENT SCOPE GUARD / §HOD PROPOSE SCOPE and
+ *                  tests/stage11-hod-security.mjs
  *   ACADEMIC_SUPERVISOR — GET /supervisor-assignments/me (own active)
  *   STUDENT      — GET /placements/:id/supervisor-assignment (own placement)
  */
@@ -82,49 +91,56 @@ supervisorAssignmentRouter.get(
   supervisorAssignmentController.get
 );
 
-// ── Coordinator: propose academic supervisor ──
+// ── Coordinator / HOD: propose academic supervisor ──
+// COORDINATOR may pair any adviser with any placement.
+// HOD is restricted to their OWN department on both sides (enforced in
+// supervisorAssignmentService.js §HOD PROPOSE SCOPE).
 supervisorAssignmentRouter.post(
   '/',
-  requireRole('COORDINATOR'),
+  requireRole('COORDINATOR', 'HOD'),
   requirePermission(Permissions.SUPERVISOR_ASSIGNMENT_PROPOSE),
   validate(proposeAssignmentSchema),
   supervisorAssignmentController.propose
 );
 
-// ── Coordinator: propose reassignment while one is active ──
+// ── Propose reassignment while one is active ──
 supervisorAssignmentRouter.post(
   '/:id/reassign',
-  requireRole('COORDINATOR'),
+  requireRole('COORDINATOR', 'HOD'),
   requirePermission(Permissions.SUPERVISOR_ASSIGNMENT_REASSIGN),
   validate(supervisorAssignmentIdParamsSchema, 'params'),
   validate(reassignAssignmentSchema),
   supervisorAssignmentController.reassign
 );
 
-// ── HOD: approve proposal ──
+// ── Review: approve / reject / adjust ──
+// Review authority is the COUNTERPARTY: whoever did not propose the record
+// (see supervisorAssignmentService.js §REVIEW AUTHORITY), so a proposer can
+// never sign off their own proposal.
 supervisorAssignmentRouter.post(
   '/:id/approve',
-  requireRole('HOD'),
+  requireRole('HOD', 'COORDINATOR'),
   requirePermission(Permissions.SUPERVISOR_ASSIGNMENT_APPROVE),
   validate(supervisorAssignmentIdParamsSchema, 'params'),
   validate(approveAssignmentSchema),
   supervisorAssignmentController.approve
 );
 
-// ── HOD: reject proposal ──
 supervisorAssignmentRouter.post(
   '/:id/reject',
-  requireRole('HOD'),
+  requireRole('HOD', 'COORDINATOR'),
   requirePermission(Permissions.SUPERVISOR_ASSIGNMENT_APPROVE),
   validate(supervisorAssignmentIdParamsSchema, 'params'),
   validate(rejectAssignmentSchema),
   supervisorAssignmentController.reject
 );
 
-// ── HOD: adjust (change) proposed supervisor ──
+// Adjust: the counterparty swaps the proposed supervisor. The original record
+// becomes REJECTED and the replacement is returned as a pending `proposal`
+// (never self-approved by the adjuster).
 supervisorAssignmentRouter.post(
   '/:id/adjust',
-  requireRole('HOD'),
+  requireRole('HOD', 'COORDINATOR'),
   requirePermission(Permissions.SUPERVISOR_ASSIGNMENT_APPROVE),
   validate(supervisorAssignmentIdParamsSchema, 'params'),
   validate(adjustAssignmentSchema),

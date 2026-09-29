@@ -122,6 +122,27 @@ function assertValidTransition(fromStatus, toStatus) {
   }
 }
 
+// Acceptance-dependent states. These are owned by the acceptance pipeline
+// (upload → review → verify → activate); the generic status endpoint must not
+// be able to walk a placement into them without a verified acceptance letter.
+const ACCEPTANCE_GATED_STATUSES = ['COMPANY_ACCEPTED', 'ACTIVE'];
+
+async function assertAcceptanceVerifiedForTransition(prisma, placementId, toStatus) {
+  if (!ACCEPTANCE_GATED_STATUSES.includes(toStatus)) return;
+
+  const verified = await prisma.document.findFirst({
+    where: { placementId, type: 'ACCEPTANCE_LETTER', status: 'VERIFIED' },
+    select: { id: true },
+  });
+  if (verified) return;
+
+  throw new AppError(
+    `Cannot move placement to ${toStatus} without a verified acceptance letter. ` +
+    'Use the acceptance upload, review and verification endpoints.',
+    { status: 409, code: 'CONFLICT' }
+  );
+}
+
 // ============================================================
 // HELPERS
 // ============================================================
@@ -598,6 +619,7 @@ export async function transitionStatus(id, toStatus, reason, actor, req) {
   }
 
   assertValidTransition(placement.status, toStatus);
+  await assertAcceptanceVerifiedForTransition(prisma, id, toStatus);
 
   const data = { status: toStatus };
   if (toStatus === 'APPROVED') data.approvedAt = new Date();

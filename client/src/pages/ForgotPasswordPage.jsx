@@ -35,8 +35,8 @@ export default function ForgotPasswordPage() {
   if (sent) {
     return (
       <div>
-        <h2 className="mb-1 text-center p-4 text-lg font-semibold text-slate-900">Check your email</h2>
-        <p className="mb-4 text-sm text-slate-500 text-center">
+        <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">Check your email</h1>
+        <p className="mt-1.5 text-center text-sm text-slate-500">
           If an account exists for <span className="font-medium text-slate-700">{email}</span>, a
           password reset link is on its way.
         </p>
@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
           </div>
         )}
         <p className="text-center text-sm">
-          <Link to="/login" className="text-indigo-600 hover:text-indigo-700">Back to sign in</Link>
+          <Link to="/login" className="text-brand-600 hover:text-brand-700">Back to sign in</Link>
         </p>
       </div>
     );
@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <div>
-      <h2 className="mb-1 text-center p-4 text-lg font-semibold text-slate-900">Reset your password</h2>
+      <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">Reset your password</h1>
       <p className="mb-5 text-center text-sm text-slate-500">
         Enter your account email and we will send you a reset link.
       </p>
@@ -76,14 +76,14 @@ export default function ForgotPasswordPage() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@university.edu"
         />
-        <Button type="submit" loading={submitting} className="w-full">
+        <Button type="submit" variant="brand" loading={submitting} size="lg" className="w-full">
           Send reset link
         </Button>
       </form>
 
       <p className="mt-4 text-center text-sm">
         Remembered it?{' '}
-        <Link to="/login" className="text-indigo-600 hover:text-indigo-700">Sign in</Link>
+        <Link to="/login" className="text-brand-600 hover:text-brand-700">Sign in</Link>
       </p>
     </div>
   );

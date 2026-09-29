@@ -1,6 +1,8 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, Link } from 'react-router-dom';
 import { NavItemsForRoles } from '../../config/nav.jsx';
 import { useAuthStore } from '../../stores/authStore';
+import BrandSeal from '../brand/BrandSeal';
+import { BRAND } from '../../config/brand';
 
 export default function Sidebar({ open, onClose }) {
   const roles = useAuthStore((s) => s.user?.roles || []);
@@ -21,11 +23,18 @@ export default function Sidebar({ open, onClose }) {
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-          <div>
-            <span className="text-base font-bold text-indigo-700">UIMMS</span>
-            <p className="text-[10px] text-slate-400">Internship Monitoring</p>
-          </div>
+        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
+          <Link to="/dashboard" className="flex min-w-0 items-center gap-2.5">
+            <BrandSeal size="xs" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold leading-tight text-brand-700">
+                {BRAND.systemName}
+              </p>
+              <p className="truncate text-[10px] leading-tight text-slate-400">
+                {BRAND.universityName}
+              </p>
+            </div>
+          </Link>
           <button
             type="button"
             onClick={onClose}
@@ -37,7 +46,7 @@ export default function Sidebar({ open, onClose }) {
             </svg>
           </button>
         </div>
-        <nav className="h-[calc(100vh-3.5rem)] overflow-y-auto p-3">
+        <nav className="h-[calc(100vh-4rem)] overflow-y-auto p-3">
           {groups.map((group) => (
             <div key={group.label} className="mb-4">
               <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">

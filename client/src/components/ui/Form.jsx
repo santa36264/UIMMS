@@ -26,10 +26,47 @@ export function FormField({ label, required, error, hint, children }) {
   );
 }
 
-export function Input({ label, required, error, hint, className = '', ...rest }) {
+export function Input({
+  label,
+  required,
+  error,
+  hint,
+  className = '',
+  leading,
+  trailing,
+  ...rest
+}) {
+  // `leading` / `trailing` are opt-in adornments; without them the markup and
+  // classes are identical to before, so existing usages are unaffected.
+  const inner = (
+    <input
+      className={`${baseFieldClass(error)} ${leading ? 'pl-10' : ''} ${trailing ? 'pr-10' : ''} ${className}`}
+      {...rest}
+    />
+  );
+
   return (
     <FormField label={label} required={required} error={error} hint={hint}>
-      <input className={`${baseFieldClass(error)} ${className}`} {...rest} />
+      {leading || trailing ? (
+        <div className="relative">
+          {leading && (
+            <span
+              className="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-center text-slate-400"
+              aria-hidden="true"
+            >
+              {leading}
+            </span>
+          )}
+          {inner}
+          {trailing && (
+            <span className="absolute inset-y-0 right-0 flex w-10 items-center justify-center">
+              {trailing}
+            </span>
+          )}
+        </div>
+      ) : (
+        inner
+      )}
     </FormField>
   );
 }

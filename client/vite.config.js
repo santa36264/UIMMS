@@ -8,12 +8,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['logo.png', 'favicon-32x32.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'UIMMS — Internship Management',
+        name: 'UIMMS - Internship Management and Monitoring',
         short_name: 'UIMMS',
-        description: 'University internship management system',
-        theme_color: '#4f46e5',
+        description: 'University internship management and monitoring system',
+        theme_color: '#132845',
         background_color: '#f8fafc',
         display: 'standalone',
         start_url: '/dashboard',
@@ -29,7 +29,7 @@ export default defineConfig({
             type: 'image/png',
           },
           {
-            src: 'pwa-512x512.png',
+            src: 'maskable-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

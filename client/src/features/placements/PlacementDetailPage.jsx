@@ -364,7 +364,13 @@ function LetterTab({ placement, letter, isManager, onUpdated }) {
               <Field label="Status">
                 <StatusBadge status={letter.status} />
               </Field>
-              <Field label="Verification code">{letter.qrToken ? `${letter.qrToken.slice(0, 12)}…` : '—'}</Field>
+              <Field label="Verification code">
+                {letter.qrToken ? (
+                  <span className="break-all font-mono text-xs">{letter.qrToken}</span>
+                ) : (
+                  '—'
+                )}
+              </Field>
             </dl>
           ) : (
             <p className="text-sm text-slate-500">

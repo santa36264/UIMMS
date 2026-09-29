@@ -245,7 +245,7 @@ export async function generateSupportLetterPdf(data) {
     );
     y += 20;
 
-    const verifyUrl = `${data.frontendUrl || 'http://localhost:5173'}/verify/support-letter/${data.qrToken}`;
+    const verifyUrl = `${data.frontendUrl || 'http://localhost:5173'}/verify/${data.qrToken}`;
     doc.font('Helvetica').fillColor('#0066cc').text(verifyUrl, centerX, y, {
       width: pageWidth,
       link: verifyUrl,
@@ -253,7 +253,12 @@ export async function generateSupportLetterPdf(data) {
     y += 20;
 
     doc.font('Helvetica').fillColor('#000000');
-    doc.text(`Verification Code: ${data.qrToken}`, centerX, y, { width: pageWidth });
+    doc.text(
+      `Verification Code: ${data.letterNumber || data.qrToken}`,
+      centerX,
+      y,
+      { width: pageWidth }
+    );
     y += 30;
 
     // ── QR code placeholder ──

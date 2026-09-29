@@ -384,6 +384,7 @@ async function main() {
 
     assert('Letter has letterNumber', !!genLetter.body?.data?.letterNumber);
     assert('Letter has qrToken', !!qrToken);
+    const letterNumber = genLetter.body?.data?.letterNumber;
     assert('Letter has status GENERATED', genLetter.body?.data?.status === 'GENERATED');
     assert('PDF info included', !!genLetter.body?.data?.pdfFile);
 
@@ -455,7 +456,48 @@ async function main() {
     assert('Invalid token returns valid: false', badVerify.status === 200);
     assert('Invalid token valid: false', badVerify.body?.data?.valid === false);
 
-    // 25. Empty token returns 422
+    // 25. Letter number is accepted as a verification code
+    const verifyByNumber = await GET(`/public/support-letters/${letterNumber}`);
+    assert('Letter number verification succeeds', verifyByNumber.status === 200);
+    assert('Letter number returns valid: true', verifyByNumber.body?.data?.valid === true);
+    assert(
+      'Letter number resolves to the same letter as the QR token',
+      verifyByNumber.body?.data?.letterNumber === verify.body?.data?.letterNumber
+    );
+    assert(
+      'Letter number resolves to the same organization as the QR token',
+      verifyByNumber.body?.data?.organization === verify.body?.data?.organization
+    );
+
+    // 26. Letter number lookup is case-insensitive
+    const verifyLower = await GET(
+      `/public/support-letters/${encodeURIComponent(letterNumber.toLowerCase())}`
+    );
+    assert('Lowercase letter number still verifies', verifyLower.body?.data?.valid === true);
+
+    // 27. Surrounding whitespace is tolerated
+    const verifyPadded = await GET(
+      `/public/support-letters/${encodeURIComponent(`  ${letterNumber}  `)}`
+    );
+    assert('Padded letter number still verifies', verifyPadded.body?.data?.valid === true);
+
+    // 28. A different existing letter number must not match this letter
+    const wrongNumber = letterNumber.replace(/(\d)$/, (d) => (d === '9' ? '8' : '9'));
+    const verifyWrong = await GET(`/public/support-letters/${wrongNumber}`);
+    if (verifyWrong.body?.data?.valid === true) {
+      assert(
+        'Wrong letter number does not resolve to this letter',
+        verifyWrong.body?.data?.letterNumber !== letterNumber
+      );
+    } else {
+      assert('Wrong letter number returns valid: false', verifyWrong.body?.data?.valid === false);
+    }
+
+    // 29. A letter number for a letter that does not exist returns valid: false
+    const missingNumber = await GET('/public/support-letters/SL-1999-99999');
+    assert('Unknown letter number returns valid: false', missingNumber.body?.data?.valid === false);
+
+    // 30. Empty token returns 422
     const emptyVerify = await GET('/public/support-letters/');
     // This might 404 (route not matched) or 422
     assert('Empty token handled', emptyVerify.status === 404 || emptyVerify.status === 422);

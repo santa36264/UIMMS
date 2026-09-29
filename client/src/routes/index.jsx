@@ -71,27 +71,33 @@ const router = createBrowserRouter(
       path: '/',
       element: <Navigate to="/dashboard" replace />,
     },
-  {
-    element: <AuthLayout />,
-    children: [
-      {
-        path: '/login',
-        element: <PublicOnly><LoginPage /></PublicOnly>,
-      },
-      {
-        path: '/forgot-password',
-        element: <PublicOnly><ForgotPasswordPage /></PublicOnly>,
-      },
-      {
-        path: '/reset-password',
-        element: <PublicOnly><ResetPasswordPage /></PublicOnly>,
-      },
-      {
-        path: '/verify/:code',
-        element: <PublicOnly><VerifyPage /></PublicOnly>,
-      },
-    ],
-  },
+    {
+      element: <AuthLayout />,
+      children: [
+        {
+          path: '/login',
+          element: <PublicOnly><LoginPage /></PublicOnly>,
+        },
+        {
+          path: '/forgot-password',
+          element: <PublicOnly><ForgotPasswordPage /></PublicOnly>,
+        },
+        {
+          path: '/reset-password',
+          element: <PublicOnly><ResetPasswordPage /></PublicOnly>,
+        },
+      ],
+    },
+    // Standalone public page: renders its own BrandShell, so it must not be a
+    // child of AuthLayout.
+    {
+      path: '/verify',
+      element: <PublicOnly><VerifyPage /></PublicOnly>,
+    },
+    {
+      path: '/verify/:code',
+      element: <PublicOnly><VerifyPage /></PublicOnly>,
+    },
   {
     element: <RequireAuth><MainLayout /></RequireAuth>,
     children: [

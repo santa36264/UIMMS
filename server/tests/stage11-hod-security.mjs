@@ -9,6 +9,7 @@
  */
 
 import http from 'node:http';
+import fs from 'node:fs';
 
 const BASE = 'http://localhost:5000/api/v1';
 
@@ -36,12 +37,62 @@ const GET  = (p, t)    => request('GET',   p, { token: t });
 const POST = (p, t, b) => request('POST',  p, { token: t, body: b });
 const PATCH= (p, t, b) => request('PATCH', p, { token: t, body: b });
 
+/**
+ * Multipart upload with a real (minimal) PDF body.
+ * Acceptance upload requires an actual file: the server stores it via multer
+ * and validates the MIME allowlist plus the `%PDF` magic bytes, so a
+ * metadata-only JSON body is rejected with 400.
+ */
+function POST_FILE(p, token, { fileName = 'acceptance.pdf', content = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const boundary = `----secTest${Date.now()}`;
+    const payload = content ?? Buffer.from(
+      '%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
+      'utf8'
+    );
+    const head = Buffer.from(
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="${fileName}"\r\n` +
+      'Content-Type: application/pdf\r\n\r\n',
+      'utf8'
+    );
+    const tail = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
+    const body = Buffer.concat([head, Buffer.isBuffer(payload) ? payload : Buffer.from(payload), tail]);
+
+    const url = new URL(`${BASE}${p}`);
+    const req = http.request(
+      url,
+      {
+        method: 'POST',
+        agent: false,
+        headers: {
+          'Content-Type': `multipart/form-data; boundary=${boundary}`,
+          'Content-Length': body.length,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (c) => (data += c));
+        res.on('end', () => {
+          try { resolve({ status: res.statusCode, body: JSON.parse(data) }); }
+          catch { resolve({ status: res.statusCode, body: data }); }
+        });
+        res.on('error', (e) => resolve({ status: 0, body: `RESET: ${e.message}` }));
+      }
+    );
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
 let passed = 0;
 let failed = 0;
 const failures = [];
 
 // Track everything created so cleanup is reliable
-const cleanupIds = { users: [], placements: [], organizations: [], hodProfiles: [] };
+const cleanupIds = { users: [], placements: [], organizations: [], hodProfiles: [], files: [] };
 
 function assert(label, condition, detail = '') {
   if (condition) {
@@ -97,20 +148,36 @@ async function createPlacementAtLetterStage(
   await POST(`/placements/${placementId}/support-letter`, coordToken, {});
 
   const letter = await prisma.supportLetter.findFirst({ where: { placementId } });
-  if (letter) await prisma.supportLetter.delete({ where: { id: letter.id } });
+  if (letter) {
+    // Track the generated PDF so cleanup removes it from disk too, otherwise
+    // every test run leaves orphaned files in server/storage.
+    if (letter.pdfFilePath) cleanupIds.files.push(letter.pdfFilePath);
+    await prisma.supportLetter.delete({ where: { id: letter.id } });
+  }
 
   return placementId;
 }
 
-async function activatePlacement(placementId, { studentToken, coordToken }) {
-  await POST(`/placements/${placementId}/acceptance`, studentToken, {
+async function activatePlacement(placementId, { studentToken, coordToken, prisma }) {
+  const up = await POST_FILE(`/placements/${placementId}/acceptance`, studentToken, {
     fileName: `acceptance-sec-${placementId}.pdf`,
-    mimeType: 'application/pdf',
-    fileSize: 1024,
   });
+  if (up.status !== 201) {
+    console.log(`  (activate ${placementId.slice(0, 8)}: upload failed ${up.status} ${JSON.stringify(up.body)})`);
+    return false;
+  }
+  // Track the uploaded acceptance file for disk cleanup.
+  const doc = await prisma.document.findFirst({
+    where: { placementId, type: 'ACCEPTANCE_LETTER' },
+    select: { filePath: true },
+  });
+  if (doc?.filePath) cleanupIds.files.push(doc.filePath);
   await POST(`/placements/${placementId}/acceptance/review`,   coordToken, {});
   await POST(`/placements/${placementId}/acceptance/verify`,   coordToken, {});
   const act = await POST(`/placements/${placementId}/acceptance/activate`, coordToken, {});
+  if (act.body?.data?.status !== 'ACTIVE') {
+    console.log(`  (activate ${placementId.slice(0, 8)}: ${act.status} ${JSON.stringify(act.body)})`);
+  }
   return act.body?.data?.status === 'ACTIVE';
 }
 
@@ -126,8 +193,22 @@ async function cleanup(prisma) {
       await prisma.supervisorAssignment.deleteMany({
         where: { placementId: { in: cleanupIds.placements } },
       });
+      // Collect any remaining files (e.g. acceptance/support-letter PDFs) before
+      // the rows disappear, so nothing is orphaned under server/storage.
+      const docs = await prisma.document.findMany({
+        where: { placementId: { in: cleanupIds.placements } },
+        select: { filePath: true },
+      });
+      for (const d of docs) if (d.filePath) cleanupIds.files.push(d.filePath);
       await prisma.placement.deleteMany({ where: { id: { in: cleanupIds.placements } } });
     }
+    let removedFiles = 0;
+    for (const filePath of new Set(cleanupIds.files)) {
+      try {
+        if (fs.existsSync(filePath)) { fs.unlinkSync(filePath); removedFiles++; }
+      } catch { /* best effort */ }
+    }
+    if (removedFiles) console.log(`Removed ${removedFiles} test file(s) from storage.`);
     if (cleanupIds.hodProfiles.length) {
       await prisma.hodProfile.deleteMany({ where: { id: { in: cleanupIds.hodProfiles } } });
     }
@@ -191,10 +272,13 @@ async function main() {
     const supB         = await mkUser('SupB',    'ACADEMIC_SUPERVISOR');
     const studA        = await mkUser('StudA',   'STUDENT');
     const studB        = await mkUser('StudB',   'STUDENT');
+    // Second Dept-A student, used by the HOD-propose tests below (a placement
+    // that has no supervisor assignment yet).
+    const studC        = await mkUser('StudC',   'STUDENT');
 
     cleanupIds.users.push(
       coordinator.id, hodAUser.id, hodBUser.id, hodNoProfile.id,
-      supA.id, supB.id, studA.id, studB.id
+      supA.id, supB.id, studA.id, studB.id, studC.id
     );
 
     // ── HOD Profiles (Dept A → HOD-A, Dept B → HOD-B, no profile for hodNoProfile) ──
@@ -230,6 +314,7 @@ async function main() {
     const hodNPToken   = await login(hodNoProfile);
     const studAToken   = await login(studA);
     const studBToken   = await login(studB);
+    const studCToken   = await login(studC);
 
     assert('Setup: coordinator login', !!coordToken);
     assert('Setup: HOD-A login',       !!hodAToken);
@@ -249,10 +334,18 @@ async function main() {
     assert('Setup: placement A created', !!pA);
     assert('Setup: placement B created', !!pB);
 
-    const actA = await activatePlacement(pA, { studentToken: studAToken, coordToken });
-    const actB = await activatePlacement(pB, { studentToken: studBToken, coordToken });
+    const actA = await activatePlacement(pA, { studentToken: studAToken, coordToken, prisma });
+    const actB = await activatePlacement(pB, { studentToken: studBToken, coordToken, prisma });
     assert('Setup: placement A activated', actA);
     assert('Setup: placement B activated', actB);
+
+    // Second Dept-A placement (no supervisor assignment yet) for HOD-propose tests
+    const pC = await createPlacementAtLetterStage(prisma, {
+      coordinator, student: studC, org, academicYear, department: deptA,
+      studentToken: studCToken, coordToken,
+    });
+    const actC = await activatePlacement(pC, { studentToken: studCToken, coordToken, prisma });
+    assert('Setup: placement C created + activated', !!pC && actC);
 
     // ── Propose assignments (coordinator) ────────────────────────────────────
     const propA = await POST('/supervisor-assignments', coordToken, {
@@ -351,7 +444,21 @@ async function main() {
       academicSupervisorId: aSupA.id, reason: 'HOD-A adjust in own dept',
     });
     assert('T3: HOD-A adjusts Assignment-A (own dept) → 200', t3.status === 200);
-    // After adjust: pA has a new APPROVED assignment with aSupA.id
+    // After adjust: the original proposal is REJECTED and a NEW PROPOSED record
+    // (attributed to the adjuster) is created. It is deliberately NOT auto-approved
+    // — the counterparty must sign it off.
+    const afterAdjust = await prisma.supervisorAssignment.findMany({
+      where: { placementId: pA },
+      select: { id: true, status: true, academicSupervisorId: true, assignedByUserId: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const adjustNew = afterAdjust[0];
+    assert('T3: adjustment created a new PROPOSED record (not self-approved)',
+      adjustNew?.status === 'PROPOSED');
+    assert('T3: adjusted record is attributed to the adjuster',
+      adjustNew?.assignedByUserId === hodAUser.id);
+    assert('T3: original proposal was REJECTED',
+      afterAdjust.some((a) => a.id === prop2AId && a.status === 'REJECTED'));
 
     // Prop B is still PROPOSED — use it for cross-dept tests
     // --- TEST 4: HOD-A approves assignment in DEPT-B → FORBIDDEN ---
@@ -371,21 +478,20 @@ async function main() {
     assert('T6: HOD-A adjusts Assignment-B (wrong dept) → 403', t6.status === 403);
 
     // --- TEST 7: HOD-B approves assignment in DEPT-A → FORBIDDEN ---
-    // pA now has an APPROVED assignment (aSupA from T3 adjust). Use reassign to get a fresh PROPOSED.
-    const currentApprovedA = await prisma.supervisorAssignment.findFirst({
-      where: { placementId: pA, status: 'APPROVED' },
-      select: { id: true, academicSupervisorId: true },
+    // Reuse the PROPOSED record left pending for Dept-A by T3's adjustment;
+    // only fall back to creating one when none is pending.
+    const pendingA = await prisma.supervisorAssignment.findFirst({
+      where: { placementId: pA, status: 'PROPOSED' },
+      select: { id: true },
     });
-    const newSupForCrossTest = currentApprovedA?.academicSupervisorId === aSupA.id ? aSupB.id : aSupA.id;
-    const prop3ARaw = currentApprovedA
-      ? await POST(`/supervisor-assignments/${currentApprovedA.id}/reassign`, coordToken, {
-          academicSupervisorId: newSupForCrossTest, notes: 'Cross-dept HOD-B test',
-        })
-      : await POST('/supervisor-assignments', coordToken, {
-          placementId: pA, academicSupervisorId: aSupB.id,
-        });
-    const prop3AId = prop3ARaw.body?.data?.id;
-    assert('T7-setup: Dept-A proposal for HOD-B cross-test created', prop3ARaw.status === 201);
+    let prop3AId = pendingA?.id;
+    if (!prop3AId) {
+      const created = await POST('/supervisor-assignments', coordToken, {
+        placementId: pA, academicSupervisorId: aSupB.id,
+      });
+      prop3AId = created.body?.data?.id;
+    }
+    assert('T7-setup: Dept-A proposal for HOD-B cross-test available', !!prop3AId);
 
     const t7 = await POST(`/supervisor-assignments/${prop3AId}/approve`, hodBToken, {});
     assert('T7: HOD-B approves Assignment-A (wrong dept) → 403', t7.status === 403);
@@ -453,10 +559,106 @@ async function main() {
     // Re-activate for any remaining operations
     await PATCH(`/hod-profiles/${hodProfileA.id}/status`, coordToken, { isActive: true });
 
-    // --- TEST 14: Non-HOD user attempts HOD action → FORBIDDEN ---
-    // Use coordinator (not a HOD) trying to approve
+    // --- TEST 14: Proposer cannot review their own proposal → FORBIDDEN ---
+    // propB was proposed by the coordinator, so the coordinator is the proposer.
     const t14 = await POST(`/supervisor-assignments/${propBId}/approve`, coordToken, {});
-    assert('T14: Coordinator (non-HOD) approve → 403', t14.status === 403);
+    assert('T14: Coordinator approving their OWN proposal → 403', t14.status === 403);
+
+    // ================================================================
+    // HOD PROPOSE (own department) + COUNTERPARTY REVIEW
+    // ================================================================
+    console.log('\n--- HOD PROPOSE + COUNTERPARTY REVIEW ---');
+
+    // --- TEST 16: HOD-A proposes for own-department student → ALLOWED ---
+    const t16 = await POST('/supervisor-assignments', hodAToken, {
+      placementId: pC, academicSupervisorId: aSupA.id, notes: 'HOD-A proposes for Dept-A',
+    });
+    assert('T16: HOD-A proposes for own dept → 201', t16.status === 201);
+    const propCId = t16.body?.data?.id;
+    assert('T16: proposal attributed to HOD-A', t16.body?.data?.assignedByUserId === hodAUser.id);
+    assert('T16: proposal starts PROPOSED', t16.body?.data?.status === 'PROPOSED');
+
+    // --- TEST 17: HOD-A cannot approve their OWN proposal → FORBIDDEN ---
+    const t17 = await POST(`/supervisor-assignments/${propCId}/approve`, hodAToken, {});
+    assert('T17: HOD-A approving own proposal → 403', t17.status === 403);
+
+    // --- TEST 18: HOD-A cannot pair with an adviser from ANOTHER department ---
+    const t18 = await POST('/supervisor-assignments', hodAToken, {
+      placementId: pC, academicSupervisorId: aSupB.id,
+    });
+    assert('T18: HOD-A proposes cross-department adviser → 403', t18.status === 403);
+
+    // --- TEST 19: HOD-A cannot propose for ANOTHER department's student ---
+    const t19 = await POST('/supervisor-assignments', hodAToken, {
+      placementId: pB, academicSupervisorId: aSupB.id,
+    });
+    assert('T19: HOD-A proposes for other dept student → 403', t19.status === 403);
+
+    // --- TEST 20: HOD-B cannot propose for Dept-A either ---
+    const t20 = await POST('/supervisor-assignments', hodBToken, {
+      placementId: pC, academicSupervisorId: aSupA.id,
+    });
+    assert('T20: HOD-B proposes for Dept-A student → 403', t20.status === 403);
+
+    // --- TEST 21: Coordinator (counterparty) adjusts the HOD's proposal ---
+    const t21 = await POST(`/supervisor-assignments/${propCId}/adjust`, coordToken, {
+      academicSupervisorId: aSupB.id, reason: 'Coordinator substitutes supervisor',
+    });
+    assert('T21: Coordinator adjusts HOD proposal → 200', t21.status === 200);
+    const adjustedC = t21.body?.data?.proposal;
+    assert('T21: adjusted record is PROPOSED, not self-approved',
+      adjustedC?.status === 'PROPOSED');
+    assert('T21: adjusted record attributed to coordinator',
+      adjustedC?.assignedByUserId === coordinator.id);
+    assert('T21: adjusted record has no approver yet', !adjustedC?.approvedByUserId);
+
+    // --- TEST 22: HOD-A (now the counterparty) approves the adjusted record ---
+    const t22 = await POST(`/supervisor-assignments/${adjustedC?.id}/approve`, hodAToken, {});
+    assert('T22: HOD-A approves coordinator-adjusted proposal → 200', t22.status === 200);
+    assert('T22: Assignment is APPROVED', t22.body?.data?.status === 'APPROVED');
+    assert('T22: approved by HOD-A', t22.body?.data?.approvedByUserId === hodAUser.id);
+
+    // --- TEST 23: Adjust is limited to the counterparty too ---
+    // pA still has the PROPOSED record from T3 (proposed by HOD-A): HOD-A is the
+    // proposer, so HOD-A must not be able to adjust it.
+    const t23 = await POST(`/supervisor-assignments/${prop3AId}/adjust`, hodAToken, {
+      academicSupervisorId: aSupB.id, reason: 'proposer adjusting own record',
+    });
+    assert('T23: Proposer adjusting own proposal → 403', t23.status === 403);
+
+    // --- TEST 24: HOD-A may raise a reassignment for their own department ---
+    // pC is APPROVED (T22, aSupB) with no pending proposal, so a HOD can file a
+    // replacement. It still needs coordinator sign-off.
+    const approvedC1 = t22.body?.data?.id;
+    const t24 = await POST(`/supervisor-assignments/${approvedC1}/reassign`, hodAToken, {
+      academicSupervisorId: aSupA.id, notes: 'HOD-A proposes reassignment',
+    });
+    assert('T24: HOD-A reassigns within own dept → 201', t24.status === 201);
+    assert('T24: reassignment starts PROPOSED', t24.body?.data?.status === 'PROPOSED');
+    assert('T24: reassignment attributed to HOD-A',
+      t24.body?.data?.assignedByUserId === hodAUser.id);
+
+    // --- TEST 25: Coordinator countersigns the HOD's reassignment ---
+    const t25 = await POST(`/supervisor-assignments/${t24.body?.data?.id}/approve`, coordToken, {});
+    assert('T25: Coordinator approves HOD reassignment → 200', t25.status === 200);
+    assert('T25: HOD reassignment is now APPROVED', t25.body?.data?.status === 'APPROVED');
+
+    // pC's supervisor is now aSupA (Dept A). The next two cases try to move it
+    // to aSupB (Dept B) — a genuinely different supervisor, so the department
+    // scope guard is what must reject them.
+    const approvedC2 = t25.body?.data?.id;
+
+    // --- TEST 26: HOD-B cannot reassign a Dept-A assignment ---
+    const t26 = await POST(`/supervisor-assignments/${approvedC2}/reassign`, hodBToken, {
+      academicSupervisorId: aSupB.id, notes: 'cross-dept reassign attempt',
+    });
+    assert('T26: HOD-B reassigns Dept-A assignment → 403', t26.status === 403);
+
+    // --- TEST 27: HOD-A cannot reassign to an out-of-department adviser ---
+    const t27 = await POST(`/supervisor-assignments/${approvedC2}/reassign`, hodAToken, {
+      academicSupervisorId: aSupB.id, notes: 'cross-dept adviser',
+    });
+    assert('T27: HOD-A reassigns to other-dept adviser → 403', t27.status === 403);
 
     // ================================================================
     // HOD DETAIL (getAssignment) ISOLATION

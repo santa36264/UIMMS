@@ -12,15 +12,23 @@ import {
 /**
  * Academic Supervisor Assignment service (Stage 11 + Stage 11 FIX).
  *
- * Workflow: COORDINATOR proposes (PROPOSED) -> HOD reviews ->
- * HOD approves / rejects / adjusts. Only one APPROVED assignment is active
- * per placement. Reassignment preserves history: the previous APPROVED
- * assignment is ended (CANCELLED) only when the new proposal is approved.
+ * Two-party workflow — a proposal is never reviewed by its own author:
+ *
+ *   COORDINATOR proposes ─► HOD of the placement's department signs off
+ *   HOD proposes         ─► COORDINATOR signs off
+ *
+ * The sign-off is approve / reject / adjust. An adjustment rejects the
+ * original proposal and files a replacement that starts PROPOSED, so the
+ * counterparty must still approve it — the adjuster never self-approves.
+ *
+ * Only one APPROVED assignment is active per placement. Reassignment
+ * preserves history: the previous APPROVED assignment is ended (CANCELLED)
+ * only when the new proposal is approved.
  *
  * Assignment statuses map onto the existing schema enum:
- *   - PROPOSED  = created by coordinator, pending HOD review
+ *   - PROPOSED  = awaiting the counterparty's decision
  *   - APPROVED  = current active assignment
- *   - REJECTED  = HOD returned/rejected the proposal (reason in notes)
+ *   - REJECTED  = returned/rejected by the counterparty (reason in notes)
  *   - CANCELLED = an ended/replaced assignment (kept as history)
  *
  * ── HOD DEPARTMENT ISOLATION (Stage 11 FIX — fully implemented) ─────────────
@@ -40,9 +48,14 @@ import {
  *     from client-provided input.
  *
  * Security invariant:
- *   A HOD may approve, reject, adjust, view, or otherwise manage
+ *   A HOD may propose, approve, reject, adjust, view, or otherwise manage
  *   department-scoped supervisor assignments ONLY when the target placement
- *   belongs to the HOD's active assigned department.
+ *   belongs to the HOD's active assigned department. When proposing, the
+ *   adviser's department must match too (`assertHodProposeScope`).
+ *
+ * Dual-role users: a user holding both HOD and COORDINATOR acts with
+ * institution-wide coordinator authority (the COORDINATOR role wins), which
+ * matches the list/detail scoping rules below.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -205,6 +218,77 @@ async function getHodProfile(user) {
 }
 
 // ============================================================
+// HOD PROPOSE SCOPE
+// ============================================================
+/**
+ * A HOD may only staff their OWN department, on both sides of the pairing:
+ * the placement's department AND the academic supervisor's department must
+ * equal the HOD's HodProfile.departmentId.
+ *
+ * COORDINATOR is institution-wide and is therefore not restricted here.
+ * The supervisor profile has already been validated by
+ * getEligibleSupervisorProfile() before this is called; its departmentId is
+ * read from the database, never from client input.
+ *
+ * @param {object} user                 - Authenticated user (req.user)
+ * @param {string} placementDepartmentId- Authoritative Placement.departmentId
+ * @param {object} supervisorProfile    - AcademicSupervisorProfile row from the DB
+ * @throws {AppError} 403 when the HOD acts outside their department
+ */
+async function assertHodProposeScope(user, placementDepartmentId, supervisorProfile) {
+  if (!user.roles.includes('HOD') || user.roles.includes('COORDINATOR')) return;
+
+  const hod = await getHodProfile(user);
+  await assertHodDepartmentScope(user, placementDepartmentId);
+
+  if (supervisorProfile.departmentId !== hod.departmentId) {
+    throw new AppError(
+      'Access denied: you can only assign an academic supervisor from your own department',
+      { status: 403, code: 'FORBIDDEN' }
+    );
+  }
+}
+
+// ============================================================
+// REVIEW AUTHORITY (COUNTERPARTY RULE)
+// ============================================================
+/**
+ * Decide who may approve / reject / adjust a proposal.
+ *
+ * The reviewer must be the COUNTERPARTY of the proposer, so an approval is
+ * always countersigned by the other party:
+ *   - proposed by COORDINATOR -> the HOD of that placement's department
+ *   - proposed by HOD         -> a COORDINATOR
+ *
+ * Conditions (ALL must hold):
+ *   1. The caller is not the proposer (assignedByUserId).
+ *   2. The caller is a COORDINATOR (institution-wide), or a HOD whose
+ *      HodProfile.departmentId matches the placement's department.
+ *
+ * @param {object} user     - Authenticated user (req.user)
+ * @param {object} candidate- Assignment loaded via loadAssignmentForReview()
+ * @throws {AppError} 403 when the caller proposed it, lacks a role, or is a
+ *                      HOD acting outside their department
+ */
+async function assertReviewAuthority(user, candidate) {
+  if (candidate.assignedByUserId === user.id) {
+    throw new AppError('You cannot review your own proposal', {
+      status: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+
+  if (user.roles.includes('COORDINATOR')) return;
+
+  if (user.roles.includes('HOD')) {
+    await assertHodDepartmentScope(user, candidate.placement.departmentId);
+    return;
+  }
+
+  throw new AppError('Insufficient permissions', { status: 403, code: 'FORBIDDEN' });
+}
+
+// ============================================================
 // LIST / DETAIL
 // ============================================================
 
@@ -218,7 +302,7 @@ export async function listAssignments(user, query) {
   if (placementId) where.placementId = placementId;
   if (academicSupervisorId) where.academicSupervisorId = academicSupervisorId;
 
-  // HOD: always filter server-side to own department — never trust client-provided departmentId alone.
+  // HOD (without COORDINATOR): always filter server-side to own department — never trust client-provided departmentId alone.
   // COORDINATOR: can filter by departmentId if supplied, otherwise sees all.
   let effectiveDepartmentId = departmentId;
   if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
@@ -395,7 +479,8 @@ export async function proposeAssignment(body, user, req) {
     });
   }
 
-  await getEligibleSupervisorProfile(prisma, academicSupervisorId);
+  const supervisorProfile = await getEligibleSupervisorProfile(prisma, academicSupervisorId);
+  await assertHodProposeScope(user, placement.departmentId, supervisorProfile);
 
   const activeAssignment = await prisma.supervisorAssignment.findFirst({
     where: { placementId, status: 'APPROVED' },
@@ -413,7 +498,7 @@ export async function proposeAssignment(body, user, req) {
     select: { id: true },
   });
   if (pendingDuplicate) {
-    throw new AppError('A proposal already exists and is pending HOD review', {
+    throw new AppError('A proposal already exists and is pending review', {
       status: 409,
       code: 'CONFLICT',
     });
@@ -445,7 +530,7 @@ export async function proposeAssignment(body, user, req) {
 }
 
 // ============================================================
-// HOD REVIEW: APPROVE
+// COUNTERPARTY REVIEW: APPROVE
 // ============================================================
 
 export async function approveAssignment(id, user, req) {
@@ -454,8 +539,8 @@ export async function approveAssignment(id, user, req) {
   const proposal = await prisma.$transaction(async (tx) => {
     const candidate = await loadAssignmentForReview(tx, id);
 
-    // Enforce HOD department scope BEFORE any state change.
-    await assertHodDepartmentScope(user, candidate.placement.departmentId);
+    // Counterparty rule + HOD department scope BEFORE any state change.
+    await assertReviewAuthority(user, candidate);
 
     if (candidate.status !== 'PROPOSED') {
       throw new AppError('Only a proposed assignment can be approved', {
@@ -521,7 +606,7 @@ export async function approveAssignment(id, user, req) {
 }
 
 // ============================================================
-// HOD REVIEW: REJECT
+// COUNTERPARTY REVIEW: REJECT
 // ============================================================
 
 export async function rejectAssignment(id, body, user, req) {
@@ -531,8 +616,8 @@ export async function rejectAssignment(id, body, user, req) {
   const proposal = await prisma.$transaction(async (tx) => {
     const candidate = await loadAssignmentForReview(tx, id);
 
-    // Enforce HOD department scope BEFORE any state change.
-    await assertHodDepartmentScope(user, candidate.placement.departmentId);
+    // Counterparty rule + HOD department scope BEFORE any state change.
+    await assertReviewAuthority(user, candidate);
 
     if (candidate.status !== 'PROPOSED') {
       throw new AppError('Only a proposed assignment can be rejected', {
@@ -565,7 +650,7 @@ export async function rejectAssignment(id, body, user, req) {
 }
 
 // ============================================================
-// HOD REVIEW: ADJUST (HOD changes the proposed supervisor)
+// COUNTERPARTY REVIEW: ADJUST (counterparty changes the proposed supervisor)
 // ============================================================
 
 export async function adjustAssignment(id, body, user, req) {
@@ -575,8 +660,8 @@ export async function adjustAssignment(id, body, user, req) {
   const result = await prisma.$transaction(async (tx) => {
     const candidate = await loadAssignmentForReview(tx, id);
 
-    // Enforce HOD department scope BEFORE any state change.
-    await assertHodDepartmentScope(user, candidate.placement.departmentId);
+    // Counterparty rule + HOD department scope BEFORE any state change.
+    await assertReviewAuthority(user, candidate);
 
     if (candidate.status !== 'PROPOSED') {
       throw new AppError('Only a proposed assignment can be adjusted', {
@@ -591,38 +676,37 @@ export async function adjustAssignment(id, body, user, req) {
       });
     }
 
-    await getEligibleSupervisorProfile(tx, academicSupervisorId);
+    const replacement = await getEligibleSupervisorProfile(tx, academicSupervisorId);
+    await assertHodProposeScope(user, candidate.placement.departmentId, replacement);
 
     await tx.$queryRaw`SELECT id FROM placements WHERE id = ${candidate.placementId} FOR UPDATE`;
-
-    await tx.supervisorAssignment.updateMany({
-      where: { placementId: candidate.placementId, status: 'APPROVED' },
-      data: { status: 'CANCELLED' },
-    });
 
     const rejected = await tx.supervisorAssignment.update({
       where: { id },
       data: {
         status: 'REJECTED',
-        notes: reason ? `Adjusted by HOD: ${reason}` : 'Adjusted by HOD',
+        notes: reason ? `Adjusted by ${roleLabel(user)}: ${reason}` : `Adjusted by ${roleLabel(user)}`,
       },
       select: ASSIGNMENT_SELECT,
     });
 
-    const active = await tx.supervisorAssignment.create({
+    // The replacement stays PROPOSED and is attributed to the adjuster, so the
+    // counterparty still has to sign it off. Creating it APPROVED here would
+    // let the adjuster approve their own substitution.
+    const proposedReplacement = await tx.supervisorAssignment.create({
       data: {
         placementId: candidate.placementId,
         academicSupervisorId,
         assignedByUserId: user.id,
-        approvedByUserId: user.id,
-        status: 'APPROVED',
-        approvedAt: new Date(),
-        notes: reason ? `HOD-adjusted assignment: ${reason}` : 'HOD-adjusted assignment',
+        status: 'PROPOSED',
+        notes: reason
+          ? `Adjustment proposed by ${roleLabel(user)}: ${reason}`
+          : `Adjustment proposed by ${roleLabel(user)}`,
       },
       select: ASSIGNMENT_SELECT,
     });
 
-    return { rejected, active, previousSupervisorId: candidate.academicSupervisorId };
+    return { rejected, active: proposedReplacement, previousSupervisorId: candidate.academicSupervisorId };
   });
 
   await writeAuditLog({
@@ -636,7 +720,7 @@ export async function adjustAssignment(id, body, user, req) {
   });
   await writeAuditLog({
     userId: user.id,
-    action: AuditAction.SUPERVISOR_ASSIGNMENT_ACTIVATED,
+    action: AuditAction.SUPERVISOR_ASSIGNMENT_PROPOSED,
     entityType: 'SupervisorAssignment',
     entityId: result.active.id,
     newValue: { placementId: result.active.placementId, adjustedBy: user.id },
@@ -645,7 +729,16 @@ export async function adjustAssignment(id, body, user, req) {
 
   await notifySupervisorAssignmentAdjusted(result.active);
 
-  return { approved: result.active };
+  // `rejected` is the proposal the counterparty turned down; `proposal` is the
+  // replacement awaiting THEIR sign-off (never auto-approved by the adjuster).
+  return { rejected: result.rejected, proposal: result.active };
+}
+
+/** Short human label for audit / note text. */
+function roleLabel(user) {
+  if (user.roles.includes('COORDINATOR')) return 'coordinator';
+  if (user.roles.includes('HOD')) return 'HOD';
+  return 'reviewer';
 }
 
 // ============================================================
@@ -670,14 +763,15 @@ export async function reassignAssignment(id, body, user, req) {
     });
   }
 
-  await getEligibleSupervisorProfile(prisma, academicSupervisorId);
+  const replacement = await getEligibleSupervisorProfile(prisma, academicSupervisorId);
+  await assertHodProposeScope(user, current.placement.departmentId, replacement);
 
   const existingProposal = await prisma.supervisorAssignment.findFirst({
     where: { placementId: current.placementId, status: 'PROPOSED' },
     select: { id: true },
   });
   if (existingProposal) {
-    throw new AppError('A reassignment proposal is already pending HOD review', {
+    throw new AppError('A reassignment proposal is already pending review', {
       status: 409,
       code: 'CONFLICT',
     });

@@ -50,7 +50,7 @@ export default function ResetPasswordPage() {
 
   return (
     <div>
-      <h2 className="mb-1 text-center p-4 text-lg font-semibold text-slate-900">Set a new password</h2>
+      <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">Set a new password</h1>
       <p className="mb-5 text-center text-sm text-slate-500">
         Choose a strong password you have not used before.
       </p>
@@ -82,13 +82,13 @@ export default function ResetPasswordPage() {
           onChange={(e) => setConfirm(e.target.value)}
           placeholder="Repeat your new password"
         />
-        <Button type="submit" loading={submitting} className="w-full">
+        <Button type="submit" variant="brand" loading={submitting} size="lg" className="w-full">
           Reset password
         </Button>
       </form>
 
       <p className="mt-4 text-center text-sm">
-        <Link to="/login" className="text-indigo-600 hover:text-indigo-700">Back to sign in</Link>
+        <Link to="/login" className="text-brand-600 hover:text-brand-700">Back to sign in</Link>
       </p>
     </div>
   );

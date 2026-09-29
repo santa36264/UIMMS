@@ -337,26 +337,45 @@ export async function getSupportLetterPdfPath(placementId, user) {
 // PUBLIC VERIFICATION (no authentication)
 // ============================================================
 
-export async function verifySupportLetter(qrToken) {
-  const prisma = getPrisma();
-
-  const letter = await prisma.supportLetter.findUnique({
-    where: { qrToken },
+const VERIFY_SELECT = {
+  id: true,
+  letterNumber: true,
+  issueDate: true,
+  status: true,
+  generatedAt: true,
+  placement: {
     select: {
       id: true,
-      letterNumber: true,
-      issueDate: true,
       status: true,
-      generatedAt: true,
-      placement: {
-        select: {
-          id: true,
-          status: true,
-          organization: { select: { id: true, name: true } },
-        },
-      },
+      organization: { select: { id: true, name: true } },
     },
-  });
+  },
+};
+
+/**
+ * Verify a support letter from a code typed off the printed letter.
+ *
+ * Two code formats are in circulation and both must resolve:
+ *   - the letter number (SL-2026-00002) — what a reader sees and types
+ *   - the QR token      (64-char hex)   — what the printed QR encodes
+ *
+ * The token is matched first as the high-entropy identifier; the letter
+ * number is then matched case-insensitively, since it is printed uppercase.
+ */
+export async function verifySupportLetter(code) {
+  const prisma = getPrisma();
+  const value = (code || '').trim();
+  if (!value) return { valid: false };
+
+  const letter =
+    (await prisma.supportLetter.findUnique({
+      where: { qrToken: value },
+      select: VERIFY_SELECT,
+    })) ||
+    (await prisma.supportLetter.findFirst({
+      where: { letterNumber: value.toUpperCase() },
+      select: VERIFY_SELECT,
+    }));
 
   if (!letter) {
     return { valid: false };

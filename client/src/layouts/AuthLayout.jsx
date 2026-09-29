@@ -1,30 +1,26 @@
 import { Outlet } from 'react-router-dom';
+import BrandShell from '../components/brand/BrandShell';
+import BrandCard from '../components/brand/BrandCard';
 import ToastContainer from '../components/ui/Toast.jsx';
 
 /**
- * Auth layout: a centered, responsive shell for login pages.
+ * Auth layout: the branded shell plus a card, shared by the sign-in, forgot
+ * password and reset password pages.
+ *
+ * The shell is defined here and nowhere else in this route tree, so a page can
+ * never end up nesting a second full-screen background inside this one. The
+ * support-letter verification page is deliberately routed outside this layout
+ * because it renders its own shell.
  */
 export default function AuthLayout() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-700 via-indigo-800 to-slate-900 px-4 py-8">
-      <div className="w-full max-w-md">
-        <header className="mb-6 text-center text-white">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white/10">
-            <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-            </svg>
-          </div>
-          <h1 className="text-2xl font-bold">UIMMS</h1>
-          <p className="mt-1 text-sm text-indigo-200">Monitoring System</p>
-        </header>
-        <main className="rounded-lg bg-white p-6 shadow-xl">
+    <>
+      <BrandShell showSignInLink={false}>
+        <BrandCard>
           <Outlet />
-        </main>
-        <footer className="mt-6 text-center text-xs text-indigo-200">
-          UIMMS &middot; Placement, monitoring &amp; assessment &copy; All right reserved 
-        </footer>
-      </div>
+        </BrandCard>
+      </BrandShell>
       <ToastContainer />
-    </div>
+    </>
   );
 }
