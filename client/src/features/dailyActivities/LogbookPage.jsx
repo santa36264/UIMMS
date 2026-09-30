@@ -18,42 +18,41 @@ import { SkeletonRow } from '../../components/ui/Skeleton';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import { Input, Select, Textarea } from '../../components/ui/Form';
+import { Input, Textarea } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError, toastInfo } from '../../components/ui/Toast';
 
+// Statuses a placement must have to accept a logbook entry. Sent to the server
+// as `statuses` so filtering happens before pagination. The old dropdown
+// fetched a fixed first 100 rows and filtered in the browser, which silently
+// hid every matching placement beyond that page.
+const PLACEMENT_STATUSES = 'ACTIVE,LETTER_GENERATED,COMPANY_ACCEPTED';
+
+const placementLabel = (p) =>
+  `${p.organization?.name || 'Placement'} · ${p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}`;
+
+const placementFetcher = (p) => listPlacements({ ...p, statuses: PLACEMENT_STATUSES });
+
 export default function LogbookPage() {
   const online = useOnlineStatus();
 
-  const [placements, setPlacements] = useState([]);
   const [placementId, setPlacementId] = useState('');
   const [queue, setQueue] = useState([]);
   const [syncing, setSyncing] = useState(false);
 
-  const { data, meta, loading, error, params, setPage, setFilter, refresh } = usePagedList(
+  const { data, meta, loading, error, setPage, setFilter, refresh } = usePagedList(
     (p) => listActivities(p),
     { defaultParams: { limit: 10 } }
   );
-
-  const loadPlacements = async () => {
-    try {
-      const body = await listPlacements({ limit: 100 });
-      const actives = (body.data || []).filter((p) => ['ACTIVE', 'LETTER_GENERATED', 'COMPANY_ACCEPTED'].includes(p.status));
-      setPlacements(actives);
-      if (actives.length === 1 && !params.placementId) setPlacementId(actives[0].id);
-    } catch {
-      setPlacements([]);
-    }
-  };
 
   const loadQueue = async () => {
     setQueue(await listQueue());
   };
 
   useEffect(() => {
-    loadPlacements();
     loadQueue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -137,16 +136,22 @@ export default function LogbookPage() {
         </Card>
       )}
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Select className="w-72" value={placementId} onChange={(e) => applyPlacement(e.target.value)}>
-          <option value="">All my placements</option>
-          {placements.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.organization?.name || 'Placement'} · {p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}
-            </option>
-          ))}
-        </Select>
-        <LogbookEntryModal placements={placements} online={online} onSaved={() => { refresh(); loadQueue(); }} />
+      <div className="mb-4 flex flex-wrap items-start gap-3">
+        <SearchablePicker
+          className="w-full max-w-sm"
+          name="logbook-placement-filter"
+          value={placementId}
+          onChange={applyPlacement}
+          fetcher={placementFetcher}
+          getLabel={placementLabel}
+          placeholder="Filter by organization…"
+          allowEmpty
+          autoSelectSingle
+          emptyLabel="All my placements"
+          pageSize={10}
+          listMaxHeight="max-h-40"
+        />
+        <LogbookEntryModal online={online} onSaved={() => { refresh(); loadQueue(); }} />
       </div>
 
       {error && (
@@ -199,7 +204,7 @@ export default function LogbookPage() {
 
 const EMPTY_FORM = { activityDate: '', weekNumber: '', activities: '', skillsCompetencies: '', challenges: '', studentReflection: '' };
 
-function LogbookEntryModal({ placements, online, onSaved }) {
+function LogbookEntryModal({ online, onSaved }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
@@ -267,14 +272,16 @@ function LogbookEntryModal({ placements, online, onSaved }) {
       >
         {err && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
         <div className="space-y-3">
-          <Select label="Placement" required value={form.placementId || ''} onChange={(e) => setForm((f) => ({ ...f, placementId: e.target.value }))}>
-            <option value="">Select placement</option>
-            {placements.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.organization?.name || 'Placement'} · {p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}
-              </option>
-            ))}
-          </Select>
+          <SearchablePicker
+            label="Placement"
+            name="logbook-entry-placement"
+            value={form.placementId || ''}
+            onChange={(id) => setForm((f) => ({ ...f, placementId: id }))}
+            fetcher={placementFetcher}
+            getLabel={placementLabel}
+            placeholder="Search organization…"
+            pageSize={10}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input type="date" label="Date" required value={form.activityDate || ''} onChange={(e) => setForm((f) => ({ ...f, activityDate: e.target.value }))} />
             <Input type="number" label="Week number" required min={1} value={form.weekNumber || ''} onChange={(e) => setForm((f) => ({ ...f, weekNumber: e.target.value }))} />

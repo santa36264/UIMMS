@@ -20,6 +20,7 @@ import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Input, Select, Textarea } from '../../components/ui/Form';
+import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -51,7 +52,6 @@ export default function WeeklyReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [placements, setPlacements] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [submitTarget, setSubmitTarget] = useState(null);
@@ -62,14 +62,6 @@ export default function WeeklyReportsPage() {
   const [returnReason, setReturnReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-
-  useEffect(() => {
-    if (isStudent) {
-      listPlacements({ limit: 100 })
-        .then((body) => setPlacements((body.data || []).filter((p) => ['ACTIVE'].includes(p.status))))
-        .catch(() => setPlacements([]));
-    }
-  }, [isStudent]);
 
   const saveCreate = async () => {
     if (!form.placementId || !form.weekNumber || !form.weekStartDate || !form.weekEndDate || !form.summary?.trim()) {
@@ -279,7 +271,7 @@ export default function WeeklyReportsPage() {
           </div>
         }
       >
-        <ReportFields form={form} setForm={setForm} placements={placements} err={err} />
+        <ReportFields form={form} setForm={setForm} err={err} />
       </Modal>
 
       {editTarget && (
@@ -295,7 +287,7 @@ export default function WeeklyReportsPage() {
             </div>
           }
         >
-          <ReportFields form={form} setForm={setForm} err={err} placements={[]} noPlacement />
+          <ReportFields form={form} setForm={setForm} err={err} noPlacement />
         </Modal>
       )}
 
@@ -409,19 +401,23 @@ function DetailBlock({ label, value }) {
   );
 }
 
-function ReportFields({ form, setForm, placements, err, noPlacement }) {
+function ReportFields({ form, setForm, err, noPlacement }) {
   return (
     <div className="space-y-3">
       {err && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
       {!noPlacement && (
-        <Select label="Placement" required value={form.placementId || ''} onChange={(e) => setForm((f) => ({ ...f, placementId: e.target.value }))}>
-          <option value="">Select placement</option>
-          {placements.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.organization?.name || 'Placement'} · {p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}
-            </option>
-          ))}
-        </Select>
+        <SearchablePicker
+          label="Placement"
+          name="weekly-report-placement"
+          value={form.placementId || ''}
+          onChange={(id) => setForm((f) => ({ ...f, placementId: id }))}
+          fetcher={(p) => listPlacements({ ...p, statuses: 'ACTIVE' })}
+          getLabel={(p) =>
+            `${p.organization?.name || 'Placement'} · ${p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}`
+          }
+          placeholder="Search organization…"
+          pageSize={10}
+        />
       )}
       <Input type="number" label="Week number" required min={1} value={form.weekNumber || ''} onChange={(e) => setForm((f) => ({ ...f, weekNumber: e.target.value }))} />
       <div className="grid gap-3 sm:grid-cols-2">

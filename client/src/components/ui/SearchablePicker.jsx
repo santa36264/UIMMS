@@ -33,6 +33,7 @@ export default function SearchablePicker({
   autoSelectSingle = false,
   pageSize = 20,
   disabled = false,
+  listMaxHeight = 'max-h-64',
   className = '',
 }) {
   // Latest callable props live in a ref so the fetch effect stays stable
@@ -54,6 +55,11 @@ export default function SearchablePicker({
   const [input, setInput] = useState('');
   const [page, setPage] = useState(1);
   const reqIdRef = useRef(0);
+  // An explicit choice wins over auto-selection for the rest of the picker's
+  // life. Without this, `autoSelectSingle` + `allowEmpty` deadlocks: clearing
+  // the value to "" re-triggers the effect and re-selects the only option, so
+  // the user can never return to the "all" option.
+  const userChoseRef = useRef(false);
 
   const load = useCallback(async () => {
     const { fetcher: f } = propsRef.current;
@@ -96,12 +102,19 @@ export default function SearchablePicker({
   };
 
   // One unambiguous option → select it immediately (progress-report filter).
+  // Skipped once the user has picked something themselves.
   useEffect(() => {
-    if (autoSelectSingle && !loading && options.length === 1 && value !== options[0].id) {
+    if (autoSelectSingle && !userChoseRef.current && !loading && options.length === 1 && value !== options[0].id) {
       onChange(options[0].id, options[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options, value, loading]);
+
+  // Every explicit selection (including the `allowEmpty` reset) latches.
+  const choose = (id, item) => {
+    userChoseRef.current = true;
+    onChange(id, item);
+  };
 
   const emptySelected = value === '' || value === undefined || value === null;
   const isSelected = (item) => item && item.id === value;
@@ -123,12 +136,12 @@ export default function SearchablePicker({
         disabled={disabled}
       />
 
-      <div className="mt-2 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white">
+      <div className={`mt-2 ${listMaxHeight} overflow-y-auto rounded-md border border-slate-200 bg-white`}>
         {allowEmpty && (
           <button
             type="button"
             disabled={disabled}
-            onClick={() => onChange('', null)}
+            onClick={() => choose('', null)}
             className={`block w-full px-3 py-2 text-left text-sm hover:bg-indigo-50 ${
               emptySelected ? 'bg-indigo-100 font-medium text-indigo-900' : 'text-slate-700'
             }`}
@@ -162,7 +175,7 @@ export default function SearchablePicker({
                 <button
                   type="button"
                   disabled={disabled}
-                  onClick={() => onChange(item.id, item)}
+                  onClick={() => choose(item.id, item)}
                   className={`block w-full px-3 py-2 text-left text-sm hover:bg-indigo-50 ${
                     isSelected(item) ? 'bg-indigo-100 font-medium text-indigo-900' : 'text-slate-700'
                   }`}
