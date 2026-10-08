@@ -4,6 +4,7 @@ import AuthLayout from '../layouts/AuthLayout.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage.jsx';
 import ResetPasswordPage from '../pages/ResetPasswordPage.jsx';
+import ActivateAccountPage from '../pages/ActivateAccountPage.jsx';
 import ChangePasswordPage from '../pages/ChangePasswordPage.jsx';
 import VerifyPage from '../pages/VerifyPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
@@ -85,6 +86,10 @@ const router = createBrowserRouter(
         {
           path: '/reset-password',
           element: <PublicOnly><ResetPasswordPage /></PublicOnly>,
+        },
+        {
+          path: '/auth/activate/:token',
+          element: <PublicOnly><ActivateAccountPage /></PublicOnly>,
         },
       ],
     },

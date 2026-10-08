@@ -3,6 +3,10 @@ import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { hashPassword, validatePasswordStrength } from '../auth/password.js';
 import { writeAuditLog } from './auditService.js';
+import crypto from 'crypto';
+import { generateActivationToken, getActivationTokenExpiry } from '../utils/tokenUtils.js';
+import emailService from './emailService.js';
+import logger from '../utils/logger.js';
 
 /**
  * Academic Supervisor management service (Option A).
@@ -133,11 +137,9 @@ export async function createAcademicSupervisor(actor, data, req) {
     throw new AppError('Department not found or inactive', { status: 404, code: 'NOT_FOUND' });
   }
 
-  // Validate password strength
-  const pwErrors = validatePasswordStrength(data.temporaryPassword);
-  if (pwErrors.length > 0) {
-    throw new AppError(pwErrors.join('. '), { status: 422, code: 'VALIDATION_ERROR' });
-  }
+  // Generate activation token instead of validating password
+  const activationToken = generateActivationToken();
+  const activationTokenExpiry = getActivationTokenExpiry();
 
   // Check email uniqueness
   const existing = await prisma.user.findUnique({ where: { email: data.email } });
@@ -149,7 +151,8 @@ export async function createAcademicSupervisor(actor, data, req) {
   const roleRecord = await prisma.role.findUnique({ where: { role: 'ACADEMIC_SUPERVISOR' } });
   if (!roleRecord) throw new AppError('ACADEMIC_SUPERVISOR role not seeded', { status: 500, code: 'INTERNAL_ERROR' });
 
-  const passwordHash = await hashPassword(data.temporaryPassword);
+  // Generate placeholder password
+  const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
 
   // Create user + profile + role assignment in one transaction
   const profile = await prisma.$transaction(async (tx) => {
@@ -160,6 +163,11 @@ export async function createAcademicSupervisor(actor, data, req) {
         email:             data.email.trim().toLowerCase(),
         phone:             data.phone?.trim() ?? null,
         passwordHash,
+        // Activation fields
+        isActivated: false,
+        activationToken,
+        activationTokenExpiry,
+        passwordChangedAt: null,
         isActive:          true,
         roleAssignments: {
           create: { roleId: roleRecord.id },
@@ -192,6 +200,14 @@ export async function createAcademicSupervisor(actor, data, req) {
     }),
     ...buildAuditContext(req),
   });
+
+  // Send activation email
+  try {
+    const fullName = `${data.firstName} ${data.lastName}`;
+    await emailService.sendActivationEmail(data.email, fullName, activationToken);
+  } catch (emailError) {
+    logger.error(`Failed to send activation email to ${data.email}:`, emailError);
+  }
 
   return profile;
 }

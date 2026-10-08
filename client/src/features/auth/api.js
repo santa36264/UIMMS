@@ -20,6 +20,14 @@ export function resetPassword(token, newPassword) {
   return api.post('/auth/reset-password', { token, newPassword }).then((body) => body.data);
 }
 
+export function activateAccount(token, newPassword) {
+  return api.post('/auth/activate', { token, newPassword }).then((body) => body.data);
+}
+
+export function resendActivationEmail(email) {
+  return api.post('/auth/resend-activation', { email }).then((body) => body.data);
+}
+
 export function uploadProfilePhoto(file) {
   const fd = new FormData();
   fd.append('photo', file);
@@ -38,4 +46,13 @@ export function clearLocalSession() {
   localStorage.removeItem('ui_active_role');
 }
 
-export default { changePassword, forgotPassword, resetPassword, uploadProfilePhoto, profilePhotoUrl, clearLocalSession };
+export default { 
+  changePassword, 
+  forgotPassword, 
+  resetPassword, 
+  activateAccount,
+  resendActivationEmail,
+  uploadProfilePhoto, 
+  profilePhotoUrl, 
+  clearLocalSession 
+};

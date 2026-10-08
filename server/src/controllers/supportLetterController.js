@@ -50,3 +50,75 @@ export async function downloadPdf(req, res, next) {
 }
 
 export default { generate, getByPlacement, downloadPdf };
+
+
+// ============================================================
+// DOCUMENT WORKFLOW CONTROLLERS (Task #2)
+// ============================================================
+
+export async function approve(req, res, next) {
+  try {
+    const letter = await supportLetterService.approveSupportLetter(
+      req.params.letterId,
+      req.user,
+      req
+    );
+    return success(res, { message: 'Support letter approved', data: letter });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function sign(req, res, next) {
+  try {
+    const letter = await supportLetterService.signSupportLetter(
+      req.params.letterId,
+      req.user,
+      req
+    );
+    return success(res, { message: 'Support letter signed', data: letter });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function stamp(req, res, next) {
+  try {
+    const letter = await supportLetterService.stampSupportLetter(
+      req.params.letterId,
+      req.user,
+      req
+    );
+    return success(res, { message: 'Support letter stamped', data: letter });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function issue(req, res, next) {
+  try {
+    const letter = await supportLetterService.issueSupportLetter(
+      req.params.letterId,
+      req.user,
+      req
+    );
+    return success(res, { message: 'Support letter issued', data: letter });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function revoke(req, res, next) {
+  try {
+    const { reason } = req.body;
+    const letter = await supportLetterService.revokeSupportLetter(
+      req.params.letterId,
+      reason,
+      req.user,
+      req
+    );
+    return success(res, { message: 'Support letter revoked', data: letter });
+  } catch (err) {
+    return next(err);
+  }
+}

@@ -3,6 +3,10 @@ import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { hashPassword, validatePasswordStrength } from '../auth/password.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import crypto from 'crypto';
+import { generateActivationToken, getActivationTokenExpiry } from '../utils/tokenUtils.js';
+import emailService from './emailService.js';
+import logger from '../utils/logger.js';
 
 /**
  * Student management service.
@@ -107,11 +111,10 @@ export async function createStudent(payload, actor, req) {
 
   await assertDepartmentExists(departmentId);
 
-  // ── Password validation ──────────────────────────────────────────────────
-  const passwordErrors = validatePasswordStrength(payload.temporaryPassword);
-  if (passwordErrors.length > 0) {
-    throw new AppError(passwordErrors[0], { status: 422, code: 'VALIDATION_ERROR' });
-  }
+  // ── Generate activation token ────────────────────────────────────────────
+  // No password validation needed - user will set password after activation
+  const activationToken = generateActivationToken();
+  const activationTokenExpiry = getActivationTokenExpiry();
 
   // ── Uniqueness checks ────────────────────────────────────────────────────
   const [existingEmail, existingStudentId] = await Promise.all([
@@ -138,8 +141,9 @@ export async function createStudent(payload, actor, req) {
     });
   }
 
-  // ── Hash password ────────────────────────────────────────────────────────
-  const passwordHash = await hashPassword(payload.temporaryPassword);
+  // ── Temporary placeholder password ───────────────────────────────────────
+  // User must activate account via email to set real password
+  const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
 
   // ── Atomic creation ──────────────────────────────────────────────────────
   const profile = await prisma.$transaction(async (tx) => {
@@ -161,7 +165,11 @@ export async function createStudent(payload, actor, req) {
         email:       payload.email,
         phone:       payload.phone || null,
         passwordHash,
-        // null → mustChangePassword = true on first login
+        // Activation fields
+        isActivated: false,
+        activationToken,
+        activationTokenExpiry,
+        // null → mustChangePassword = true after activation
         passwordChangedAt: null,
         isActive: true,
         roleAssignments: { create: { roleId: role.id } },
@@ -196,6 +204,16 @@ export async function createStudent(payload, actor, req) {
     ipAddress:  req?.ip,
     userAgent:  req?.headers?.['user-agent'],
   });
+
+  // Send activation email
+  try {
+    const fullName = `${payload.firstName} ${payload.lastName}`;
+    await emailService.sendActivationEmail(payload.email, fullName, activationToken);
+  } catch (emailError) {
+    // Log email failure but don't block account creation
+    logger.error(`Failed to send activation email to ${payload.email}:`, emailError);
+    // Account is still created, admin can manually send activation link
+  }
 
   return profile;
 }

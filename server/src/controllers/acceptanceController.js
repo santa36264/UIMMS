@@ -119,3 +119,58 @@ export default {
   verify,
   activate,
 };
+
+
+// ============================================================
+// TASK #5: COMPANY ACCEPTANCE LETTER VERIFICATION
+// ============================================================
+
+export async function updateOfficialDetails(req, res, next) {
+  try {
+    const placement = await acceptanceService.updateCompanyOfficialDetails(
+      req.params.id,
+      req.body,
+      req.user,
+      req
+    );
+    return success(res, { 
+      message: 'Company official details updated', 
+      data: placement 
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function verifyStamp(req, res, next) {
+  try {
+    const { verified } = req.body;
+    const placement = await acceptanceService.verifyCompanyStamp(
+      req.params.id,
+      verified,
+      req.user,
+      req
+    );
+    return success(res, { 
+      message: verified ? 'Company stamp verified' : 'Company stamp verification removed', 
+      data: placement 
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getDetails(req, res, next) {
+  try {
+    const details = await acceptanceService.getAcceptanceDetails(
+      req.params.id,
+      req.user
+    );
+    return success(res, { 
+      message: 'Acceptance details retrieved', 
+      data: details 
+    });
+  } catch (err) {
+    return next(err);
+  }
+}

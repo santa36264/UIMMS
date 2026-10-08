@@ -26,6 +26,9 @@ import {
   writeAuditLog,
   AuditAction,
 } from './auditService.js';
+import { isTokenExpired, generateActivationToken, getActivationTokenExpiry } from '../utils/tokenUtils.js';
+import emailService from './emailService.js';
+import logger from '../utils/logger.js';
 import { sendEmail } from './mailerService.js';
 
 /**
@@ -64,6 +67,15 @@ export async function login(email, password, req) {
   if (!user.isActive) {
     await auditLoginFailure(email, req, user.id);
     throw new AppError('Account is not active', { status: 401, code: 'UNAUTHORIZED' });
+  }
+
+  // Check if account is activated
+  if (!user.isActivated) {
+    await auditLoginFailure(email, req, user.id);
+    throw new AppError('Account not activated. Please check your email for the activation link.', { 
+      status: 401, 
+      code: 'ACCOUNT_NOT_ACTIVATED' 
+    });
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
@@ -322,10 +334,10 @@ export async function forgotPassword(email, req) {
 
   const existing = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, isActive: true, firstName: true, lastName: true },
+    select: { id: true, isActive: true, isActivated: true, firstName: true, lastName: true },
   });
 
-  if (existing && existing.isActive) {
+  if (existing && existing.isActive && existing.isActivated) {
     // Invalidate previously issued, still-unused tokens for this user.
     await prisma.passwordResetToken.deleteMany({
       where: { userId: existing.id, usedAt: null },
@@ -339,11 +351,14 @@ export async function forgotPassword(email, req) {
 
     resetUrl = `${env.FRONTEND_URL}/reset-password?token=${token}`;
 
-    await sendEmail({
-      to: email,
-      subject: 'Reset your UIMMS password',
-      html: `<p>Hello ${existing.firstName},<br/>Use the link below to reset your password (valid for 1 hour):</p><p><a href="${resetUrl}">Reset password</a></p><p>If you did not request this, you can ignore this message.</p>`,
-    });
+    // Use new email service
+    try {
+      const fullName = `${existing.firstName} ${existing.lastName}`;
+      await emailService.sendPasswordResetEmail(email, fullName, token);
+    } catch (emailError) {
+      logger.error(`Failed to send password reset email to ${email}:`, emailError);
+      // Continue - user won't get email but we don't reveal that
+    }
 
     await writeAuditLog({
       userId: existing.id,
@@ -422,4 +437,165 @@ export async function resetPassword(token, newPassword, req) {
   });
 
   return { success: true };
+}
+
+// ============================================================
+// ACCOUNT ACTIVATION
+// ============================================================
+
+/**
+ * Activate user account with activation token and set password
+ * @param {string} token - Activation token from email
+ * @param {string} newPassword - User's chosen password
+ * @param {Object} req - Request object for audit
+ * @returns {Promise<Object>} Success message
+ */
+export async function activateAccount(token, newPassword, req) {
+  const prisma = getPrisma();
+
+  // Find user by activation token
+  const user = await prisma.user.findUnique({
+    where: { activationToken: token },
+    include: {
+      roleAssignments: { include: { role: true } },
+    },
+  });
+
+  if (!user) {
+    throw new AppError('Invalid or expired activation token', { 
+      status: 400, 
+      code: 'INVALID_TOKEN' 
+    });
+  }
+
+  // Check if already activated
+  if (user.isActivated) {
+    throw new AppError('Account is already activated', { 
+      status: 400, 
+      code: 'ALREADY_ACTIVATED' 
+    });
+  }
+
+  // Check token expiry
+  if (isTokenExpired(user.activationTokenExpiry)) {
+    throw new AppError('Activation token has expired. Please contact support to request a new one.', { 
+      status: 400, 
+      code: 'TOKEN_EXPIRED' 
+    });
+  }
+
+  // Validate new password
+  const passwordErrors = validatePasswordStrength(newPassword);
+  if (passwordErrors.length > 0) {
+    throw new AppError(passwordErrors.join('. '), { 
+      status: 422, 
+      code: 'VALIDATION_ERROR' 
+    });
+  }
+
+  // Hash the new password
+  const passwordHash = await hashPassword(newPassword);
+
+  // Update user: activate account, set password, clear activation token
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      isActivated: true,
+      passwordHash,
+      passwordChangedAt: new Date(),
+      activationToken: null,
+      activationTokenExpiry: null,
+    },
+  });
+
+  // Audit log
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.ACCOUNT_ACTIVATED ?? 'ACCOUNT_ACTIVATED',
+    entityType: 'User',
+    entityId: user.id,
+    newValue: { email: user.email, activatedAt: new Date() },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  // Send welcome email
+  try {
+    const fullName = `${user.firstName} ${user.lastName}`;
+    const role = user.roleAssignments[0]?.role.role || 'USER';
+    await emailService.sendWelcomeEmail(user.email, fullName, role);
+  } catch (emailError) {
+    logger.error(`Failed to send welcome email to ${user.email}:`, emailError);
+  }
+
+  return {
+    message: 'Account activated successfully. You can now log in.',
+    email: user.email,
+  };
+}
+
+/**
+ * Resend activation email
+ * @param {string} email - User email
+ * @param {Object} req - Request object for audit
+ * @returns {Promise<Object>} Success message
+ */
+export async function resendActivationEmail(email, req) {
+  const prisma = getPrisma();
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (!user) {
+    // Don't reveal if email exists
+    return {
+      message: 'If an account exists with this email, an activation link will be sent.',
+    };
+  }
+
+  if (user.isActivated) {
+    throw new AppError('Account is already activated', { 
+      status: 400, 
+      code: 'ALREADY_ACTIVATED' 
+    });
+  }
+
+  // Generate new token
+  const activationToken = generateActivationToken();
+  const activationTokenExpiry = getActivationTokenExpiry();
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      activationToken,
+      activationTokenExpiry,
+    },
+  });
+
+  // Send activation email
+  try {
+    const fullName = `${user.firstName} ${user.lastName}`;
+    await emailService.sendActivationEmail(email, fullName, activationToken);
+  } catch (emailError) {
+    logger.error(`Failed to send activation email to ${email}:`, emailError);
+    throw new AppError('Failed to send activation email. Please try again later.', { 
+      status: 500, 
+      code: 'EMAIL_ERROR' 
+    });
+  }
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.ACTIVATION_EMAIL_RESENT ?? 'ACTIVATION_EMAIL_RESENT',
+    entityType: 'User',
+    entityId: user.id,
+    newValue: { email },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return {
+    message: 'If an account exists with this email, an activation link will be sent.',
+  };
 }

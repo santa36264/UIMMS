@@ -30,6 +30,10 @@ const DOCUMENT_SELECT = {
   filePath: true,
   mimeType: true,
   fileSize: true,
+  version: true,
+  versionOfId: true,
+  replacedAt: true,
+  isCurrentVersion: true,
   status: true,
   rejectionReason: true,
   uploadedByUserId: true,
@@ -60,10 +64,19 @@ export async function listDocuments({ user, placementId, query }) {
   const where = { placementId };
   if (query.type) where.type = query.type;
   if (query.status) where.status = query.status;
+  
+  // By default, only show current versions
+  if (query.includeOldVersions !== 'true') {
+    where.isCurrentVersion = true;
+  }
 
   const docs = await prisma.document.findMany({
     where,
-    orderBy: { createdAt: 'desc' },
+    orderBy: [
+      { type: 'asc' },
+      { version: 'desc' },
+      { createdAt: 'desc' },
+    ],
     select: { ...DOCUMENT_SELECT, filePath: false },
   });
   return { items: docs, meta: { total: docs.length } };
@@ -100,27 +113,93 @@ export async function uploadDocument({ user, placementId, file, payload, req }) 
   }
 
   try {
-    const doc = await prisma.document.create({
-      data: {
+    // Check if there's an existing document of this type for this placement
+    const existingDoc = await prisma.document.findFirst({
+      where: {
         placementId: placement.id,
         type: payload.type,
-        fileName: payload.fileName || file.originalname || file.filename,
-        filePath: file.path,
-        mimeType: file.mimetype,
-        fileSize: file.size,
-        uploadedByUserId: user.id,
-        status: 'PENDING_REVIEW',
+        isCurrentVersion: true,
       },
-      select: { ...DOCUMENT_SELECT, filePath: false },
+      select: { id: true, status: true, version: true },
     });
-    await writeAuditLog({
-      userId: user.id,
-      action: AuditAction.DOCUMENT_ACCESSED,
-      entityType: 'Document',
-      entityId: doc.id,
-      newValue: { placementId: placement.id, type: doc.type, fileSize: doc.fileSize },
-      ...auditCtx(req),
-    });
+
+    let doc;
+    
+    if (existingDoc && (existingDoc.status === 'REJECTED' || payload.isResubmission)) {
+      // This is a resubmission - create new version and mark old as replaced
+      doc = await prisma.$transaction(async (tx) => {
+        // Mark the old version as no longer current
+        await tx.document.update({
+          where: { id: existingDoc.id },
+          data: {
+            isCurrentVersion: false,
+            replacedAt: new Date(),
+          },
+        });
+
+        // Create new version
+        const newDoc = await tx.document.create({
+          data: {
+            placementId: placement.id,
+            type: payload.type,
+            fileName: payload.fileName || file.originalname || file.filename,
+            filePath: file.path,
+            mimeType: file.mimetype,
+            fileSize: file.size,
+            uploadedByUserId: user.id,
+            status: 'PENDING_REVIEW',
+            version: existingDoc.version + 1,
+            versionOfId: existingDoc.id,
+            isCurrentVersion: true,
+          },
+          select: { ...DOCUMENT_SELECT, filePath: false },
+        });
+
+        return newDoc;
+      });
+
+      await writeAuditLog({
+        userId: user.id,
+        action: AuditAction.DOCUMENT_UPLOADED,
+        entityType: 'Document',
+        entityId: doc.id,
+        newValue: {
+          placementId: placement.id,
+          type: doc.type,
+          version: doc.version,
+          previousVersionId: existingDoc.id,
+          isResubmission: true,
+        },
+        ...auditCtx(req),
+      });
+    } else {
+      // First upload of this document type
+      doc = await prisma.document.create({
+        data: {
+          placementId: placement.id,
+          type: payload.type,
+          fileName: payload.fileName || file.originalname || file.filename,
+          filePath: file.path,
+          mimeType: file.mimetype,
+          fileSize: file.size,
+          uploadedByUserId: user.id,
+          status: 'PENDING_REVIEW',
+          version: 1,
+          isCurrentVersion: true,
+        },
+        select: { ...DOCUMENT_SELECT, filePath: false },
+      });
+
+      await writeAuditLog({
+        userId: user.id,
+        action: AuditAction.DOCUMENT_UPLOADED,
+        entityType: 'Document',
+        entityId: doc.id,
+        newValue: { placementId: placement.id, type: doc.type, fileSize: doc.fileSize },
+        ...auditCtx(req),
+      });
+    }
+
     return doc;
   } catch (err) {
     storageProvider.removeStoredFile(file.path);
@@ -211,4 +290,102 @@ export default {
   uploadDocument,
   getDocument,
   reviewDocument,
+  getDocumentVersionHistory,
 };
+
+
+/**
+ * Get version history for a document (Task #4)
+ * Returns all versions of a document in chronological order
+ */
+export async function getDocumentVersionHistory({ user, documentId }) {
+  const prisma = getPrisma();
+  
+  // Get the document first to verify access
+  const doc = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { placementId: true, type: true, versionOfId: true },
+  });
+  
+  if (!doc) {
+    throw new AppError('Document not found', { status: 404, code: 'NOT_FOUND' });
+  }
+  
+  await resolvePlacementAccess(user, doc.placementId);
+
+  // Find the root document (first version)
+  let rootId = documentId;
+  if (doc.versionOfId) {
+    // Walk back to find the root
+    let current = doc;
+    while (current.versionOfId) {
+      const parent = await prisma.document.findUnique({
+        where: { id: current.versionOfId },
+        select: { id: true, versionOfId: true },
+      });
+      if (!parent) break;
+      rootId = parent.id;
+      current = parent;
+    }
+  }
+
+  // Get all versions starting from root
+  const allVersions = await prisma.document.findMany({
+    where: {
+      OR: [
+        { id: rootId },
+        { versionOfId: rootId },
+      ],
+    },
+    orderBy: { version: 'asc' },
+    select: {
+      ...DOCUMENT_SELECT,
+      filePath: false,
+      uploadedBy: {
+        select: { id: true, firstName: true, lastName: true },
+      },
+      verifiedBy: {
+        select: { id: true, firstName: true, lastName: true },
+      },
+    },
+  });
+
+  // Recursively get all descendants
+  const findDescendants = async (parentId) => {
+    const children = await prisma.document.findMany({
+      where: { versionOfId: parentId },
+      orderBy: { version: 'asc' },
+      select: {
+        ...DOCUMENT_SELECT,
+        filePath: false,
+        uploadedBy: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+        verifiedBy: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+      },
+    });
+
+    for (const child of children) {
+      if (!allVersions.find(v => v.id === child.id)) {
+        allVersions.push(child);
+        const grandchildren = await findDescendants(child.id);
+        allVersions.push(...grandchildren.filter(gc => !allVersions.find(v => v.id === gc.id)));
+      }
+    }
+
+    return children;
+  };
+
+  await findDescendants(rootId);
+
+  // Sort by version
+  allVersions.sort((a, b) => a.version - b.version);
+
+  return {
+    versions: allVersions,
+    totalVersions: allVersions.length,
+    currentVersion: allVersions.find(v => v.isCurrentVersion),
+  };
+}

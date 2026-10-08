@@ -883,3 +883,182 @@ export default {
   activatePlacement,
   getAcceptanceStatus,
 };
+
+
+// ============================================================
+// TASK #5: COMPANY ACCEPTANCE LETTER VERIFICATION
+// ============================================================
+
+/**
+ * Update company official details on acceptance (Task #5)
+ * Called when submitting or verifying acceptance
+ * Authorization: STUDENT, COMPANY_SUPERVISOR (for submission), COORDINATOR/HOD (for verification)
+ */
+export async function updateCompanyOfficialDetails(placementId, details, user, req) {
+  const prisma = getPrisma();
+  const placement = await assertPlacement(placementId);
+  
+  // Authorization check
+  const isManagerRole = isManager(user);
+  if (user.roles.includes('STUDENT')) {
+    await assertStudentOwnership(placement, user.id);
+  } else if (user.roles.includes('COMPANY_SUPERVISOR')) {
+    await assertCompanySupervisorScope(placement, user.id);
+  } else if (isManagerRole) {
+    await assertHodScope(user, placement);
+  } else {
+    throw new AppError('Forbidden', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const updated = await prisma.placement.update({
+    where: { id: placementId },
+    data: {
+      companyOfficialName: details.companyOfficialName?.trim() || null,
+      companyOfficialTitle: details.companyOfficialTitle?.trim() || null,
+      companyOfficialEmail: details.companyOfficialEmail?.trim() || null,
+      companyOfficialPhone: details.companyOfficialPhone?.trim() || null,
+      companySignedAt: details.companySignedAt ? new Date(details.companySignedAt) : null,
+      acceptanceLetterNumber: details.acceptanceLetterNumber?.trim() || null,
+      stipendOffered: details.stipendOffered || false,
+      stipendAmount: details.stipendAmount || null,
+      stipendCurrency: details.stipendCurrency || 'ETB',
+      stipendFrequency: details.stipendFrequency?.trim() || null,
+      stipendNotes: details.stipendNotes?.trim() || null,
+    },
+    select: PLACEMENT_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: AuditAction.ACCEPTANCE_REVIEWED,
+    entityType: 'Placement',
+    entityId: placementId,
+    newValue: {
+      companyOfficialName: details.companyOfficialName,
+      stipendOffered: details.stipendOffered,
+      stipendAmount: details.stipendAmount,
+    },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return updated;
+}
+
+/**
+ * Verify company stamp on acceptance letter (Task #5)
+ * Authorization: COORDINATOR or HOD (own department)
+ */
+export async function verifyCompanyStamp(placementId, verified, user, req) {
+  const prisma = getPrisma();
+  const placement = await assertPlacement(placementId);
+
+  if (!isManager(user)) {
+    throw new AppError('Only coordinators or HODs can verify company stamps', {
+      status: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+
+  await assertHodScope(user, placement);
+
+  if (placement.status !== 'COMPANY_ACCEPTED' && placement.status !== 'ACTIVE') {
+    throw new AppError(
+      'Stamp verification can only be done after acceptance is verified',
+      { status: 422, code: 'UNPROCESSABLE' }
+    );
+  }
+
+  const updated = await prisma.placement.update({
+    where: { id: placementId },
+    data: {
+      companyStampVerified: verified,
+      companyStampVerifiedAt: verified ? new Date() : null,
+      companyStampVerifiedBy: verified ? user.id : null,
+    },
+    select: { ...PLACEMENT_SELECT, companyStampVerified: true, companyStampVerifiedAt: true },
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: verified ? AuditAction.ACCEPTANCE_VERIFIED : AuditAction.ACCEPTANCE_REVIEWED,
+    entityType: 'Placement',
+    entityId: placementId,
+    newValue: { companyStampVerified: verified },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return updated;
+}
+
+/**
+ * Get complete acceptance details including company official info and stipend (Task #5)
+ */
+export async function getAcceptanceDetails(placementId, user) {
+  const placement = await assertPlacement(placementId);
+  
+  // Authorization
+  if (user.roles.includes('STUDENT')) {
+    await assertStudentOwnership(placement, user.id);
+  } else if (user.roles.includes('COMPANY_SUPERVISOR')) {
+    await assertCompanySupervisorScope(placement, user.id);
+  } else if (isManager(user)) {
+    await assertHodScope(user, placement);
+  } else {
+    throw new AppError('Forbidden', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const doc = await getLatestAcceptanceDocument(placementId);
+  const prisma = getPrisma();
+  
+  // Get full placement with acceptance details
+  const fullPlacement = await prisma.placement.findUnique({
+    where: { id: placementId },
+    select: {
+      ...PLACEMENT_SELECT,
+      companyOfficialName: true,
+      companyOfficialTitle: true,
+      companyOfficialEmail: true,
+      companyOfficialPhone: true,
+      companySignedAt: true,
+      companyStampVerified: true,
+      companyStampVerifiedAt: true,
+      acceptanceLetterNumber: true,
+      stipendOffered: true,
+      stipendAmount: true,
+      stipendCurrency: true,
+      stipendFrequency: true,
+      stipendNotes: true,
+      stampVerifier: {
+        select: { id: true, firstName: true, lastName: true },
+      },
+    },
+  });
+
+  return {
+    ...toAcceptanceResponse(doc, fullPlacement),
+    companyOfficial: {
+      name: fullPlacement.companyOfficialName,
+      title: fullPlacement.companyOfficialTitle,
+      email: fullPlacement.companyOfficialEmail,
+      phone: fullPlacement.companyOfficialPhone,
+      signedAt: fullPlacement.companySignedAt,
+    },
+    stamp: {
+      verified: fullPlacement.companyStampVerified,
+      verifiedAt: fullPlacement.companyStampVerifiedAt,
+      verifiedBy: fullPlacement.stampVerifier
+        ? { id: fullPlacement.stampVerifier.id, firstName: fullPlacement.stampVerifier.firstName, lastName: fullPlacement.stampVerifier.lastName }
+        : null,
+    },
+    acceptanceLetterNumber: fullPlacement.acceptanceLetterNumber,
+    stipend: {
+      offered: fullPlacement.stipendOffered,
+      amount: fullPlacement.stipendAmount ? parseFloat(fullPlacement.stipendAmount) : null,
+      currency: fullPlacement.stipendCurrency,
+      frequency: fullPlacement.stipendFrequency,
+      notes: fullPlacement.stipendNotes,
+    },
+  };
+}

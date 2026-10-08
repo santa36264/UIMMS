@@ -37,6 +37,74 @@ const RECORD_SELECT = {
   recordedByUserId: true,
   createdAt: true,
   updatedAt: true,
+  placement: {
+    select: {
+      id: true,
+      student: {
+        select: {
+          id: true,
+          studentId: true,
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              phone: true,
+            },
+          },
+        },
+      },
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          city: true,
+        },
+      },
+      department: {
+        select: {
+          id: true,
+          name: true,
+          code: true,
+        },
+      },
+      companySupervisor: {
+        select: {
+          id: true,
+          user: {
+            select: {
+              firstName: true,
+              lastName: true,
+            },
+          },
+        },
+      },
+      supervisorAssignments: {
+        where: { status: 'APPROVED' },
+        select: {
+          academicSupervisor: {
+            select: {
+              id: true,
+              user: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  recordedBy: {
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+    },
+  },
 };
 
 const ALLOWED_SORT = ['attendanceDate', 'status', 'createdAt'];
@@ -51,7 +119,19 @@ function buildAuditCtx(req) {
 
 export async function listAttendance(user, query) {
   const prisma = getPrisma();
-  const { placementId, status, dateFrom, dateTo, page, limit, sortBy, sortOrder } = query;
+  const { 
+    placementId, 
+    status, 
+    dateFrom, 
+    dateTo, 
+    studentName, 
+    departmentId, 
+    organizationId,
+    page, 
+    limit, 
+    sortBy, 
+    sortOrder 
+  } = query;
 
   let where = {};
   if (placementId) where.placementId = placementId;
@@ -60,6 +140,36 @@ export async function listAttendance(user, query) {
     where.attendanceDate = {};
     if (dateFrom) where.attendanceDate.gte = new Date(dateFrom);
     if (dateTo)   where.attendanceDate.lte = new Date(dateTo);
+  }
+
+  // Filter by student name or ID
+  if (studentName) {
+    where.placement = {
+      ...(where.placement || {}),
+      student: {
+        OR: [
+          { studentId: { contains: studentName } },
+          { user: { firstName: { contains: studentName } } },
+          { user: { lastName: { contains: studentName } } },
+        ],
+      },
+    };
+  }
+
+  // Filter by department
+  if (departmentId) {
+    where.placement = {
+      ...(where.placement || {}),
+      departmentId: departmentId,
+    };
+  }
+
+  // Filter by organization
+  if (organizationId) {
+    where.placement = {
+      ...(where.placement || {}),
+      organizationId: organizationId,
+    };
   }
 
   if (user.roles.includes('STUDENT')) {
@@ -109,27 +219,26 @@ export async function getAttendanceRecord(id, user) {
   const prisma = getPrisma();
   const record = await prisma.attendanceRecord.findUnique({
     where: { id },
-    select: { ...RECORD_SELECT, placement: { select: { id: true, studentId: true, organizationId: true, departmentId: true } } },
+    select: RECORD_SELECT,
   });
   if (!record) throw new AppError('Attendance record not found', { status: 404, code: 'NOT_FOUND' });
 
   const p = record.placement;
   if (user.roles.includes('STUDENT')) {
     const sp = await getStudentProfileForUser(user.id);
-    if (p.studentId !== sp.id) throw new AppError('Attendance record not found', { status: 404, code: 'NOT_FOUND' });
+    if (p.student.id !== sp.id) throw new AppError('Attendance record not found', { status: 404, code: 'NOT_FOUND' });
   } else if (user.roles.includes('COMPANY_SUPERVISOR') && !isManager(user)) {
     const cs = await getCompanySupervisorProfileForUser(user.id);
-    if (p.organizationId !== cs.organizationId) throw new AppError('Attendance record not found', { status: 404, code: 'NOT_FOUND' });
+    if (p.organization.id !== cs.organizationId) throw new AppError('Attendance record not found', { status: 404, code: 'NOT_FOUND' });
   } else if (user.roles.includes('ACADEMIC_SUPERVISOR') && !isManager(user)) {
     const as = await getAcademicSupervisorProfileForUser(user.id);
     await assertAcademicSupervisorPlacementScope(p.id, as.id, false);
   } else if (user.roles.includes('HOD') && !user.roles.includes('COORDINATOR')) {
     const hod = await getHodProfileForUser(user);
-    if (p.departmentId !== hod.departmentId) throw new AppError('Attendance record not found', { status: 404, code: 'NOT_FOUND' });
+    if (p.department.id !== hod.departmentId) throw new AppError('Attendance record not found', { status: 404, code: 'NOT_FOUND' });
   }
 
-  const { placement: _, ...rest } = record;
-  return rest;
+  return record;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

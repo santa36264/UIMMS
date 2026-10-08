@@ -24,7 +24,8 @@ export const createStudentSchema = z
     ),
     phone:              z.string().trim().max(30).optional(),
     gender:             z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
-    temporaryPassword:  z.string().min(8, 'Temporary password must be at least 8 characters').max(128),
+    // Backward compatibility: accept but ignore temporaryPassword from old forms
+    temporaryPassword:  z.string().optional(),
     // coordinatorDeptId: allowed only when caller is COORDINATOR (ignored for HOD)
     departmentId: z.string().uuid('Valid department UUID required').optional(),
   })

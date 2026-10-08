@@ -35,7 +35,7 @@ const GENDER_OPTIONS = [
 const EMPTY_FORM = {
   firstName: '', lastName: '', studentId: '', email: '',
   programName: '', academicLevel: '', phone: '', gender: '',
-  temporaryPassword: '', departmentId: '',
+  departmentId: '',
 };
 
 export default function StudentsPage() {
@@ -94,10 +94,9 @@ export default function StudentsPage() {
     if (
       !form.firstName.trim() || !form.lastName.trim() ||
       !form.studentId.trim() || !form.email.trim() ||
-      !form.programName.trim() || !form.academicLevel ||
-      !form.temporaryPassword
+      !form.programName.trim() || !form.academicLevel
     ) {
-      setFormErr('First name, last name, student ID, email, program name, academic level and temporary password are required.');
+      setFormErr('First name, last name, student ID, email, program name, and academic level are required.');
       return;
     }
     if (isCoordinator && !form.departmentId) {
@@ -115,7 +114,6 @@ export default function StudentsPage() {
         email:            form.email.trim(),
         programName:      form.programName.trim(),
         academicLevel:    form.academicLevel,
-        temporaryPassword: form.temporaryPassword,
         ...(form.phone.trim()  ? { phone:  form.phone.trim()  } : {}),
         ...(form.gender        ? { gender: form.gender        } : {}),
         // Coordinator sends departmentId; HOD's dept is resolved server-side
@@ -406,21 +404,10 @@ export default function StudentsPage() {
             )}
           </div>
 
-          {/* Temporary password */}
-          <Input
-            label="Temporary password"
-            type="text"
-            required
-            value={form.temporaryPassword}
-            onChange={field('temporaryPassword')}
-            placeholder="e.g. Mech@2026"
-          />
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            <strong>Password rules:</strong> min 8 characters · must contain at least 3 of:
-            lowercase, uppercase, digit (0–9), symbol (e.g. <code>!</code> <code>@</code> <code>#</code>).
-            &nbsp;Examples: <code>Mech@2026</code> · <code>Stu!dent9</code>
-            <br />
-            The student will be required to change this on their first login.
+          {/* Email Activation Info */}
+          <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+            <strong>ℹ️ No password needed!</strong> An activation email will be sent to the student's email address. 
+            They will click the link and set their own secure password.
           </p>
         </div>
       </Modal>

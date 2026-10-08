@@ -76,3 +76,22 @@ export async function review(req, res, next) {
 }
 
 export default { list, upload, get, download, review };
+
+
+/**
+ * Get version history for a document (Task #4)
+ */
+export async function getVersionHistory(req, res, next) {
+  try {
+    const history = await documentService.getDocumentVersionHistory({
+      user: req.user,
+      documentId: req.params.id,
+    });
+    return success(res, { 
+      message: 'Version history retrieved', 
+      data: history 
+    });
+  } catch (err) {
+    return next(err);
+  }
+}

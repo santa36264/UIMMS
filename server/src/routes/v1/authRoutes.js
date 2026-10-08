@@ -7,6 +7,8 @@ import {
   changePasswordSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  activateAccountSchema,
+  resendActivationSchema,
 } from '../../validators/authValidators.js';
 import { validate } from '../../middleware/validate.js';
 import { authenticateRequest } from '../../middleware/authenticate.js';
@@ -23,6 +25,8 @@ import { uploadSinglePhoto } from '../../middleware/photoUpload.js';
  * POST /auth/change-password    AUTHENTICATED (rate-limited) { currentPassword, newPassword }
  * POST /auth/forgot-password    PUBLIC      (rate-limited) { email }
  * POST /auth/reset-password     PUBLIC      (rate-limited) { token, newPassword }
+ * POST /auth/activate           PUBLIC      (rate-limited) { token, newPassword }
+ * POST /auth/resend-activation  PUBLIC      (rate-limited) { email }
  * POST /auth/me/photo           AUTHENTICATED (rate-limited, multipart) field: photo
  */
 const router = Router();
@@ -52,6 +56,21 @@ router.post(
   validate(resetPasswordSchema),
   authController.resetPassword
 );
+
+// Account activation routes
+router.post(
+  '/activate',
+  passwordLimiter,
+  validate(activateAccountSchema),
+  authController.activateAccount
+);
+router.post(
+  '/resend-activation',
+  passwordLimiter,
+  validate(resendActivationSchema),
+  authController.resendActivation
+);
+
 router.post(
   '/me/photo',
   authenticateRequest,

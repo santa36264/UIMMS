@@ -25,7 +25,8 @@ export const createAcademicSupervisorSchema = z.object({
   lastName:          z.string().trim().min(1, 'Last name is required').max(100),
   email:             z.string().email('Invalid email address').max(255),
   phone:             z.string().trim().max(30).optional(),
-  temporaryPassword: z.string().min(8, 'Password must be at least 8 characters'),
+  // Backward compatibility: accept but ignore temporaryPassword from old forms
+  temporaryPassword: z.string().optional(),
   specialization:    z.string().trim().max(200).optional(),
   // Only accepted from COORDINATOR; for HOD this is ignored (dept forced server-side)
   departmentId:      uuid.optional(),

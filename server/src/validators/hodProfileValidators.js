@@ -36,7 +36,8 @@ export const createHodProfileSchema = z
     lastName: z.string().trim().min(1, 'lastName is required').max(100),
     email: z.email('Invalid email address').max(255),
     departmentId: uuid,
-    temporaryPassword: z.string().max(128).optional(),
+    // Backward compatibility: accept but ignore temporaryPassword from old forms
+    temporaryPassword: z.string().optional(),
   })
   .strict();
 

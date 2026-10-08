@@ -85,3 +85,23 @@ export async function updatePhoto(req, res, next) {
 }
 
 export default { login, refresh, logout, me, changePassword, forgotPassword, resetPassword, updatePhoto };
+
+export async function activateAccount(req, res, next) {
+  try {
+    const { token, newPassword } = req.body;
+    const data = await authService.activateAccount(token, newPassword, req);
+    return success(res, { status: 200, message: data.message, data });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function resendActivation(req, res, next) {
+  try {
+    const { email } = req.body;
+    const data = await authService.resendActivationEmail(email, req);
+    return success(res, { status: 200, message: data.message, data });
+  } catch (err) {
+    return next(err);
+  }
+}

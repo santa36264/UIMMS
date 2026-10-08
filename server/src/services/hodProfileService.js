@@ -3,6 +3,10 @@ import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
 import { hashPassword, validatePasswordStrength } from '../auth/password.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
+import crypto from 'crypto';
+import { generateActivationToken, getActivationTokenExpiry } from '../utils/tokenUtils.js';
+import emailService from './emailService.js';
+import logger from '../utils/logger.js';
 
 /**
  * HOD Profile service (Stage 11 FIX).
@@ -107,17 +111,9 @@ export async function getHodProfileById(id) {
 export async function createHodProfile(payload, actor, req) {
   const prisma = getPrisma();
 
-  // A temporary password is required — invitation-based activation is not yet implemented.
-  if (!payload.temporaryPassword) {
-    throw new AppError(
-      'temporaryPassword is required to create a HOD account (account invitation/activation is not yet implemented)',
-      { status: 400, code: 'BAD_REQUEST' }
-    );
-  }
-  const passwordErrors = validatePasswordStrength(payload.temporaryPassword);
-  if (passwordErrors.length > 0) {
-    throw new AppError(passwordErrors[0], { status: 422, code: 'VALIDATION_ERROR' });
-  }
+  // Generate activation token instead of requiring temporary password
+  const activationToken = generateActivationToken();
+  const activationTokenExpiry = getActivationTokenExpiry();
 
   // Verify department exists.
   const department = await prisma.department.findUnique({ where: { id: payload.departmentId } });
@@ -144,7 +140,8 @@ export async function createHodProfile(payload, actor, req) {
     );
   }
 
-  const passwordHash = await hashPassword(payload.temporaryPassword);
+  // Generate placeholder password
+  const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
 
   const profile = await prisma.$transaction(async (tx) => {
     const role = await tx.role.findUnique({ where: { role: 'HOD' } });
@@ -158,6 +155,11 @@ export async function createHodProfile(payload, actor, req) {
         lastName: payload.lastName,
         email: payload.email,
         passwordHash,
+        // Activation fields
+        isActivated: false,
+        activationToken,
+        activationTokenExpiry,
+        passwordChangedAt: null,
         roleAssignments: { create: { roleId: role.id } },
       },
     });
@@ -180,6 +182,14 @@ export async function createHodProfile(payload, actor, req) {
     newValue: { email: profile.user.email, departmentId: payload.departmentId },
     ...buildAuditContext(req),
   });
+
+  // Send activation email
+  try {
+    const fullName = `${payload.firstName} ${payload.lastName}`;
+    await emailService.sendActivationEmail(payload.email, fullName, activationToken);
+  } catch (emailError) {
+    logger.error(`Failed to send activation email to ${payload.email}:`, emailError);
+  }
 
   return profile;
 }

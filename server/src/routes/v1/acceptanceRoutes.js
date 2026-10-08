@@ -139,5 +139,31 @@ acceptancePlacementRouter.post(
   acceptanceController.activate
 );
 
+// ============================================================
+// TASK #5: COMPANY ACCEPTANCE LETTER VERIFICATION ROUTES
+// ============================================================
+
+// ── Get detailed acceptance info with company official and stipend details ──
+acceptancePlacementRouter.get(
+  '/details',
+  validate(placementIdParamsSchema, 'params'),
+  acceptanceController.getDetails
+);
+
+// ── Update company official details and stipend information ──
+acceptancePlacementRouter.patch(
+  '/official-details',
+  validate(placementIdParamsSchema, 'params'),
+  acceptanceController.updateOfficialDetails
+);
+
+// ── Verify company stamp on acceptance letter (COORDINATOR/HOD) ──
+acceptancePlacementRouter.post(
+  '/verify-stamp',
+  requireRole('COORDINATOR', 'HOD'),
+  validate(placementIdParamsSchema, 'params'),
+  acceptanceController.verifyStamp
+);
+
 export { acceptancePlacementRouter, acceptanceListRouter };
 export default acceptancePlacementRouter;

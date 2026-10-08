@@ -58,3 +58,21 @@ export const resetPasswordSchema = z
   .strict();
 
 export default { loginSchema, refreshSchema, logoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema };
+
+// ─── Account activation ──────────────────────────────────────────────────────
+
+export const activateAccountSchema = z
+  .object({
+    token: z.string().min(1, 'Activation token is required').max(128),
+    newPassword: z
+      .string()
+      .min(minLength, `Password must be at least ${minLength} characters`)
+      .max(maxLength),
+  })
+  .strict();
+
+export const resendActivationSchema = z
+  .object({
+    email: z.email('Invalid email address').max(255),
+  })
+  .strict();

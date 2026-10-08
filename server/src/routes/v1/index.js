@@ -5,7 +5,7 @@ import organizationRoutes from './organizationRoutes.js';
 import companySupervisorRoutes from './companySupervisorRoutes.js';
 import placementRequestRoutes from './placementRequestRoutes.js';
 import placementRoutes from './placementRoutes.js';
-import supportLetterRoutes from './supportLetterRoutes.js';
+import supportLetterRoutes, { workflowRouter as supportLetterWorkflowRoutes } from './supportLetterRoutes.js';
 import { acceptancePlacementRouter, acceptanceListRouter } from './acceptanceRoutes.js';
 import { supervisorAssignmentRouter, studentSupervisorRouter } from './supervisorAssignmentRoutes.js';
 import hodProfileRoutes from './hodProfileRoutes.js';
@@ -36,6 +36,7 @@ import internshipConfigRoutes from './internshipConfigRoutes.js';
 import progressReportRoutes from './progressReportRoutes.js';
 import clearanceRoutes from './clearanceRoutes.js';
 import brandingConfigRoutes from './brandingConfigRoutes.js';
+import referenceNumberRoutes from './referenceNumberRoutes.js';
 import studentRoutes from './studentRoutes.js';
 import academicSupervisorRoutes from './academicSupervisorRoutes.js';
 import internshipPeriodRoutes from './internshipPeriodRoutes.js';
@@ -66,6 +67,8 @@ router.use('/placements/acceptance-submissions', acceptanceListRouter);
 router.use('/placements', placementRoutes);
 // Support-letter sub-routes nested under /placements/:id/support-letter
 router.use('/placements/:id/support-letter', supportLetterRoutes);
+// Support-letter workflow actions at /support-letters/:letterId/... (Task #2)
+router.use('/support-letters', supportLetterWorkflowRoutes);
 
 // Stage 10 — nested acceptance routes under /placements/:id/acceptance
 router.use('/placements/:id/acceptance', acceptancePlacementRouter);
@@ -158,6 +161,9 @@ router.use('/placements/:placementId/progress-reports', progressReportRoutes); /
 
 // Phase G — University Branding Configuration
 router.use('/branding-config', brandingConfigRoutes);
+
+// Task #3 — Reference Number Sequencing (admin only)
+router.use('/reference-numbers', referenceNumberRoutes);
 
 // Student management (HOD own-dept + Coordinator)
 router.use('/students', studentRoutes);

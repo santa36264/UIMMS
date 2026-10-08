@@ -5,6 +5,7 @@ import { writeAuditLog, AuditAction } from './auditService.js';
 import { generateSupportLetterPdf } from '../utils/pdfService.js';
 import { notifySupportLetterGenerated } from './notificationService.js';
 import { resolvePlacementAccess } from './stage12Scopes.js';
+import { generateReferenceNumber, DocumentTypes } from './referenceNumberService.js';
 
 /**
  * Support letter service — official university placement-support document.
@@ -73,27 +74,13 @@ function generateQrToken() {
 }
 
 /**
- * Generate the next unique letter number in format: SL-YYYY-NNNNN
- * Uses a DB query inside a transaction-safe approach.
+ * Generate the next unique letter number using the new reference sequencing system.
+ * Format: PREFIX/TYPE/COUNTER/YEAR (e.g., KIOT/UIL/001/2018)
+ * Uses atomic database counter with year-based sequencing.
  */
 async function generateLetterNumber(tx) {
-  const year = new Date().getFullYear();
-  const prefix = `SL-${year}-`;
-
-  const latest = await tx.supportLetter.findFirst({
-    where: { letterNumber: { startsWith: prefix } },
-    orderBy: { letterNumber: 'desc' },
-    select: { letterNumber: true },
-  });
-
-  let seq = 1;
-  if (latest) {
-    const parts = latest.letterNumber.split('-');
-    seq = parseInt(parts[2], 10) + 1;
-  }
-
-  const num = String(seq).padStart(5, '0');
-  return `${prefix}${num}`;
+  const result = await generateReferenceNumber(DocumentTypes.SUPPORT_LETTER, { tx });
+  return result.referenceNumber;
 }
 
 // ============================================================
@@ -396,3 +383,283 @@ export default {
   getSupportLetterPdfPath,
   verifySupportLetter,
 };
+
+
+// ============================================================
+// DOCUMENT WORKFLOW STATE MACHINE (Task #2)
+// ============================================================
+
+/**
+ * Approve a generated support letter (GENERATED → APPROVED)
+ * Authorization: COORDINATOR or HOD (own department)
+ */
+export async function approveSupportLetter(letterId, actor, req) {
+  const prisma = getPrisma();
+  
+  const letter = await prisma.supportLetter.findUnique({
+    where: { id: letterId },
+    include: {
+      placement: {
+        include: {
+          department: { select: { id: true } },
+          student: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
+        },
+      },
+    },
+  });
+
+  if (!letter) {
+    throw new AppError('Support letter not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  if (letter.status !== 'GENERATED') {
+    throw new AppError(
+      `Letter must be in GENERATED status to approve (current: ${letter.status})`,
+      { status: 422, code: 'UNPROCESSABLE' }
+    );
+  }
+
+  // Authorization: COORDINATOR can approve all, HOD can approve own department
+  if (!actor.roles.includes('COORDINATOR')) {
+    if (!actor.roles.includes('HOD')) {
+      throw new AppError('Only coordinators or HODs can approve support letters', { status: 403, code: 'FORBIDDEN' });
+    }
+    
+    // HOD must own the department
+    const hodProfile = await prisma.hodProfile.findUnique({
+      where: { userId: actor.id },
+      select: { departmentId: true, isActive: true },
+    });
+
+    if (!hodProfile || !hodProfile.isActive || hodProfile.departmentId !== letter.placement.department.id) {
+      throw new AppError('HOD can only approve letters for their own department', { status: 403, code: 'FORBIDDEN' });
+    }
+  }
+
+  const updated = await prisma.supportLetter.update({
+    where: { id: letterId },
+    data: {
+      status: 'APPROVED',
+      approvedAt: new Date(),
+      approvedByUserId: actor.id,
+    },
+    select: LETTER_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: actor.id,
+    action: AuditAction.SUPPORT_LETTER_APPROVED,
+    entityType: 'SupportLetter',
+    entityId: letterId,
+    newValue: { letterNumber: letter.letterNumber, approvedBy: actor.id },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return updated;
+}
+
+/**
+ * Sign an approved support letter (APPROVED → SIGNED)
+ * Authorization: COORDINATOR only (authorized signatory)
+ */
+export async function signSupportLetter(letterId, actor, req) {
+  const prisma = getPrisma();
+
+  if (!actor.roles.includes('COORDINATOR')) {
+    throw new AppError('Only coordinators can sign support letters', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const letter = await prisma.supportLetter.findUnique({
+    where: { id: letterId },
+    select: { ...LETTER_SELECT, letterNumber: true },
+  });
+
+  if (!letter) {
+    throw new AppError('Support letter not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  if (letter.status !== 'APPROVED') {
+    throw new AppError(
+      `Letter must be in APPROVED status to sign (current: ${letter.status})`,
+      { status: 422, code: 'UNPROCESSABLE' }
+    );
+  }
+
+  const updated = await prisma.supportLetter.update({
+    where: { id: letterId },
+    data: {
+      status: 'SIGNED',
+      signedAt: new Date(),
+      signedByUserId: actor.id,
+    },
+    select: LETTER_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: actor.id,
+    action: AuditAction.SUPPORT_LETTER_SIGNED,
+    entityType: 'SupportLetter',
+    entityId: letterId,
+    newValue: { letterNumber: letter.letterNumber },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return updated;
+}
+
+/**
+ * Stamp a signed support letter (SIGNED → STAMPED)
+ * Authorization: COORDINATOR only (official stamp holder)
+ */
+export async function stampSupportLetter(letterId, actor, req) {
+  const prisma = getPrisma();
+
+  if (!actor.roles.includes('COORDINATOR')) {
+    throw new AppError('Only coordinators can stamp support letters', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const letter = await prisma.supportLetter.findUnique({
+    where: { id: letterId },
+    select: { ...LETTER_SELECT, letterNumber: true },
+  });
+
+  if (!letter) {
+    throw new AppError('Support letter not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  if (letter.status !== 'SIGNED') {
+    throw new AppError(
+      `Letter must be in SIGNED status to stamp (current: ${letter.status})`,
+      { status: 422, code: 'UNPROCESSABLE' }
+    );
+  }
+
+  const updated = await prisma.supportLetter.update({
+    where: { id: letterId },
+    data: {
+      status: 'STAMPED',
+      stampedAt: new Date(),
+      stampedByUserId: actor.id,
+    },
+    select: LETTER_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: actor.id,
+    action: AuditAction.SUPPORT_LETTER_STAMPED,
+    entityType: 'SupportLetter',
+    entityId: letterId,
+    newValue: { letterNumber: letter.letterNumber },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return updated;
+}
+
+/**
+ * Issue a stamped support letter (STAMPED → ISSUED)
+ * Final step - letter is now officially issued to student
+ * Authorization: COORDINATOR only
+ */
+export async function issueSupportLetter(letterId, actor, req) {
+  const prisma = getPrisma();
+
+  if (!actor.roles.includes('COORDINATOR')) {
+    throw new AppError('Only coordinators can issue support letters', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  const letter = await prisma.supportLetter.findUnique({
+    where: { id: letterId },
+    select: { ...LETTER_SELECT, letterNumber: true },
+  });
+
+  if (!letter) {
+    throw new AppError('Support letter not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  if (letter.status !== 'STAMPED') {
+    throw new AppError(
+      `Letter must be in STAMPED status to issue (current: ${letter.status})`,
+      { status: 422, code: 'UNPROCESSABLE' }
+    );
+  }
+
+  const updated = await prisma.supportLetter.update({
+    where: { id: letterId },
+    data: {
+      status: 'ISSUED',
+      issuedAt: new Date(),
+    },
+    select: LETTER_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: actor.id,
+    action: AuditAction.SUPPORT_LETTER_ISSUED,
+    entityType: 'SupportLetter',
+    entityId: letterId,
+    newValue: { letterNumber: letter.letterNumber },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  // Notify student that letter is now issued
+  await notifySupportLetterGenerated(letter.placement, letter.letterNumber);
+
+  return updated;
+}
+
+/**
+ * Revoke a support letter (any status → REVOKED)
+ * Authorization: COORDINATOR only
+ */
+export async function revokeSupportLetter(letterId, reason, actor, req) {
+  const prisma = getPrisma();
+
+  if (!actor.roles.includes('COORDINATOR')) {
+    throw new AppError('Only coordinators can revoke support letters', { status: 403, code: 'FORBIDDEN' });
+  }
+
+  if (!reason || !reason.trim()) {
+    throw new AppError('Revocation reason is required', { status: 422, code: 'UNPROCESSABLE' });
+  }
+
+  const letter = await prisma.supportLetter.findUnique({
+    where: { id: letterId },
+    select: { ...LETTER_SELECT, letterNumber: true, status: true },
+  });
+
+  if (!letter) {
+    throw new AppError('Support letter not found', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  if (letter.status === 'REVOKED') {
+    throw new AppError('Letter is already revoked', { status: 409, code: 'CONFLICT' });
+  }
+
+  const updated = await prisma.supportLetter.update({
+    where: { id: letterId },
+    data: {
+      status: 'REVOKED',
+      revokedAt: new Date(),
+      revokedByUserId: actor.id,
+      revocationReason: reason.trim(),
+    },
+    select: LETTER_SELECT,
+  });
+
+  await writeAuditLog({
+    userId: actor.id,
+    action: AuditAction.SUPPORT_LETTER_REVOKED,
+    entityType: 'SupportLetter',
+    entityId: letterId,
+    newValue: { letterNumber: letter.letterNumber, reason: reason.trim() },
+    ipAddress: req?.ip,
+    userAgent: req?.headers?.['user-agent'],
+  });
+
+  return updated;
+}

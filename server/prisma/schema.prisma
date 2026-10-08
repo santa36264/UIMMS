@@ -175,6 +175,11 @@ model User {
   passwordChangedAt DateTime?
   photoUrl     String?  @db.VarChar(512)
 
+  // Email activation fields
+  isActivated         Boolean   @default(false)
+  activationToken     String?   @unique @db.VarChar(64)
+  activationTokenExpiry DateTime?
+
   // Profile relations (one-to-one)
   studentProfile            StudentProfile?
   companySupervisorProfile  CompanySupervisorProfile?
@@ -200,7 +205,11 @@ model User {
   attendanceRecordings         AttendanceRecord[]
   documentsUploaded            Document[]               @relation("UploadedBy")
   documentsVerified            Document[]               @relation("VerifiedBy")
-  supportLettersGenerated      SupportLetter[]
+  supportLettersGenerated      SupportLetter[]               @relation("GeneratedSupportLetters")
+  supportLettersApproved       SupportLetter[]               @relation("ApprovedSupportLetters")
+  supportLettersSigned         SupportLetter[]               @relation("SignedSupportLetters")
+  supportLettersStamped        SupportLetter[]               @relation("StampedSupportLetters")
+  supportLettersRevoked        SupportLetter[]               @relation("RevokedSupportLetters")
   supervisorAssignmentProposed SupervisorAssignment[]   @relation("AssignedByCoordinator")
   supervisorAssignmentApproved SupervisorAssignment[]   @relation("ApprovedByHod")
   weeklyReportsReviewed        WeeklyReport[]            @relation("WeeklyReportReviewedBy")
@@ -218,6 +227,7 @@ model User {
   progressReportsMentored      ProgressReport[]          @relation("ProgressReportMentor")
   brandingConfigsCreated       UniversityBrandingConfig[] @relation("BrandingConfigCreatedBy")
   clearancesGranted            ClearanceRecord[]          @relation("ClearanceCleared")
+  placementStampVerifications  Placement[]                @relation("PlacementStampVerifier")
 
   @@index([email])
   @@map("users")
@@ -568,35 +578,50 @@ model InternshipOpportunity {
 // ============================================================
 
 model Placement {
-  id                  String          @id @default(uuid())
-  studentId           String
-  organizationId      String
-  academicYearId      String
-  semesterId          String?
-  internshipPeriodId  String? // NEW: Link to specific internship period
-  departmentId        String
-  companySupervisorId String?
-  opportunityId       String?
-  startDate           DateTime
-  expectedEndDate     DateTime
-  actualEndDate       DateTime?
-  status              PlacementStatus @default(DRAFT)
-  placementSource     PlacementSource @default(OPPORTUNITY)
-  season              String?         @db.VarChar(20) // NEW: 'summer', 'fall', 'spring'
-  isArchived          Boolean         @default(false) // NEW: Archive flag
-  approvedAt          DateTime?
-  completedAt         DateTime?
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  id                      String          @id @default(uuid())
+  studentId               String
+  organizationId          String
+  academicYearId          String
+  semesterId              String?
+  internshipPeriodId      String? // NEW: Link to specific internship period
+  departmentId            String
+  companySupervisorId     String?
+  companyOfficialName     String?         @db.VarChar(200)
+  companyOfficialTitle    String?         @db.VarChar(200)
+  companyOfficialEmail    String?         @db.VarChar(255)
+  companyOfficialPhone    String?         @db.VarChar(30)
+  companySignedAt         DateTime?
+  companyStampVerified    Boolean         @default(false)
+  companyStampVerifiedAt  DateTime?
+  companyStampVerifiedBy  String?
+  acceptanceLetterNumber  String?         @db.VarChar(100)
+  stipendOffered          Boolean         @default(false)
+  stipendAmount           Decimal?        @db.Decimal(12, 2)
+  stipendCurrency         String?         @default("ETB") @db.VarChar(10)
+  stipendFrequency        String?         @db.VarChar(50)
+  stipendNotes            String?         @db.Text
+  opportunityId           String?
+  startDate               DateTime
+  expectedEndDate         DateTime
+  actualEndDate           DateTime?
+  status                  PlacementStatus @default(DRAFT)
+  placementSource         PlacementSource @default(OPPORTUNITY)
+  season                  String?         @db.VarChar(20) // NEW: 'summer', 'fall', 'spring'
+  isArchived              Boolean         @default(false) // NEW: Archive flag
+  approvedAt              DateTime?
+  completedAt             DateTime?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
 
-  student           StudentProfile            @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  academicYear      AcademicYear              @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
-  semester          Semester?                 @relation(fields: [semesterId], references: [id], onDelete: SetNull)
-  internshipPeriod  InternshipPeriod?         @relation(fields: [internshipPeriodId], references: [id], onDelete: SetNull) // NEW
-  department        Department                @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  companySupervisor CompanySupervisorProfile? @relation(fields: [companySupervisorId], references: [id], onDelete: SetNull)
-  opportunity       InternshipOpportunity?    @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  student                StudentProfile            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  organization           Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  academicYear           AcademicYear              @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  semester               Semester?                 @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+  internshipPeriod       InternshipPeriod?         @relation(fields: [internshipPeriodId], references: [id], onDelete: SetNull) // NEW
+  department             Department                @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  companySupervisor      CompanySupervisorProfile? @relation(fields: [companySupervisorId], references: [id], onDelete: SetNull)
+  stampVerifier          User?                     @relation("PlacementStampVerifier", fields: [companyStampVerifiedBy], references: [id], onDelete: SetNull)
+  opportunity            InternshipOpportunity?    @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
 
   statusHistory         PlacementStatusHistory[]
   supervisorAssignments SupervisorAssignment[]
@@ -623,6 +648,9 @@ model Placement {
   @@index([expectedEndDate])
   @@index([isArchived]) // NEW
   @@index([season]) // NEW
+  @@index([companyStampVerified])
+  @@index([stipendOffered])
+  @@index([companySignedAt])
   @@map("placements")
 }
 
@@ -820,6 +848,10 @@ model Document {
   filePath         String         @db.VarChar(500)
   mimeType         String         @db.VarChar(100)
   fileSize         Int
+  version          Int            @default(1)
+  versionOfId      String?
+  replacedAt       DateTime?
+  isCurrentVersion Boolean        @default(true)
   uploadedByUserId String
   status           DocumentStatus @default(UPLOADED)
   uploadedAt       DateTime       @default(now())
@@ -829,12 +861,18 @@ model Document {
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
-  placement   Placement    @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  uploadedBy  User         @relation("UploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
-  verifiedBy  User?        @relation("VerifiedBy", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
-  finalReport FinalReport?
+  placement      Placement     @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  uploadedBy     User          @relation("UploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  verifiedBy     User?         @relation("VerifiedBy", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+  versionOf      Document?     @relation("DocumentVersions", fields: [versionOfId], references: [id], onDelete: SetNull)
+  newerVersions  Document[]    @relation("DocumentVersions")
+  finalReport    FinalReport?
 
   @@index([placementId])
+  @@index([versionOfId])
+  @@index([version])
+  @@index([isCurrentVersion])
+  @@index([placementId, type, isCurrentVersion])
   @@map("documents")
 }
 
@@ -842,24 +880,52 @@ model Document {
 // SUPPORT LETTER (QR verification foundation)
 // ============================================================
 
+enum SupportLetterStatus {
+  GENERATED
+  APPROVED
+  SIGNED
+  STAMPED
+  ISSUED
+  REVOKED
+  PDF_FAILED
+}
+
 model SupportLetter {
-  id                String   @id @default(uuid())
-  placementId       String   @unique
-  letterNumber      String   @unique @db.VarChar(50)
-  issueDate         DateTime @db.Date
-  generatedAt       DateTime @default(now())
+  id                String               @id @default(uuid())
+  placementId       String               @unique
+  letterNumber      String               @unique @db.VarChar(50)
+  issueDate         DateTime             @db.Date
+  generatedAt       DateTime             @default(now())
   generatedByUserId String
-  qrToken           String   @unique @db.VarChar(100)
-  status            String   @default("GENERATED") @db.VarChar(30)
-  pdfFilePath       String?  @db.VarChar(500)
-  pdfFileName       String?  @db.VarChar(255)
+  approvedAt        DateTime?
+  approvedByUserId  String?
+  signedAt          DateTime?
+  signedByUserId    String?
+  stampedAt         DateTime?
+  stampedByUserId   String?
+  issuedAt          DateTime?
+  revokedAt         DateTime?
+  revokedByUserId   String?
+  revocationReason  String?              @db.Text
+  qrToken           String               @unique @db.VarChar(100)
+  status            SupportLetterStatus  @default(GENERATED)
+  pdfFilePath       String?              @db.VarChar(500)
+  pdfFileName       String?              @db.VarChar(255)
   pdfFileSize       Int?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 
   placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  generatedBy User      @relation(fields: [generatedByUserId], references: [id], onDelete: Restrict)
+  generatedBy User      @relation(name: "GeneratedSupportLetters", fields: [generatedByUserId], references: [id], onDelete: Restrict)
+  approvedBy  User?     @relation(name: "ApprovedSupportLetters", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+  signedBy    User?     @relation(name: "SignedSupportLetters", fields: [signedByUserId], references: [id], onDelete: Restrict)
+  stampedBy   User?     @relation(name: "StampedSupportLetters", fields: [stampedByUserId], references: [id], onDelete: Restrict)
+  revokedBy   User?     @relation(name: "RevokedSupportLetters", fields: [revokedByUserId], references: [id], onDelete: Restrict)
 
+  @@index([approvedByUserId])
+  @@index([signedByUserId])
+  @@index([stampedByUserId])
+  @@index([status])
   @@map("support_letters")
 }
 
@@ -1375,4 +1441,28 @@ model ClearanceRecord {
   @@index([placementId])
   @@index([status])
   @@map("clearance_records")
+}
+
+
+// ============================================================
+// TASK #3 — REFERENCE NUMBER SEQUENCING SYSTEM
+// ============================================================
+// Ethiopian university format: PREFIX/TYPE/COUNTER/YEAR
+// Example: KIOT/UIL/001/2018 (E.C.)
+// Atomic counter per document type per year with database-level uniqueness.
+
+model ReferenceCounter {
+  id            String    @id @default(uuid())
+  documentType  String    @db.VarChar(50)   // SUPPORT_LETTER, ACCEPTANCE, CLEARANCE, etc.
+  year          Int                         // Ethiopian or Gregorian year
+  counter       Int       @default(1)       // Auto-increment counter
+  prefix        String?   @db.VarChar(50)   // Optional override prefix (defaults to branding config)
+  lastIssuedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([documentType, year])
+  @@index([documentType])
+  @@index([year])
+  @@map("reference_counters")
 }

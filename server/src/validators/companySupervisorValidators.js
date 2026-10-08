@@ -37,7 +37,8 @@ export const createCompanySupervisorSchema = z
     organizationId: uuid,
     jobTitle: z.string().trim().max(100).optional(),
     isPrimary: z.boolean().optional(),
-    temporaryPassword: z.string().max(128).optional(),
+    // Backward compatibility: accept but ignore temporaryPassword from old forms
+    temporaryPassword: z.string().optional(),
   })
   .strict();
 
