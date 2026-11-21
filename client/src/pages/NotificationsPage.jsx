@@ -25,7 +25,7 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
-  const setUnread = useNotificationStore((s) => s.setUnread);
+  const refreshUnread = useNotificationStore((s) => s.refreshUnread);
 
   const load = useCallback(async (p) => {
     setLoading(true);
@@ -34,12 +34,13 @@ export default function NotificationsPage() {
       const body = await listNotifications({ page: p, limit: 10 });
       setData(body.data || []);
       setMeta(body.meta || { page: p, limit: 10 });
+      refreshUnread();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshUnread]);
 
   useEffect(() => {
     load(page);
@@ -48,12 +49,17 @@ export default function NotificationsPage() {
   const readOne = async (n) => {
     if (!n.isRead) {
       try {
-        await markNotificationRead(n.id);
-      } catch {
-        /* ignore */
+        const updated = await markNotificationRead(n.id);
+        const isRead = typeof updated?.isRead === 'boolean' ? updated.isRead : true;
+        setData((list) => list.map((x) => (x.id === n.id ? { ...x, isRead } : x)));
+        await refreshUnread();
+      } catch (err) {
+        // The server rejected the write: drop the optimistic flag and pull the
+        // authoritative list + unread total back instead of drifting.
+        await load(page);
+        await refreshUnread();
+        setError(getErrorMessage(err));
       }
-      setData((list) => list.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
-      setUnread(Math.max(0, (useNotificationStore.getState().unread || 1) - 1));
     }
     const target = notificationTarget(n);
     if (target) navigate(target);
@@ -63,10 +69,11 @@ export default function NotificationsPage() {
     try {
       await markAllNotificationsRead();
       setData((list) => list.map((x) => ({ ...x, isRead: true })));
-      setUnread(0);
+      await refreshUnread();
       toastSuccess('All notifications marked as read.');
     } catch (err) {
       setError(getErrorMessage(err));
+      await refreshUnread();
     }
   };
 

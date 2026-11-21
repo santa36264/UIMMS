@@ -23,6 +23,7 @@ import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
+import useSyncStore from '../../stores/syncStore';
 import { toastSuccess, toastError, toastInfo } from '../../components/ui/Toast';
 
 // Statuses a placement must have to accept a logbook entry. Sent to the server
@@ -67,6 +68,7 @@ export default function LogbookPage() {
     try {
       const result = await syncPendingActivities();
       await loadQueue();
+      await useSyncStore.getState().refreshPendingCount();
       refresh();
       if (result.synced > 0) toastSuccess(`${result.synced} entry(ies) synced`);
       if (result.failed > 0) toastError(`${result.failed} entry(ies) failed validation`);
@@ -242,6 +244,7 @@ function LogbookEntryModal({ online, onSaved }) {
         toastSuccess('Entry saved to logbook');
       } else {
         await enqueueDailyActivity(payload);
+        await useSyncStore.getState().markEnqueued();
         toastInfo('Entry saved offline — will sync when you reconnect');
       }
       setOpen(false);

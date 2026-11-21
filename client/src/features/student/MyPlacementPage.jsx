@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import useStudentPlacement from './useStudentPlacement';
 import { getInternshipProgress } from '../internshipProgress/api';
 import { listPlacementDocuments, uploadPlacementDocument, downloadDocumentFile } from '../documents/api';
@@ -10,12 +10,13 @@ import Modal from '../../components/ui/Modal';
 import Badge from '../../components/ui/Badge';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { Select } from '../../components/ui/Form';
-import { EmptyState } from '../../components/ui/EmptyState';
+import { EmptyState, ErrorState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
-import { useNavigate } from 'react-router-dom';
+import ProgressBar from '../../components/ui/ProgressBar';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
+import { humanizeStatus } from '../../constants';
 
 // ACCEPTANCE_LETTER is intentionally excluded: it has a dedicated review
 // lifecycle and must be submitted from the Acceptance tab.
@@ -25,7 +26,7 @@ function Stat({ label, value }) {
   return (
     <div className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
       <p className="text-xs text-slate-500">{label}</p>
-      <p className="text-lg font-semibold text-slate-800">{value ?? '—'}</p>
+      <p className="text-lg font-semibold tabular-nums text-slate-800">{value ?? '—'}</p>
     </div>
   );
 }
@@ -93,10 +94,18 @@ export default function MyPlacementPage() {
     }
   };
 
+  const pageHeader = (
+    <PageHeader
+      title="My placement"
+      subtitle="Your internship placement overview."
+      actions={<Button variant="secondary" onClick={refresh}>Refresh</Button>}
+    />
+  );
+
   if (loading) {
     return (
       <div>
-        <PageHeader title="My placement" subtitle="Your internship placement overview." />
+        {pageHeader}
         <Card><CardBody><SkeletonRow rows={6} /></CardBody></Card>
       </div>
     );
@@ -105,8 +114,8 @@ export default function MyPlacementPage() {
   if (error) {
     return (
       <div>
-        <PageHeader title="My placement" subtitle="Your internship placement overview." />
-        <EmptyState title="Could not load your placement" description={error} action={<Button variant="secondary" onClick={refresh}>Try again</Button>} />
+        {pageHeader}
+        <ErrorState message={error} onRetry={refresh} />
       </div>
     );
   }
@@ -114,11 +123,11 @@ export default function MyPlacementPage() {
   if (!placement) {
     return (
       <div>
-        <PageHeader title="My placement" subtitle="Your internship placement overview." />
+        {pageHeader}
         <EmptyState
           title="No placement yet"
           description="Once a placement is assigned to you, its details and your progress will appear here."
-          action={<Button onClick={() => navigate('/placement-requests')}>View my requests</Button>}
+          action={<Button variant="brand" onClick={() => navigate('/placement-requests')}>View my requests</Button>}
         />
       </div>
     );
@@ -126,15 +135,16 @@ export default function MyPlacementPage() {
 
   return (
     <div>
-      <PageHeader
-        title="My placement"
-        subtitle="Your internship placement overview."
-        actions={<Button variant="secondary" onClick={refresh}>Refresh</Button>}
-      />
+      {pageHeader}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
-          <CardHeader title="Placement" subtitle={placement.student?.user?.firstName ? `${placement.student.user.firstName} ${placement.student.user.lastName}` : undefined} />
+          <CardHeader
+            title="Placement"
+            subtitle={placement.student?.user?.firstName
+              ? `${placement.student.user.firstName} ${placement.student.user.lastName}`
+              : undefined}
+          />
           <CardBody className="space-y-3 text-sm">
             <div>
               <p className="text-xs text-slate-500">Organization</p>
@@ -167,7 +177,9 @@ export default function MyPlacementPage() {
           <CardHeader
             title="Progress"
             subtitle="Live internship progress"
-            action={placement.id ? <Link className="text-xs font-medium text-indigo-600" to="/logbook">Open logbook</Link> : null}
+            action={placement.id ? (
+              <Link className="text-xs font-medium text-brand-700 hover:underline" to="/logbook">Open logbook</Link>
+            ) : null}
           />
           <CardBody className="space-y-4">
             {!progress ? (
@@ -178,11 +190,14 @@ export default function MyPlacementPage() {
                   <div>
                     <div className="mb-1 flex items-baseline justify-between text-xs">
                       <span className="text-slate-500">Duration progress</span>
-                      <span className="font-semibold text-slate-800">{duration.percentComplete}%</span>
+                      <span className="font-semibold tabular-nums text-slate-800">{duration.percentComplete}%</span>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.min(duration.percentComplete, 100)}%` }} />
-                    </div>
+                    <ProgressBar
+                      value={duration.percentComplete}
+                      max={100}
+                      label={`Duration progress: ${duration.percentComplete}%`}
+                      showLabel={false}
+                    />
                     <p className="mt-1 text-xs text-slate-400">
                       Day {duration.elapsedDays} of {duration.totalDays}
                     </p>
@@ -205,7 +220,7 @@ export default function MyPlacementPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Academic supervisor" />
+          <CardHeader title="Academic supervisor" subtitle="Approved assignment for your placement." />
           <CardBody className="text-sm">
             {progress?.academicSupervisor ? (
               <div className="space-y-2">
@@ -226,30 +241,39 @@ export default function MyPlacementPage() {
         <CardHeader
           title="Documents"
           subtitle="Uploads are queued for coordinator review."
-          action={<Button size="sm" onClick={openUpload}>Upload document</Button>}
+          action={<Button variant="brand" size="sm" onClick={openUpload}>Upload document</Button>}
         />
-        <CardBody>
+        <CardBody className="p-0 sm:p-0">
           {docs.length === 0 ? (
-            <EmptyState title="No documents yet" description="Upload your acceptance letter, host agreement, logbook, final report or clearance form here." />
+            <div className="p-5">
+              <EmptyState
+                title="No documents yet"
+                description="Upload a host agreement, logbook, final report or clearance form here."
+              />
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Type</th>
-                    <th className="px-2 py-2 font-medium">File</th>
-                    <th className="px-2 py-2 font-medium">Status</th>
-                    <th className="px-2 py-2 font-medium text-right">Actions</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Type</th>
+                    <th scope="col" className="px-2 py-2 font-medium">File</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                    <th scope="col" className="px-2 py-2 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {docs.map((doc) => (
-                    <tr key={doc.id} className="hover:bg-slate-50">
-                      <td className="px-2 py-2.5"><Badge tone="slate">{doc.type}</Badge></td>
+                    <tr key={doc.id} className="transition hover:bg-brand-50/30">
+                      <td className="px-2 py-2.5"><Badge tone="slate">{humanizeStatus(doc.type)}</Badge></td>
                       <td className="px-2 py-2.5 text-slate-700">{doc.fileName || '—'}</td>
                       <td className="px-2 py-2.5"><StatusBadge status={doc.status} /></td>
                       <td className="px-2 py-2.5 text-right">
-                        <Button variant="secondary" size="sm" onClick={() => downloadDocumentFile(doc.id, doc.fileName).catch((e) => toastError(getErrorMessage(e)))}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => downloadDocumentFile(doc.id, doc.fileName).catch((e) => toastError(getErrorMessage(e)))}
+                        >
                           Download
                         </Button>
                       </td>
@@ -266,26 +290,31 @@ export default function MyPlacementPage() {
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         title="Upload document"
-        size="sm"
+        size="md"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => setUploadOpen(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={doUpload} loading={busy}>Upload</Button>
+            <Button variant="brand" onClick={doUpload} loading={busy}>Upload</Button>
           </div>
         }
       >
-        {formError && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+        {formError && (
+          <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+            {formError}
+          </p>
+        )}
         <div className="space-y-3">
           <Select label="Document type" required value={uploadType} onChange={(e) => setUploadType(e.target.value)}>
-            {UPLOAD_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            {UPLOAD_TYPES.map((t) => <option key={t} value={t}>{humanizeStatus(t)}</option>)}
           </Select>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">File</label>
+            <label htmlFor="placement-document-file" className="mb-1 block text-sm font-medium text-slate-700">File</label>
             <input
+              id="placement-document-file"
               type="file"
               accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
               onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-              className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100"
+              className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100"
             />
           </div>
         </div>

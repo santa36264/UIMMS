@@ -3,16 +3,17 @@ import { useSearchParams } from 'react-router-dom';
 import { listActivities, approveActivity, returnActivity } from './api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
-import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Select, Textarea } from '../../components/ui/Form';
+import { capitalize } from '../../constants';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
@@ -70,6 +71,8 @@ export default function DailyActivitiesPage() {
     ? 'View daily activity logs from students you supervise.'
     : 'View daily activity logs from students.';
 
+  const hasFilters = Boolean(params.status || params.weekNumber);
+
   const doApprove = async (activity) => {
     setBusy(true);
     try {
@@ -105,28 +108,42 @@ export default function DailyActivitiesPage() {
     <div>
       <PageHeader title={title} subtitle={subtitle} />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Select
-          className="w-40"
-          value={params.status || ''}
-          onChange={(e) => setFilter({ status: e.target.value || undefined })}
-        >
-          <option value="">All statuses</option>
-          {STATUS_OPTIONS.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </Select>
-        <Select
-          className="w-32"
-          value={params.weekNumber || ''}
-          onChange={(e) => setFilter({ weekNumber: e.target.value || undefined })}
-        >
-          <option value="">All weeks</option>
-          {[...Array(16)].map((_, i) => (
-            <option key={i + 1} value={i + 1}>Week {i + 1}</option>
-          ))}
-        </Select>
-      </div>
+      <Card className="mb-4">
+        <CardBody className="grid gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+          <Select
+            label="Status"
+            className="w-full sm:w-44"
+            value={params.status || ''}
+            onChange={(e) => setFilter({ status: e.target.value || undefined })}
+          >
+            <option value="">All statuses</option>
+            {STATUS_OPTIONS.map((s) => (
+              <option key={s} value={s}>{capitalize(s)}</option>
+            ))}
+          </Select>
+          <Select
+            label="Week"
+            className="w-full sm:w-36"
+            value={params.weekNumber || ''}
+            onChange={(e) => setFilter({ weekNumber: e.target.value || undefined })}
+          >
+            <option value="">All weeks</option>
+            {[...Array(16)].map((_, i) => (
+              <option key={i + 1} value={i + 1}>Week {i + 1}</option>
+            ))}
+          </Select>
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-end"
+              onClick={() => setFilter({ status: undefined, weekNumber: undefined })}
+            >
+              Clear filters
+            </Button>
+          )}
+        </CardBody>
+      </Card>
 
       {error && (
         <div className="mb-4">
@@ -135,67 +152,96 @@ export default function DailyActivitiesPage() {
       )}
 
       <Card>
-        <CardBody>
+        <CardHeader
+          title="Activity log"
+          subtitle={loading ? 'Loading activities…' : `${meta.total ?? data.length} activity ${meta.total === 1 ? 'entry' : 'entries'} matching the current filters`}
+          action={
+            canReview ? (
+              <Badge tone="blue">Review access</Badge>
+            ) : (
+              <Badge tone="slate">Read only</Badge>
+            )
+          }
+        />
+        <CardBody className="p-0 sm:p-0">
           {loading ? (
-            <SkeletonRow rows={6} />
+            <div className="px-5 py-4"><SkeletonRow rows={6} /></div>
           ) : data.length === 0 ? (
-            <EmptyState
-              title="No daily activities"
-              description="No daily activity logs match the current filters."
-            />
+            <div className="p-5">
+              <EmptyState
+                title="No daily activities"
+                description={hasFilters ? 'No daily activity logs match the current filters. Try clearing them.' : 'No daily activity logs have been recorded yet.'}
+              />
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2">Student</th>
-                    <th className="px-2 py-2">Organization</th>
-                    <th className="px-2 py-2">Date</th>
-                    <th className="px-2 py-2">Week</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Submitted</th>
-                    <th className="px-2 py-2" />
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-3 py-2 font-semibold">Student</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">Organization</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">Date</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">Week</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">Status</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">Submitted</th>
+                    <th scope="col" className="px-3 py-2 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {data.map((a) => (
-                    <tr key={a.id} className="hover:bg-slate-50/60">
-                      <td className="px-2 py-2.5 font-medium">
-                        {a.placement?.student?.user
-                          ? `${a.placement.student.user.firstName} ${a.placement.student.user.lastName}`
-                          : '—'}
-                        {a.placement?.student?.studentId && (
-                          <span className="ml-1 text-xs font-normal text-slate-400">
-                            {a.placement.student.studentId}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2 py-2.5 text-slate-600">{a.placement?.organization?.name || '—'}</td>
-                      <td className="px-2 py-2.5 text-slate-600">{formatDate(a.activityDate)}</td>
-                      <td className="px-2 py-2.5 text-slate-600">{a.weekNumber ?? '—'}</td>
-                      <td className="px-2 py-2.5"><StatusBadge status={a.status} /></td>
-                      <td className="px-2 py-2.5 text-slate-500">
-                        {a.submittedAt ? formatDate(a.submittedAt) : '—'}
-                      </td>
-                      <td className="px-2 py-2.5">
-                        <div className="flex justify-end flex-wrap gap-1">
-                          <Button size="sm" variant="secondary" onClick={() => setDetailTarget(a)}>View</Button>
-                          {canReview && REVIEWABLE_STATUSES.includes(a.status) && (
-                            <>
-                              <Button size="sm" onClick={() => doApprove(a)} loading={busy}>Approve</Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => { setReturnTarget(a); setReturnReason(''); }}
-                              >
-                                Return
-                              </Button>
-                            </>
+                <tbody className="divide-y divide-slate-100">
+                  {data.map((a) => {
+                    const student = a.placement?.student?.user;
+                    const studentName = student ? `${student.firstName} ${student.lastName}` : '—';
+                    const returnNote = a.returnReason || a.rejectionReason;
+                    return (
+                      <tr key={a.id} className="hover:bg-brand-50/40">
+                        <td className="px-3 py-2.5 font-medium text-slate-800">
+                          {studentName}
+                          {a.placement?.student?.studentId && (
+                            <span className="ml-1 text-xs font-normal text-slate-400">
+                              {a.placement.student.studentId}
+                            </span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-600">{a.placement?.organization?.name || '—'}</td>
+                        <td className="px-3 py-2.5 text-slate-600">{formatDate(a.activityDate)}</td>
+                        <td className="px-3 py-2.5 text-slate-600">{a.weekNumber ?? '—'}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={a.status} />
+                            {canReview && REVIEWABLE_STATUSES.includes(a.status) && (
+                              <Badge tone="amber">Review required</Badge>
+                            )}
+                          </div>
+                          {returnNote && (
+                            <p className="mt-1 max-w-xs text-xs text-amber-700" title={returnNote}>
+                              Returned: {returnNote}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-500">
+                          {a.submittedAt ? formatDate(a.submittedAt) : '—'}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-wrap justify-end gap-1">
+                            <Button size="sm" variant="secondary" onClick={() => setDetailTarget(a)} aria-label={`View activity from ${formatDate(a.activityDate)} for ${studentName}`}>View</Button>
+                            {canReview && REVIEWABLE_STATUSES.includes(a.status) && (
+                              <>
+                                <Button size="sm" variant="brand" onClick={() => doApprove(a)} loading={busy} disabled={busy}>Approve</Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => { setReturnTarget(a); setReturnReason(''); }}
+                                  disabled={busy}
+                                >
+                                  Return
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -212,17 +258,18 @@ export default function DailyActivitiesPage() {
           title={`Daily activity — ${formatDate(detailTarget.activityDate)}`}
           size="lg"
           footer={
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button variant="secondary" onClick={() => setDetailTarget(null)}>Close</Button>
               {canReview && REVIEWABLE_STATUSES.includes(detailTarget.status) && (
                 <>
                   <Button
                     variant="secondary"
                     onClick={() => { setReturnTarget(detailTarget); setReturnReason(''); }}
+                    disabled={busy}
                   >
                     Return
                   </Button>
-                  <Button onClick={() => doApprove(detailTarget)} loading={busy}>Approve</Button>
+                  <Button variant="brand" onClick={() => doApprove(detailTarget)} loading={busy} disabled={busy}>Approve</Button>
                 </>
               )}
             </div>
@@ -230,40 +277,26 @@ export default function DailyActivitiesPage() {
         >
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Student</p>
-                <p className="text-sm text-slate-700">
-                  {detailTarget.placement?.student?.user
-                    ? `${detailTarget.placement.student.user.firstName} ${detailTarget.placement.student.user.lastName}`
-                    : '—'}
-                  {detailTarget.placement?.student?.studentId
-                    ? ` (${detailTarget.placement.student.studentId})`
-                    : ''}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Organization</p>
-                <p className="text-sm text-slate-700">{detailTarget.placement?.organization?.name || '—'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Date</p>
-                <p className="text-sm text-slate-700">{formatDate(detailTarget.activityDate)}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Week</p>
-                <p className="text-sm text-slate-700">{detailTarget.weekNumber ?? '—'}</p>
-              </div>
+              <DetailBlock label="Student" value={
+                detailTarget.placement?.student?.user
+                  ? `${detailTarget.placement.student.user.firstName} ${detailTarget.placement.student.user.lastName}${detailTarget.placement.student.studentId ? ` (${detailTarget.placement.student.studentId})` : ''}`
+                  : null
+              } />
+              <DetailBlock label="Organization" value={detailTarget.placement?.organization?.name} />
+              <DetailBlock label="Date" value={formatDate(detailTarget.activityDate)} />
+              <DetailBlock label="Week" value={detailTarget.weekNumber == null ? null : String(detailTarget.weekNumber)} />
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Status</p>
                 <div className="mt-1"><StatusBadge status={detailTarget.status} /></div>
               </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Submitted</p>
-                <p className="text-sm text-slate-700">
-                  {detailTarget.submittedAt ? formatDate(detailTarget.submittedAt) : '—'}
-                </p>
-              </div>
+              <DetailBlock label="Submitted" value={detailTarget.submittedAt ? formatDate(detailTarget.submittedAt) : null} />
             </div>
+            {(detailTarget.returnReason || detailTarget.rejectionReason) && (
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Return reason</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-amber-900">{detailTarget.returnReason || detailTarget.rejectionReason}</p>
+              </div>
+            )}
             <DetailBlock label="Activities performed" value={detailTarget.activities} />
             <DetailBlock label="Skills & competencies" value={detailTarget.skillsCompetencies} />
             <DetailBlock label="Challenges" value={detailTarget.challenges} />
@@ -273,15 +306,34 @@ export default function DailyActivitiesPage() {
       )}
 
       {returnTarget && (
-        <ConfirmDialog
+        <Modal
           open
-          title="Return activity for revision"
-          message={<Textarea label="Return reason" required rows={3} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Explain what needs to be revised…" />}
-          confirmLabel="Return"
-          onConfirm={doReturn}
           onClose={() => { setReturnTarget(null); setReturnReason(''); }}
-          loading={busy}
-        />
+          title="Return activity for revision"
+          size="sm"
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={() => { setReturnTarget(null); setReturnReason(''); }} disabled={busy}>Cancel</Button>
+              <Button variant="danger" onClick={doReturn} disabled={busy || !returnReason.trim()} loading={busy}>Return</Button>
+            </div>
+          }
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              The entry will move back to draft so the student can revise it. Give a clear reason.
+            </p>
+            <Textarea
+              label="Return reason"
+              required
+              rows={3}
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              placeholder="Explain what needs to be revised…"
+              hint="This reason is shown to the student."
+              error={!returnReason.trim() ? 'A return reason is required.' : undefined}
+            />
+          </div>
+        </Modal>
       )}
     </div>
   );

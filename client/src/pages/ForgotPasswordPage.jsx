@@ -34,20 +34,28 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <div>
-        <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">Check your email</h1>
-        <p className="mt-1.5 text-center text-sm text-slate-500">
-          If an account exists for <span className="font-medium text-slate-700">{email}</span>, a
-          password reset link is on its way.
-        </p>
+      <div role="status">
+        <header className="text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Check your email</h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+            If an account exists for <span className="font-medium text-slate-700">{email}</span>, a
+            password reset link is on its way.
+          </p>
+        </header>
+
         {resetUrl && (
-          <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <div className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
             Development build: no mail server is configured, so here is your reset link.
-            <a href={resetUrl} className="ml-1 font-medium underline">{resetUrl}</a>
+            <a href={resetUrl} className="ml-1 break-all font-medium underline">
+              {resetUrl}
+            </a>
           </div>
         )}
-        <p className="text-center text-sm">
-          <Link to="/login" className="text-brand-600 hover:text-brand-700">Back to sign in</Link>
+
+        <p className="mt-6 text-center text-sm">
+          <Link to="/login" className="font-medium text-brand-700 hover:text-brand-800 hover:underline ui-focus">
+            Back to sign in
+          </Link>
         </p>
       </div>
     );
@@ -55,35 +63,49 @@ export default function ForgotPasswordPage() {
 
   return (
     <div>
-      <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">Reset your password</h1>
-      <p className="mb-5 text-center text-sm text-slate-500">
-        Enter your account email and we will send you a reset link.
-      </p>
+      <header className="text-center">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Reset your password</h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+          Enter your account email and we will send you a reset link.
+        </p>
+      </header>
 
       {error && (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-          {error}
+        <div
+          role="alert"
+          className="mt-5 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          <span aria-hidden="true">•</span>
+          <span>{error}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
         <Input
           label="Email address"
           type="email"
+          name="email"
           required
           autoComplete="email"
+          autoCapitalize="none"
+          autoFocus
+          spellCheck="false"
+          inputMode="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@university.edu"
+          hint="If an account matches this address, a reset link will be sent."
         />
         <Button type="submit" variant="brand" loading={submitting} size="lg" className="w-full">
           Send reset link
         </Button>
       </form>
 
-      <p className="mt-4 text-center text-sm">
+      <p className="mt-5 text-center text-sm text-slate-600">
         Remembered it?{' '}
-        <Link to="/login" className="text-brand-600 hover:text-brand-700">Sign in</Link>
+        <Link to="/login" className="font-medium text-brand-700 hover:text-brand-800 hover:underline ui-focus">
+          Sign in
+        </Link>
       </p>
     </div>
   );

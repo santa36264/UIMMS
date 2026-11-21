@@ -4,7 +4,7 @@ import { listAssignments, proposeAssignment, listEligibleSupervisors } from './a
 import { listPlacements } from '../placements/api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -65,10 +65,10 @@ export default function SupervisorAssignmentsPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Supervisor assignments"
-        subtitle="Academic supervisor proposals and workload management."
+        subtitle="Academic supervisor proposals and workload management. Open a proposal to review or manage its status."
         actions={
           // Both roles may propose. A HOD is restricted server-side to their own
           // department (student AND adviser); the coordinator signs off so the
@@ -108,6 +108,10 @@ export default function SupervisorAssignmentsPage() {
       )}
 
       <Card>
+        <CardHeader
+          title="Assignment register"
+          subtitle={loading ? 'Loading assignments…' : `${meta.total ?? data.length} assignment${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={6} />
@@ -116,22 +120,32 @@ export default function SupervisorAssignmentsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Academic supervisor assignments matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Student</th>
-                    <th className="px-2 py-2 font-medium">Academic supervisor</th>
-                    <th className="px-2 py-2 font-medium">Department</th>
-                    <th className="px-2 py-2 font-medium">Proposed</th>
-                    <th className="px-2 py-2 font-medium">Status</th>
-                    <th className="px-2 py-2 font-medium" />
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2 font-medium">Student</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Academic supervisor</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Department</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Proposed</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                    <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {data.map((a) => (
                     <tr
                       key={a.id}
-                      className="cursor-pointer hover:bg-slate-50"
+                      tabIndex={0}
+                      className="cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
                       onClick={() => navigate(`/supervisor-assignments/${a.id}`)}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(`/supervisor-assignments/${a.id}`);
+                        }
+                      }}
+                      aria-label={`Review assignment for ${a.placement.student.user.firstName} ${a.placement.student.user.lastName}`}
                     >
                       <td className="px-2 py-2.5">
                         <div className="font-medium text-slate-800">

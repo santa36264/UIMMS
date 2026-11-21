@@ -4,7 +4,6 @@ import {
   listPlacementDocuments,
   uploadPlacementDocument,
   downloadDocumentFile,
-  getDocumentFileUrl,
 } from '../documents/api';
 import PageHeader from '../../components/ui/PageHeader';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
@@ -12,11 +11,12 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { Select } from '../../components/ui/Form';
-import { EmptyState } from '../../components/ui/EmptyState';
+import { EmptyState, ErrorState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import { formatDateTime, formatBytes } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
+import { humanizeStatus } from '../../constants';
 
 // ACCEPTANCE_LETTER is intentionally excluded: it has a dedicated review
 // lifecycle and must be submitted from the Acceptance tab.
@@ -39,6 +39,8 @@ const TYPE_LABELS = {
   CLEARANCE_FORM: 'Clearance Form',
   OTHER: 'Other',
 };
+
+const documentTypeLabel = (type) => TYPE_LABELS[type] || humanizeStatus(type);
 
 export default function DocumentsPage() {
   const { placement, loading: placementLoading, error: placementError } = useStudentPlacement();
@@ -95,10 +97,17 @@ export default function DocumentsPage() {
     }
   };
 
+  const header = (
+    <PageHeader
+      title="My Documents"
+      subtitle="Upload and manage documents for your own placement."
+    />
+  );
+
   if (placementLoading) {
     return (
       <div>
-        <PageHeader title="My Documents" subtitle="Upload and manage your internship documents." />
+        {header}
         <Card><CardBody><SkeletonRow rows={4} /></CardBody></Card>
       </div>
     );
@@ -107,7 +116,7 @@ export default function DocumentsPage() {
   if (placementError || !placement) {
     return (
       <div>
-        <PageHeader title="My Documents" subtitle="Upload and manage your internship documents." />
+        {header}
         <EmptyState
           title="No placement yet"
           description="Documents are linked to an active placement. You don't have one yet."
@@ -123,44 +132,48 @@ export default function DocumentsPage() {
         subtitle={`Documents for your placement at ${placement.organization?.name || 'your organisation'}.`}
       />
 
-      {/* Upload section */}
       <Card className="mb-4 max-w-2xl">
         <CardHeader title="Upload a document" subtitle="PDF, PNG, or JPEG — max 10 MB." />
         <CardBody>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex-1 min-w-[160px]">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Document type</label>
-              <Select value={uploadType} onChange={(e) => setUploadType(e.target.value)}>
-                {UPLOAD_TYPES.map((t) => (
-                  <option key={t} value={t}>{TYPE_LABELS[t] || t}</option>
-                ))}
-              </Select>
-            </div>
-            <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium transition
-              ${uploading
+          <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+            <Select
+              label="Document type"
+              value={uploadType}
+              onChange={(e) => setUploadType(e.target.value)}
+            >
+              {UPLOAD_TYPES.map((t) => (
+                <option key={t} value={t}>{documentTypeLabel(t)}</option>
+              ))}
+            </Select>
+            <label className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border px-4 py-2 text-sm font-medium transition ui-focus ${
+              uploading
                 ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
-                : 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'}`}>
+                : 'border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100'
+            }`}>
               {uploading ? 'Uploading…' : 'Choose file & upload'}
               <input
                 type="file"
                 accept=".pdf,.png,.jpg,.jpeg"
-                className="hidden"
+                className="sr-only"
                 disabled={uploading}
                 onChange={handleUpload}
+                aria-label="Choose a document to upload"
               />
             </label>
           </div>
         </CardBody>
       </Card>
 
-      {/* Document list */}
       <Card>
-        <CardHeader title="Uploaded documents" />
-        <CardBody>
+        <CardHeader
+          title="Uploaded documents"
+          subtitle="Review status and download links for your own uploads."
+        />
+        <CardBody className="space-y-3">
           {docsLoading ? (
             <SkeletonRow rows={4} />
           ) : docsError ? (
-            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{docsError}</p>
+            <ErrorState message={docsError} onRetry={() => loadDocs(placement.id)} />
           ) : docs.length === 0 ? (
             <EmptyState
               title="No documents yet"
@@ -171,32 +184,28 @@ export default function DocumentsPage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">File</th>
-                    <th className="px-2 py-2 font-medium">Type</th>
-                    <th className="px-2 py-2 font-medium">Size</th>
-                    <th className="px-2 py-2 font-medium">Uploaded</th>
-                    <th className="px-2 py-2 font-medium">Status</th>
-                    <th className="px-2 py-2 font-medium" />
+                    <th scope="col" className="px-2 py-2 font-medium">File</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Type</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Size</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Uploaded</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                    <th scope="col" className="px-2 py-2 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {docs.map((doc) => (
-                    <tr key={doc.id} className="hover:bg-slate-50/60">
-                      <td className="px-2 py-2.5 font-medium text-slate-800 max-w-[200px] truncate">
+                    <tr key={doc.id} className="transition hover:bg-brand-50/30">
+                      <td className="max-w-[200px] truncate px-2 py-2.5 font-medium text-slate-800" title={doc.fileName}>
                         {doc.fileName}
                       </td>
-                      <td className="px-2 py-2.5 text-slate-600">
-                        {TYPE_LABELS[doc.type] || doc.type}
-                      </td>
-                      <td className="px-2 py-2.5 text-slate-500">
+                      <td className="px-2 py-2.5 text-slate-600">{documentTypeLabel(doc.type)}</td>
+                      <td className="px-2 py-2.5 tabular-nums text-slate-500">
                         {doc.fileSize ? formatBytes(doc.fileSize) : '—'}
                       </td>
                       <td className="px-2 py-2.5 text-slate-500">
                         {doc.uploadedAt ? formatDateTime(doc.uploadedAt) : '—'}
                       </td>
-                      <td className="px-2 py-2.5">
-                        <StatusBadge status={doc.status} />
-                      </td>
+                      <td className="px-2 py-2.5"><StatusBadge status={doc.status} /></td>
                       <td className="px-2 py-2.5 text-right">
                         <Button
                           variant="secondary"
@@ -214,13 +223,17 @@ export default function DocumentsPage() {
             </div>
           )}
 
-          {/* Rejection reasons */}
-          {docs.filter((d) => d.status === 'REJECTED' && d.rejectionReason).map((doc) => (
-            <div key={`rej-${doc.id}`} className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              <span className="font-medium">{doc.fileName}</span> was rejected:{' '}
-              {doc.rejectionReason}
-            </div>
-          ))}
+          {docs.some((d) => d.status === 'REJECTED' && d.rejectionReason) && (
+            <section aria-label="Document review feedback" className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Review feedback</h3>
+              {docs.filter((d) => d.status === 'REJECTED' && d.rejectionReason).map((doc) => (
+                <div key={`rej-${doc.id}`} className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  <span className="font-medium">{doc.fileName}</span> was rejected:{' '}
+                  {doc.rejectionReason}
+                </div>
+              ))}
+            </section>
+          )}
         </CardBody>
       </Card>
     </div>

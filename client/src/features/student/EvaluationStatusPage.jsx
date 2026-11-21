@@ -9,8 +9,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import { EmptyState, ErrorState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import { getErrorMessage } from '../../services/api';
-
-const TYPE_LABELS = { COMPANY: 'Company', ACADEMIC: 'Academic', DEFENSE: 'Defense' };
+import { humanizeStatus } from '../../constants';
 
 /**
  * Evaluation status (Master Fixation §15). Students view their own evaluations
@@ -42,10 +41,14 @@ export default function EvaluationStatusPage() {
     return () => { cancelled = true; };
   }, [placement]);
 
+  const header = (
+    <PageHeader title="Evaluation status" subtitle="Your evaluation progress and published final result." />
+  );
+
   if (loading) {
     return (
       <div>
-        <PageHeader title="Evaluation status" subtitle="Company, academic and defense evaluation progress." />
+        {header}
         <Card><CardBody><SkeletonRow rows={6} /></CardBody></Card>
       </div>
     );
@@ -54,7 +57,7 @@ export default function EvaluationStatusPage() {
   if (error) {
     return (
       <div>
-        <PageHeader title="Evaluation status" subtitle="Company, academic and defense evaluation progress." />
+        {header}
         <ErrorState message={error} />
       </div>
     );
@@ -63,7 +66,7 @@ export default function EvaluationStatusPage() {
   if (!placement) {
     return (
       <div>
-        <PageHeader title="Evaluation status" subtitle="Company, academic and defense evaluation progress." />
+        {header}
         <EmptyState title="No placement yet" description="Your evaluation status will appear once you have an active placement." />
       </div>
     );
@@ -71,22 +74,24 @@ export default function EvaluationStatusPage() {
 
   return (
     <div>
-      <PageHeader title="Evaluation status" subtitle="Company, academic and defense evaluation progress." />
+      {header}
 
-      {evalsError && <ErrorState message={evalsError} />}
+      {evalsError && <div className="mb-4"><ErrorState message={evalsError} /></div>}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Evaluations" subtitle="Each evaluator's submission status" />
-          <CardBody>
+          <CardBody className="p-0 sm:p-0">
             {evaluations.length === 0 ? (
-              <EmptyState title="No evaluations yet" description="Evaluation records appear once supervisors submit them." />
+              <div className="p-5">
+                <EmptyState title="No evaluations yet" description="Evaluation records appear once supervisors submit them." />
+              </div>
             ) : (
-              <div className="space-y-3">
+              <ul className="divide-y divide-slate-100">
                 {evaluations.map((e) => (
-                  <div key={e.id} className="flex items-center justify-between rounded-md border border-slate-100 px-3 py-2.5">
-                    <div>
-                      <p className="text-sm font-medium text-slate-800">{TYPE_LABELS[e.evaluationType] || e.evaluationType}</p>
+                  <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800">{humanizeStatus(e.evaluationType)}</p>
                       <p className="text-xs text-slate-500">{e.template?.name || e.evaluationTemplate?.name || 'Evaluation'}</p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -95,20 +100,25 @@ export default function EvaluationStatusPage() {
                       )}
                       <StatusBadge status={e.status} />
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader title="Final result" subtitle="Published after all evaluations and the defense" />
-          <CardBody>
+          <CardHeader title="Final result" subtitle="Published after evaluations and the defense are complete." />
+          <CardBody className="p-0 sm:p-0">
             {!finalResult ? (
-              <EmptyState title="Not calculated yet" description="Your final result is calculated by the coordinator once evaluations and the defense are complete." />
+              <div className="p-5">
+                <EmptyState
+                  title="Not calculated yet"
+                  description="Your final result is calculated by the coordinator once evaluations and the defense are complete."
+                />
+              </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 px-5 py-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-slate-500">Status</span>
                   <StatusBadge status={finalResult.status} />
@@ -133,9 +143,9 @@ export default function EvaluationStatusPage() {
 
 function ScoreBox({ label, value, highlight }) {
   return (
-    <div className={`rounded-md border px-3 py-2 ${highlight ? 'border-indigo-200 bg-indigo-50' : 'border-slate-100 bg-slate-50'}`}>
+    <div className={`rounded-md border px-3 py-2 ${highlight ? 'border-brand-200 bg-brand-50' : 'border-slate-100 bg-slate-50'}`}>
       <p className="text-xs text-slate-500">{label}</p>
-      <p className={`text-lg font-semibold ${highlight ? 'text-indigo-700' : 'text-slate-800'}`}>{value}</p>
+      <p className={`text-lg font-semibold tabular-nums ${highlight ? 'text-brand-700' : 'text-slate-800'}`}>{value}</p>
     </div>
   );
 }

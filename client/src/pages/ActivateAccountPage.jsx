@@ -22,22 +22,22 @@ export default function ActivateAccountPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    
+
     if (!token) {
       setError('This activation link is missing its token. Contact support for help.');
       return;
     }
-    
+
     if (newPassword !== confirm) {
       setError('Passwords do not match.');
       return;
     }
-    
+
     if (newPassword.length < 8) {
       setError('Password must be at least 8 characters.');
       return;
     }
-    
+
     setSubmitting(true);
     try {
       await activateAccount(token, newPassword);
@@ -59,34 +59,41 @@ export default function ActivateAccountPage() {
 
   return (
     <div>
-      <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">
-        🎓 Activate Your Account
-      </h1>
-      <p className="mb-5 text-center text-sm text-slate-500">
-        Welcome to UIMMS! Set a strong password to activate your account.
-      </p>
+      <header className="text-center">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Activate your account</h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+          Welcome to UIMMS. Set a strong password, then sign in with your account.
+        </p>
+      </header>
 
       {error && (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-          {error}
+        <div
+          role="alert"
+          className="mt-5 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          <span aria-hidden="true">•</span>
+          <span>{error}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
         <Input
           label="Choose your password"
           type="password"
+          name="newPassword"
           required
           minLength={8}
           autoComplete="new-password"
+          autoFocus
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           placeholder="At least 8 characters"
         />
-        
+
         <Input
           label="Confirm password"
           type="password"
+          name="confirmPassword"
           required
           minLength={8}
           autoComplete="new-password"
@@ -94,26 +101,24 @@ export default function ActivateAccountPage() {
           onChange={(e) => setConfirm(e.target.value)}
           placeholder="Repeat your password"
         />
-        
-        <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-          <strong>Password requirements:</strong> Minimum 8 characters. Should contain a mix of uppercase, lowercase, numbers, and symbols for security.
-        </div>
-        
-        <Button 
-          type="submit" 
-          variant="brand" 
-          loading={submitting} 
-          size="lg" 
-          className="w-full"
-        >
-          Activate Account & Sign In
+
+        <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-800" role="note">
+          <strong>Password requirements:</strong> Minimum 8 characters. Use a mix of uppercase,
+          lowercase, numbers and symbols for security.
+        </p>
+
+        <Button type="submit" variant="brand" loading={submitting} size="lg" className="w-full">
+          Activate account
         </Button>
       </form>
 
-      <p className="mt-4 text-center text-sm text-slate-600">
-        Already activated? <Link to="/login" className="text-brand-600 hover:text-brand-700 font-medium">Sign in here</Link>
+      <p className="mt-5 text-center text-sm text-slate-600">
+        Already activated?{' '}
+        <Link to="/login" className="font-medium text-brand-700 hover:text-brand-800 hover:underline ui-focus">
+          Sign in here
+        </Link>
       </p>
-      
+
       <p className="mt-2 text-center text-xs text-slate-500">
         Need help? Contact your system administrator.
       </p>

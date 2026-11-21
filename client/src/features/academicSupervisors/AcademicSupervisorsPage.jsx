@@ -8,7 +8,7 @@ import {
 import { uploadImport, downloadImportTemplate } from '../imports/api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -18,6 +18,7 @@ import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Form';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Badge from '../../components/ui/Badge';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
@@ -191,13 +192,13 @@ export default function AcademicSupervisorsPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
-        title="Academic Advisors"
+        title="Academic advisors"
         subtitle={
           isHod
-            ? 'Academic advisors in your department.'
-            : 'All academic advisors across all departments.'
+            ? 'Academic advisors in your department. Use the filters to find a record, or import a CSV to add several advisors at once.'
+            : 'All academic advisors across all departments. Use the filters to find a record, or import a CSV to add several advisors at once.'
         }
         actions={
           canManage
@@ -212,27 +213,29 @@ export default function AcademicSupervisorsPage() {
       />
 
       {/* ── Filters ──────────────────────────────────────────────────────── */}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex gap-2">
-          <input
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Input
             type="search"
+            aria-label="Search academic advisors"
             placeholder="Search by name or email…"
-            className="w-60 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full sm:w-64"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') applySearch(); }}
           />
           <Button variant="secondary" onClick={applySearch}>Search</Button>
         </div>
-        <select
-          className="w-36 rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+        <Select
+          aria-label="Filter by active status"
+          className="w-full sm:w-44"
           value={params.isActive === undefined ? '' : String(params.isActive)}
           onChange={(e) => setFilter({ isActive: e.target.value === '' ? undefined : e.target.value, page: 1 })}
         >
           <option value="">All statuses</option>
           <option value="true">Active</option>
           <option value="false">Inactive</option>
-        </select>
+        </Select>
       </div>
 
       {error && (
@@ -243,6 +246,10 @@ export default function AcademicSupervisorsPage() {
 
       {/* ── Table ────────────────────────────────────────────────────────── */}
       <Card>
+        <CardHeader
+          title="Advisor directory"
+          subtitle={loading ? 'Loading advisors…' : `${meta.total ?? data.length} advisor${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={6} />
@@ -258,16 +265,17 @@ export default function AcademicSupervisorsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Academic advisors matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Name</th>
-                    <th className="px-2 py-2 font-medium">Email</th>
-                    <th className="px-2 py-2 font-medium">Phone</th>
-                    <th className="px-2 py-2 font-medium">Specialization</th>
-                    {isCoordinator && <th className="px-2 py-2 font-medium">Department</th>}
-                    <th className="px-2 py-2 font-medium">Active</th>
-                    <th className="px-2 py-2 font-medium">Created</th>
-                    {canManage && <th className="px-2 py-2 font-medium" />}
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2 font-medium">Name</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Email</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Phone</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Specialization</th>
+                    {isCoordinator && <th scope="col" className="px-2 py-2 font-medium">Department</th>}
+                    <th scope="col" className="px-2 py-2 font-medium">Active</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Created</th>
+                    {canManage && <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -338,7 +346,7 @@ export default function AcademicSupervisorsPage() {
         }
       >
         {createErr && (
-          <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {createErr}
           </p>
         )}
@@ -406,7 +414,7 @@ export default function AcademicSupervisorsPage() {
           }
         >
           {editErr && (
-            <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {editErr}
             </p>
           )}
@@ -503,52 +511,68 @@ export default function AcademicSupervisorsPage() {
 
           {/* Step 2: Upload file */}
           <div>
-            <p className="mb-1 text-sm font-semibold text-slate-700">Step 2 — Upload filled CSV</p>
-            <label className="cursor-pointer rounded-lg border border-dashed border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-indigo-400 inline-block">
+            <p className="mb-1 text-sm font-semibold text-slate-700">Step 2 — Upload the filled CSV</p>
+            <label className="inline-block cursor-pointer rounded-lg border border-dashed border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-indigo-400 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500">
               {importFile ? importFile.name : 'Choose CSV file…'}
               <input
-                type="file" accept=".csv" className="hidden"
+                type="file"
+                accept=".csv"
+                aria-label="Academic advisor CSV file"
+                className="hidden"
                 onChange={(e) => { setImportFile(e.target.files?.[0] || null); setImportResult(null); setImportErr(''); }}
               />
             </label>
+            <p className="mt-1 text-xs text-slate-500">Only .csv files are accepted.</p>
           </div>
 
-          {/* Dry run toggle */}
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={importDryRun}
-              onChange={(e) => { setImportDryRun(e.target.checked); setImportResult(null); }}
-              className="h-4 w-4 rounded border-slate-300"
-            />
-            Dry run — validate only, do <strong>not</strong> create accounts
-          </label>
+          {/* Step 3: Validate or import */}
+          <div>
+            <p className="mb-1 text-sm font-semibold text-slate-700">Step 3 — Validate or import</p>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={importDryRun}
+                onChange={(e) => { setImportDryRun(e.target.checked); setImportResult(null); }}
+                className="h-4 w-4 rounded border-slate-300 ui-focus"
+              />
+              Dry run — check every row without creating accounts
+            </label>
+            <p className="mt-1 text-xs text-slate-500">
+              Keep this checked to review results first. Uncheck it only when you are ready to create accounts.
+            </p>
+          </div>
 
           {importErr && (
-            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {importErr}
             </p>
           )}
 
           {/* Results table */}
           {importResult && (
-            <div className="overflow-hidden rounded-lg border border-slate-200">
-              <div className="bg-slate-50 px-4 py-2 text-sm font-medium text-slate-800">
-                {importResult.job?.status === 'FAILED' ? 'Import failed' : 'Result'}
-                <span className="ml-2 font-normal text-slate-500">
-                  {importResult.job?.importedCount ?? 0} imported ·{' '}
-                  {importResult.job?.errorCount ?? 0} errors ·{' '}
-                  {importResult.job?.expectedCount ?? 0} rows
-                  {importResult.job?.dryRun ? ' · dry run' : ''}
-                </span>
+            <section role="status" className="overflow-hidden rounded-lg border border-slate-200">
+              <div className="bg-slate-50 px-4 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-slate-800">
+                    {importResult.job?.dryRun ? 'Validation' : 'Import'} {importResult.job?.status === 'FAILED' ? 'failed' : 'complete'}
+                  </p>
+                  <Badge tone={importResult.job?.status === 'FAILED' ? 'red' : 'green'} size="sm">
+                    {importResult.job?.status === 'FAILED' ? 'Failed' : 'Finished'}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {importResult.job?.importedCount ?? 0} imported · {importResult.job?.errorCount ?? 0} errors · {importResult.job?.expectedCount ?? 0} rows
+                  {importResult.job?.dryRun ? ' · dry run (no accounts created)' : ''}
+                </p>
               </div>
               <div className="max-h-64 overflow-auto">
                 <table className="w-full text-left text-xs">
+                  <caption className="sr-only">Row-level results for the academic advisor CSV import</caption>
                   <thead className="sticky top-0 bg-slate-100 text-slate-500 uppercase">
                     <tr>
-                      <th className="px-3 py-1.5">Row</th>
-                      <th className="px-3 py-1.5">Result</th>
-                      <th className="px-3 py-1.5">Details</th>
+                      <th scope="col" className="px-3 py-1.5">Row</th>
+                      <th scope="col" className="px-3 py-1.5">Result</th>
+                      <th scope="col" className="px-3 py-1.5">Details</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -556,11 +580,9 @@ export default function AcademicSupervisorsPage() {
                       <tr key={r.rowNumber} className="border-t border-slate-100">
                         <td className="px-3 py-1.5">{r.rowNumber}</td>
                         <td className="px-3 py-1.5">
-                          <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                            r.status === 'SUCCESS' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-                          }`}>
+                          <Badge tone={r.status === 'SUCCESS' ? 'green' : 'red'} size="sm">
                             {r.status === 'SUCCESS' ? 'Success' : 'Error'}
-                          </span>
+                          </Badge>
                         </td>
                         <td className="px-3 py-1.5 text-slate-600">
                           {r.status === 'SUCCESS'
@@ -581,7 +603,7 @@ export default function AcademicSupervisorsPage() {
                   </tbody>
                 </table>
               </div>
-            </div>
+            </section>
           )}
         </div>
       </Modal>

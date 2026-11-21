@@ -4,6 +4,7 @@ import { verifySupportLetter } from '../features/public/api';
 import BrandShell from '../components/brand/BrandShell';
 import BrandCard from '../components/brand/BrandCard';
 import Button from '../components/ui/Button';
+import { Input } from '../components/ui/Form';
 import { getErrorMessage } from '../services/api';
 
 const CheckIcon = (
@@ -41,9 +42,7 @@ const SearchIcon = (
 const InfoRow = ({ label, value, mono = false }) => (
   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
     <dt className="text-sm text-slate-500">{label}</dt>
-    <dd
-      className={`text-sm font-semibold text-slate-900 ${mono ? 'font-mono tracking-tight' : ''}`}
-    >
+    <dd className={`text-sm font-semibold text-slate-900 ${mono ? 'font-mono tracking-tight' : ''}`}>
       {value || <span className="font-normal text-slate-400">—</span>}
     </dd>
   </div>
@@ -63,9 +62,7 @@ function StatusPill({ status }) {
   }[status] || 'bg-slate-100 text-slate-600 ring-slate-500/20';
 
   return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone}`}
-    >
+    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone}`}>
       {status.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}
     </span>
   );
@@ -108,7 +105,7 @@ function VerifiedResult({ result }) {
             <button
               type="button"
               onClick={copyNumber}
-              className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 ui-focus"
               aria-label="Copy letter number"
               title="Copy letter number"
             >
@@ -127,9 +124,7 @@ function VerifiedResult({ result }) {
         <InfoRow label="Organization" value={result.organization} />
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <dt className="text-sm text-slate-500">Placement status</dt>
-          <dd>
-            <StatusPill status={result.placementStatus} />
-          </dd>
+          <dd><StatusPill status={result.placementStatus} /></dd>
         </div>
         <InfoRow
           label="Issue date"
@@ -137,7 +132,7 @@ function VerifiedResult({ result }) {
         />
       </dl>
 
-      <p className="mt-4 text-xs text-slate-500">
+      <p className="mt-4 text-xs leading-relaxed text-slate-500">
         This confirms the letter was issued and has not been revoked. It does not
         disclose any personal information about the student.
       </p>
@@ -147,7 +142,7 @@ function VerifiedResult({ result }) {
 
 function InvalidResult() {
   return (
-    <div className="mt-6 animate-fade-rise rounded-lg border border-red-200 bg-red-50 px-4 py-4">
+    <div className="mt-6 animate-fade-rise rounded-lg border border-red-200 bg-red-50 px-4 py-4" role="alert">
       <div className="flex items-start gap-3">
         <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-600 text-white">
           {CrossIcon}
@@ -225,45 +220,37 @@ export default function VerifyPage() {
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
             Verify a support letter
           </h1>
-          <p className="mt-1.5 text-sm text-slate-500">
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
             Enter the verification code printed on the letter to confirm it was
             issued by the university.
           </p>
+          <p className="mt-2 text-xs font-medium text-slate-400">No sign-in required</p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6" noValidate>
-          <label
-            htmlFor="verification-code"
-            className="mb-1 block text-sm font-medium text-slate-700"
-          >
-            Verification code
-          </label>
-          <div className="relative">
-            <span
-              className="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-center text-slate-400"
-              aria-hidden="true"
-            >
-              {SearchIcon}
-            </span>
-            <input
-              id="verification-code"
-              name="verificationCode"
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="SL-2026-00002"
-              autoComplete="off"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck="false"
-              aria-describedby="verification-code-hint"
-              className="block w-full rounded-md border border-slate-300 bg-white py-2.5 pl-10 pr-3 font-mono text-sm tracking-wide text-slate-900 shadow-sm placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200"
-            />
-          </div>
-          <p id="verification-code-hint" className="mt-1.5 text-xs text-slate-500">
-            Use the letter number (<span className="font-mono">SL-2026-00002</span>) or
-            the long code under the QR code.
-          </p>
+          <Input
+            id="verification-code"
+            name="verificationCode"
+            label="Verification code"
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="SL-2026-00002"
+            autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck="false"
+            autoFocus={!code}
+            leading={SearchIcon}
+            aria-describedby="verification-code-hint"
+            hint={
+              <>
+                Use the letter number (<span className="font-mono">SL-2026-00002</span>) or the long
+                code under the QR code.
+              </>
+            }
+            className="font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal"
+          />
 
           {error && (
             <p className="mt-3 text-sm font-medium text-red-600" role="alert">
@@ -282,7 +269,9 @@ export default function VerifyPage() {
           </Button>
         </form>
 
-        {result && (result.valid ? <VerifiedResult result={result} /> : <InvalidResult />)}
+        <div aria-live="polite">
+          {result && (result.valid ? <VerifiedResult result={result} /> : <InvalidResult />)}
+        </div>
       </BrandCard>
     </BrandShell>
   );

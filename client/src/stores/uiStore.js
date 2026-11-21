@@ -1,16 +1,16 @@
 import { create } from 'zustand';
 
 /**
- * Example domain-oriented Zustand store.
- * Purpose: demonstrates the established store pattern. Auth state is NOT
- * implemented here — it will be added in the authentication stage.
- * Future stores follow this structure (e.g. stores/authStore.js,
- * stores/placementStore.js, stores/notificationStore.js).
+ * Shell-level UI state (shared by Header, Sidebar and MainLayout).
+ * Kept intentionally small: only the mobile navigation drawer's visibility
+ * lives here. Domain data belongs in domain stores.
  */
 export const useUiStore = create((set) => ({
   sidebarOpen: false,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+  openSidebar: () => set({ sidebarOpen: true }),
+  closeSidebar: () => set({ sidebarOpen: false }),
 }));
 
 export default useUiStore;

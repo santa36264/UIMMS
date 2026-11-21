@@ -8,7 +8,7 @@ import {
 } from './api';
 import { listDepartments } from '../catalogs/api';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -18,6 +18,7 @@ import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Input, Select } from '../../components/ui/Form';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Badge from '../../components/ui/Badge';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
@@ -139,25 +140,27 @@ export default function HodProfilesPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="HOD profiles"
-        subtitle="Heads of department linked to departments."
+        subtitle="Heads of department linked to departments. Use the role column to grant or remove the academic supervisor role where needed."
         actions={<Button onClick={() => { setForm({}); setActionErr(''); setCreateOpen(true); }}>New HOD</Button>}
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <Input
           type="search"
+          aria-label="Search HOD profiles"
           placeholder="Search by name or email"
-          className="w-64"
+          className="w-full sm:w-64"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') applySearch(); }}
         />
         <Button variant="secondary" onClick={applySearch}>Search</Button>
         <Select
-          className="w-44"
+          aria-label="Filter by active status"
+          className="w-full sm:w-44"
           value={params.isActive === undefined ? '' : String(params.isActive)}
           onChange={(e) => setFilter({ isActive: e.target.value === '' ? undefined : e.target.value === 'true' })}
         >
@@ -174,6 +177,10 @@ export default function HodProfilesPage() {
       )}
 
       <Card>
+        <CardHeader
+          title="HOD directory"
+          subtitle={loading ? 'Loading HOD profiles…' : `${meta.total ?? data.length} HOD profile${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={6} />
@@ -182,15 +189,16 @@ export default function HodProfilesPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">HOD profiles matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Name</th>
-                    <th className="px-2 py-2 font-medium">Email</th>
-                    <th className="px-2 py-2 font-medium">Department</th>
-                    <th className="px-2 py-2 font-medium">Roles</th>
-                    <th className="px-2 py-2 font-medium">Active</th>
-                    <th className="px-2 py-2 font-medium">Created</th>
-                    <th className="px-2 py-2 font-medium" />
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2 font-medium">Name</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Email</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Department</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Roles</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Active</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Created</th>
+                    <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -201,9 +209,9 @@ export default function HodProfilesPage() {
                       <td className="px-2 py-2.5 text-slate-600">{p.department.name}</td>
                       <td className="px-2 py-2.5">
                         <div className="flex flex-wrap items-center gap-1">
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">HOD</span>
+                          <Badge tone="slate" size="sm">HOD</Badge>
                           {hasRole(p, 'ACADEMIC_SUPERVISOR') && (
-                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">AS</span>
+                            <Badge tone="blue" size="sm">Academic supervisor</Badge>
                           )}
                           <Button
                             variant="secondary"
@@ -258,7 +266,7 @@ export default function HodProfilesPage() {
           </div>
         }
       >
-        {actionErr && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
+        {actionErr && <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="First name" required value={form.firstName || ''} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />
@@ -307,7 +315,7 @@ export default function HodProfilesPage() {
             </div>
           }
         >
-          {actionErr && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
+          {actionErr && <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Input

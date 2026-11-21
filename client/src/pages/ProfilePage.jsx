@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { ROLE_LABELS } from '../config/nav.jsx';
@@ -7,7 +7,9 @@ import { uploadProfilePhoto, profilePhotoUrl } from '../features/auth/api';
 import Card, { CardBody, CardHeader } from '../components/ui/Card';
 import PageHeader from '../components/ui/PageHeader';
 import Button from '../components/ui/Button';
+import Badge from '../components/ui/Badge';
 import { Input } from '../components/ui/Form';
+import { ErrorState } from '../components/ui/EmptyState';
 import { CenterSpinner } from '../components/ui/Spinner';
 import { getErrorMessage } from '../services/api';
 import { toastSuccess, toastError } from '../components/ui/Toast';
@@ -82,24 +84,23 @@ export default function ProfilePage() {
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadProfile = useCallback(async () => {
     setLoading(true);
     setError('');
-    getUserMe()
-      .then((data) => {
-        if (cancelled) return;
-        setProfile(data);
-        setForm({ firstName: data.firstName || '', lastName: data.lastName || '', phone: data.phone || '' });
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(getErrorMessage(err));
-        setLoading(false);
-      });
-    return () => { cancelled = true; };
+    try {
+      const data = await getUserMe();
+      setProfile(data);
+      setForm({ firstName: data.firstName || '', lastName: data.lastName || '', phone: data.phone || '' });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadProfile();
+  }, [loadProfile]);
 
   const save = async () => {
     if (!form.firstName.trim() || !form.lastName.trim()) {
@@ -124,10 +125,14 @@ export default function ProfilePage() {
     }
   };
 
+  const header = (
+    <PageHeader title="Profile" subtitle="Your account details, roles and assignment context." />
+  );
+
   if (loading) {
     return (
       <div>
-        <PageHeader title="Profile" subtitle="Your account details and roles." />
+        {header}
         <CenterSpinner message="Loading profile…" />
       </div>
     );
@@ -136,8 +141,8 @@ export default function ProfilePage() {
   if (error) {
     return (
       <div>
-        <PageHeader title="Profile" subtitle="Your account details and roles." />
-        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+        {header}
+        <ErrorState message={error} onRetry={loadProfile} />
       </div>
     );
   }
@@ -166,63 +171,88 @@ export default function ProfilePage() {
 
   return (
     <div>
-      <PageHeader title="Profile" subtitle="Your account details and roles." />
+      {header}
 
       <div className="grid max-w-4xl gap-4 lg:grid-cols-3">
         <Card>
+          <CardHeader title="Profile photo" subtitle="JPEG, PNG or WebP up to 2 MB." />
           <CardBody className="flex flex-col items-center text-center">
             {photoSrc ? (
               <img
                 src={photoSrc}
-                alt="Profile"
-                className="h-16 w-16 rounded-full object-cover ring-2 ring-indigo-100"
+                alt="Your profile"
+                className="h-20 w-20 rounded-full object-cover ring-2 ring-brand-100"
               />
             ) : (
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-xl font-bold text-white">
+              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-brand-700 text-2xl font-bold text-white">
                 {initials || '?'}
               </span>
             )}
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handlePhotoChange} />
-            <button
+
+            <input
+              ref={fileRef}
+              id="profile-photo"
+              name="photo"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              onChange={handlePhotoChange}
+            />
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-3"
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
-              className="mt-3 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+              aria-controls="profile-photo"
             >
               {uploading ? 'Uploading…' : photoSrc ? 'Change photo' : 'Add a photo'}
-            </button>
-            <p className="mt-3 text-sm font-semibold text-slate-900">
+            </Button>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              Larger images are resized automatically before upload.
+            </p>
+
+            <p className="mt-4 text-sm font-semibold text-slate-900">
               {profile?.firstName} {profile?.lastName}
             </p>
             <p className="text-xs text-slate-500">{profile?.email}</p>
+
             <div className="mt-3 flex flex-wrap justify-center gap-1.5">
               {roles.map((role) => (
-                <span key={role} className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">
+                <Badge key={role} tone="brand">
                   {ROLE_LABELS[role] || role}
-                </span>
+                </Badge>
               ))}
             </div>
-            <button
+
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
+              className="mt-4 w-full"
               onClick={() => navigate('/change-password')}
-              className="mt-4 w-full rounded-md border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               Change password
-            </button>
+            </Button>
           </CardBody>
         </Card>
 
         <Card className="lg:col-span-2">
           <CardHeader title="Edit profile" subtitle="Only your display fields are editable." />
           <CardBody>
-            {formError && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{formError}</p>}
+            {formError && (
+              <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+                {formError}
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Input label="First name" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
               <Input label="Last name" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
               <Input label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1234567890" />
             </div>
-            <div className="mt-4 flex justify-end">
-              <Button onClick={save} loading={busy}>Save changes</Button>
+            <div className="mt-4 flex justify-end border-t border-slate-100 pt-4">
+              <Button variant="brand" onClick={save} loading={busy}>Save changes</Button>
             </div>
           </CardBody>
         </Card>

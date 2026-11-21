@@ -15,7 +15,7 @@ import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
-import { Textarea } from '../../components/ui/Form';
+import { Input, Textarea } from '../../components/ui/Form';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { CenterSpinner } from '../../components/ui/Spinner';
@@ -96,14 +96,14 @@ export default function PlacementRequestDetailPage() {
   const studentNumber = data.student?.studentId || null;
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         backTo={() => navigate('/placement-requests')}
         title="Placement request"
         subtitle={
           isManager && studentName
-            ? `${studentName}${studentNumber ? ` · ${studentNumber}` : ''}`
-            : `Submitted ${data.submittedAt ? formatDateTime(data.submittedAt) : '—'}`
+            ? `${studentName}${studentNumber ? ` · ${studentNumber}` : ''} · review and decide on this request`
+            : `Submitted ${data.submittedAt ? formatDateTime(data.submittedAt) : '—'} · drafts can be edited until submission`
         }
         actions={
           <>
@@ -134,7 +134,7 @@ export default function PlacementRequestDetailPage() {
             )}
             {isManager && status === 'APPROVED' && (
               <Button variant="primary" onClick={() => setCreatePlacementModal(true)} disabled={!!busy}>
-                Create Placement
+                Create placement
               </Button>
             )}
             {(isStudent || isManager) && ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW'].includes(status) && (
@@ -148,7 +148,7 @@ export default function PlacementRequestDetailPage() {
 
       <div className="grid max-w-2xl gap-4">
         <Card>
-          <CardHeader title="Request details" />
+          <CardHeader title="Request details" subtitle="Student, organization and review information for this request." />
           <CardBody>
             <dl className="grid gap-3 sm:grid-cols-2">
               {isManager && studentName && (
@@ -200,9 +200,9 @@ export default function PlacementRequestDetailPage() {
 
         {data.rejectionReason && (
           <Card className="border-red-200">
-            <CardHeader title="Rejection reason" />
+            <CardHeader title="Rejection reason" subtitle="Reason provided during review." />
             <CardBody>
-              <p className="text-sm text-red-700">{data.rejectionReason}</p>
+              <p role="alert" className="text-sm text-red-700">{data.rejectionReason}</p>
             </CardBody>
           </Card>
         )}
@@ -240,7 +240,8 @@ export default function PlacementRequestDetailPage() {
           rows={3}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Required"
+          placeholder="Explain why this request cannot be approved…"
+          hint="The student will see this reason when viewing the request."
         />
       </Modal>
 
@@ -256,7 +257,7 @@ export default function PlacementRequestDetailPage() {
       <Modal
         open={createPlacementModal}
         onClose={() => setCreatePlacementModal(false)}
-        title="Create Placement"
+        title="Create placement from request"
         size="sm"
         footer={
           <div className="flex justify-end gap-2">
@@ -289,30 +290,23 @@ export default function PlacementRequestDetailPage() {
         }
       >
         <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Start date <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="date"
-              required
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Expected end date <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="date"
-              required
-              value={expectedEndDate}
-              onChange={(e) => setExpectedEndDate(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
+          <p className="text-sm text-slate-600">
+            Confirm the placement dates before creating the placement record.
+          </p>
+          <Input
+            label="Start date"
+            type="date"
+            required
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+          />
+          <Input
+            label="Expected end date"
+            type="date"
+            required
+            value={expectedEndDate}
+            onChange={(e) => setExpectedEndDate(e.target.value)}
+          />
         </div>
       </Modal>
     </div>

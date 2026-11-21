@@ -1,24 +1,77 @@
-function baseFieldClass(error) {
-  return `block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 ${
-    error
-      ? 'border-red-300 focus:border-red-500 focus:ring-red-200'
-      : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
-  }`;
+import { cloneElement, isValidElement, useId } from 'react';
+
+/**
+ * Accessible form primitives. The label/helper/error wiring previously only
+ * available in components/forms/* is consolidated here (the single form module
+ * used by pages) without adding a second set of components.
+ */
+function joinIds(...values) {
+  const seen = new Set();
+  return values
+    .flat()
+    .filter(Boolean)
+    .filter((value) => !seen.has(value) && seen.add(value))
+    .join(' ') || undefined;
 }
 
-export function FormField({ label, required, error, hint, children }) {
+function baseFieldClass(error, className) {
+  return `ui-field ${error ? 'ui-field-error' : ''} ${className}`;
+}
+
+export function RequiredIndicator() {
   return (
-    <div>
+    <span className="ml-0.5 text-red-500" aria-hidden="true">
+      *
+    </span>
+  );
+}
+
+export function FormField({
+  label,
+  required,
+  error,
+  hint,
+  helperText,
+  htmlFor,
+  id,
+  className = '',
+  children,
+  ...rest
+}) {
+  const generatedId = useId();
+  const fieldId = htmlFor || id || generatedId;
+  const help = hint || helperText;
+  const hintId = `${fieldId}-hint`;
+  const errorId = `${fieldId}-error`;
+  const describedBy = joinIds(rest['aria-describedby'], help && hintId, error && errorId);
+
+  // Inject accessibility attributes into arbitrary children too (e.g. a raw
+  // input passed by a page), while letting explicit child props win.
+  const enhancedChild = isValidElement(children) && !children.props?.['data-ui-field-root']
+    ? cloneElement(children, {
+        id: children.props.id || fieldId,
+        'aria-describedby': joinIds(children.props['aria-describedby'], describedBy),
+        'aria-invalid': error ? true : children.props['aria-invalid'],
+        'aria-required': required ? true : children.props['aria-required'],
+      })
+    : children;
+
+  return (
+    <div className={`flex flex-col gap-1 ${className}`}>
       {label && (
-        <label className="mb-1 block text-sm font-medium text-slate-700">
+        <label htmlFor={fieldId} className="text-sm font-medium text-slate-700">
           {label}
-          {required && <span className="text-red-500" aria-hidden="true"> *</span>}
+          {required && <RequiredIndicator />}
         </label>
       )}
-      {children}
-      {hint && !error && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+      {help && (
+        <p id={hintId} className="-mt-0.5 text-xs leading-relaxed text-slate-500">
+          {help}
+        </p>
+      )}
+      {enhancedChild}
       {error && (
-        <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+        <p id={errorId} role="alert" className="text-xs font-medium text-red-600">
           {error}
         </p>
       )}
@@ -31,24 +84,44 @@ export function Input({
   required,
   error,
   hint,
+  helperText,
   className = '',
   leading,
   trailing,
+  id,
+  name,
   ...rest
 }) {
-  // `leading` / `trailing` are opt-in adornments; without them the markup and
-  // classes are identical to before, so existing usages are unaffected.
+  const generatedId = useId();
+  const fieldId = id || name || `input-${generatedId}`;
+  const help = hint || helperText;
+  const hintId = `${fieldId}-hint`;
+  const errorId = `${fieldId}-error`;
+  const describedBy = joinIds(rest['aria-describedby'], help && hintId, error && errorId);
+
   const inner = (
     <input
-      className={`${baseFieldClass(error)} ${leading ? 'pl-10' : ''} ${trailing ? 'pr-10' : ''} ${className}`}
       {...rest}
+      id={fieldId}
+      name={name}
+      aria-describedby={describedBy}
+      aria-invalid={error ? 'true' : rest['aria-invalid']}
+      aria-required={required ? 'true' : rest['aria-required']}
+      className={`${baseFieldClass(error, className)} ${leading ? 'pl-10' : ''} ${trailing ? 'pr-10' : ''}`}
     />
   );
 
   return (
-    <FormField label={label} required={required} error={error} hint={hint}>
+    <FormField
+      label={label}
+      required={required}
+      error={error}
+      hint={help}
+      htmlFor={fieldId}
+      aria-describedby={describedBy}
+    >
       {leading || trailing ? (
-        <div className="relative">
+        <div className="relative" data-ui-field-root="">
           {leading && (
             <span
               className="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-center text-slate-400"
@@ -59,9 +132,7 @@ export function Input({
           )}
           {inner}
           {trailing && (
-            <span className="absolute inset-y-0 right-0 flex w-10 items-center justify-center">
-              {trailing}
-            </span>
+            <span className="absolute inset-y-0 right-0 flex w-10 items-center justify-center">{trailing}</span>
           )}
         </div>
       ) : (
@@ -71,39 +142,93 @@ export function Input({
   );
 }
 
-export function Textarea({ label, required, error, hint, rows = 4, className = '', ...rest }) {
+export function Textarea({ label, required, error, hint, helperText, rows = 4, className = '', id, name, ...rest }) {
+  const generatedId = useId();
+  const fieldId = id || name || `textarea-${generatedId}`;
+  const help = hint || helperText;
+  const hintId = `${fieldId}-hint`;
+  const errorId = `${fieldId}-error`;
+  const describedBy = joinIds(rest['aria-describedby'], help && hintId, error && errorId);
+
   return (
-    <FormField label={label} required={required} error={error} hint={hint}>
+    <FormField label={label} required={required} error={error} hint={help} htmlFor={fieldId} aria-describedby={describedBy}>
       <textarea
-        rows={rows}
-        className={`${baseFieldClass(error)} ${className}`}
         {...rest}
+        id={fieldId}
+        name={name}
+        rows={rows}
+        aria-describedby={describedBy}
+        aria-invalid={error ? 'true' : rest['aria-invalid']}
+        aria-required={required ? 'true' : rest['aria-required']}
+        className={`${baseFieldClass(error, className)} resize-y`}
       />
     </FormField>
   );
 }
 
-export function Select({ label, required, error, hint, children, className = '', ...rest }) {
+export function Select({ label, required, error, hint, helperText, children, className = '', id, name, ...rest }) {
+  const generatedId = useId();
+  const fieldId = id || name || `select-${generatedId}`;
+  const help = hint || helperText;
+  const hintId = `${fieldId}-hint`;
+  const errorId = `${fieldId}-error`;
+  const describedBy = joinIds(rest['aria-describedby'], help && hintId, error && errorId);
+
   return (
-    <FormField label={label} required={required} error={error} hint={hint}>
-      <select className={`${baseFieldClass(error)} ${className}`} {...rest}>
+    <FormField label={label} required={required} error={error} hint={help} htmlFor={fieldId} aria-describedby={describedBy}>
+      <select
+        {...rest}
+        id={fieldId}
+        name={name}
+        aria-describedby={describedBy}
+        aria-invalid={error ? 'true' : rest['aria-invalid']}
+        aria-required={required ? 'true' : rest['aria-required']}
+        className={baseFieldClass(error, className)}
+      >
         {children}
       </select>
     </FormField>
   );
 }
 
-export function Checkbox({ label, error, className = '', ...rest }) {
+export function Checkbox({ label, error, hint, helperText, className = '', id, name, ...rest }) {
+  const generatedId = useId();
+  const fieldId = id || name || `checkbox-${generatedId}`;
+  const help = hint || helperText;
+  const hintId = `${fieldId}-hint`;
+  const errorId = `${fieldId}-error`;
+  const describedBy = joinIds(rest['aria-describedby'], help && hintId, error && errorId);
+
   return (
-    <label
-      className={`flex items-center gap-2 text-sm text-slate-700 ${className}`}
-    >
-      <input
-        type="checkbox"
-        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-        {...rest}
-      />
-      {label}
-    </label>
+    <div className={className}>
+      <label htmlFor={fieldId} className="flex items-start gap-2 text-sm text-slate-700">
+        <input
+          {...rest}
+          id={fieldId}
+          name={name}
+          type="checkbox"
+          aria-describedby={describedBy}
+          aria-invalid={error ? 'true' : rest['aria-invalid']}
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-brand-700 ui-focus"
+        />
+        {label && <span className="min-w-0">{label}</span>}
+      </label>
+      {help && <p id={hintId} className="mt-1 text-xs text-slate-500">{help}</p>}
+      {error && <p id={errorId} role="alert" className="mt-1 text-xs font-medium text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+export function FormSection({ title, subtitle, children, className = '', ...rest }) {
+  return (
+    <fieldset className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`} {...rest}>
+      {(title || subtitle) && (
+        <div className="mb-4 border-b border-slate-100 pb-3">
+          {title && <legend className="text-sm font-semibold text-slate-800">{title}</legend>}
+          {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+        </div>
+      )}
+      <div className="grid gap-3">{children}</div>
+    </fieldset>
   );
 }

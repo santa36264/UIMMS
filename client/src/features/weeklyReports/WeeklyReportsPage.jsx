@@ -11,7 +11,7 @@ import {
 import { listPlacements } from '../placements/api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -22,6 +22,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { Input, Select, Textarea } from '../../components/ui/Form';
 import SearchablePicker from '../../components/ui/SearchablePicker';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Badge from '../../components/ui/Badge';
 import { formatDate } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
@@ -30,6 +31,13 @@ const EMPTY_FORM = {
   placementId: '', weekNumber: '', weekStartDate: '', weekEndDate: '',
   summary: '', learningOutcomes: '', challenges: '', studentReflection: '',
 };
+
+const STATUS_OPTIONS = [
+  ['DRAFT', 'Draft'],
+  ['SUBMITTED', 'Submitted'],
+  ['COMPANY_REVIEW', 'Company review'],
+  ['APPROVED', 'Approved'],
+];
 
 export default function WeeklyReportsPage() {
   const user = useAuthStore((s) => s.user);
@@ -62,6 +70,9 @@ export default function WeeklyReportsPage() {
   const [returnReason, setReturnReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+
+  const canReview = isCompanySupervisor;
+  const hasFilters = Boolean(params.status);
 
   const saveCreate = async () => {
     if (!form.placementId || !form.weekNumber || !form.weekStartDate || !form.weekEndDate || !form.summary?.trim()) {
@@ -179,18 +190,27 @@ export default function WeeklyReportsPage() {
       <PageHeader
         title="Weekly reports"
         subtitle={isCompanySupervisor ? 'Reports submitted by your students.' : isStudent ? 'Your weekly internship reports.' : 'Weekly reports across the internship program.'}
-        actions={isStudent ? <Button onClick={() => { setForm({ ...EMPTY_FORM, weekStartDate: new Date().toISOString().slice(0, 10) }); setErr(''); setCreateOpen(true); }}>New report</Button> : null}
+        actions={isStudent ? <Button variant="brand" onClick={() => { setForm({ ...EMPTY_FORM, weekStartDate: new Date().toISOString().slice(0, 10) }); setErr(''); setCreateOpen(true); }}>New report</Button> : null}
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Select className="w-40" value={params.status || ''} onChange={(e) => setFilter({ status: e.target.value || undefined })}>
-          <option value="">All statuses</option>
-          <option value="DRAFT">Draft</option>
-          <option value="SUBMITTED">Submitted</option>
-          <option value="COMPANY_REVIEW">Company review</option>
-          <option value="APPROVED">Approved</option>
-        </Select>
-      </div>
+      <Card className="mb-4">
+        <CardBody className="grid gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+          <Select
+            label="Status"
+            className="w-full sm:w-48"
+            value={params.status || ''}
+            onChange={(e) => setFilter({ status: e.target.value || undefined })}
+          >
+            <option value="">All statuses</option>
+            {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
+          {hasFilters && (
+            <Button variant="ghost" size="sm" className="self-end" onClick={() => setFilter({ status: undefined })}>
+              Clear filters
+            </Button>
+          )}
+        </CardBody>
+      </Card>
 
       {error && (
         <div className="mb-4">
@@ -199,60 +219,82 @@ export default function WeeklyReportsPage() {
       )}
 
       <Card>
-        <CardBody>
+        <CardHeader
+          title="Submitted reports"
+          subtitle={loading ? 'Loading reports…' : `${meta.total ?? data.length} weekly ${meta.total === 1 ? 'report' : 'reports'} matching the current filters`}
+          action={canReview ? <Badge tone="blue">Company supervisor review</Badge> : null}
+        />
+        <CardBody className="p-0 sm:p-0">
           {loading ? (
-            <SkeletonRow rows={6} />
+            <div className="px-5 py-4"><SkeletonRow rows={6} /></div>
           ) : data.length === 0 ? (
-            <EmptyState title="No weekly reports" description="No reports match the current filters." />
-          ) : (
-            <div className="space-y-3">
-              {data.map((r) => (
-                <div key={r.id} className="rounded-md border border-slate-100 px-3 py-2.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <span className="text-sm font-medium text-slate-800">Week {r.weekNumber}</span>
-                      <span className="ml-2 text-xs text-slate-400">
-                        {formatDate(r.weekStartDate)} — {formatDate(r.weekEndDate)}
-                      </span>
-                      {!isStudent && (
-                        <span className="ml-2 text-xs text-slate-500">
-                          {r.placement?.student?.user
-                            ? `${r.placement.student.user.firstName} ${r.placement.student.user.lastName}`
-                            : 'Unknown student'}
-                          {r.placement?.organization?.name ? ` · ${r.placement.organization.name}` : ''}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge status={r.status} />
-                      <Button variant="secondary" size="sm" onClick={() => setDetailTarget(r)}>View</Button>
-                      {isStudent && r.status === 'DRAFT' && (
-                        <>
-                          <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>Edit</Button>
-                          <Button size="sm" onClick={() => setSubmitTarget(r)}>Submit</Button>
-                        </>
-                      )}
-                      {isStudent && r.status === 'RETURNED' && (
-                        <div className="flex items-center gap-2">
-                          <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>Edit</Button>
-                          <Button size="sm" onClick={() => setSubmitTarget(r)}>Resubmit</Button>
-                        </div>
-                      )}
-                      {isCompanySupervisor && (r.status === 'SUBMITTED' || r.status === 'COMPANY_REVIEW') && (
-                        <>
-                          <Button size="sm" onClick={() => setApproveTarget(r)}>Approve</Button>
-                          <Button variant="danger" size="sm" onClick={() => { setReturnTarget(r); setReturnReason(''); }}>Return</Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-sm text-slate-600">{r.summary}</p>
-                  {r.status === 'RETURNED' && r.rejectionReason && (
-                    <p className="mt-1 text-xs text-red-600">Return reason: {r.rejectionReason}</p>
-                  )}
-                </div>
-              ))}
+            <div className="p-5">
+              <EmptyState
+                title="No weekly reports"
+                description={hasFilters ? 'No reports match the selected status. Try clearing the filter.' : isStudent ? 'Create a draft when you are ready to record your week.' : 'No reports have been submitted yet.'}
+                action={isStudent && !hasFilters ? <Button onClick={() => { setForm({ ...EMPTY_FORM, weekStartDate: new Date().toISOString().slice(0, 10) }); setErr(''); setCreateOpen(true); }}>New report</Button> : null}
+              />
             </div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {data.map((r) => {
+                const student = r.placement?.student?.user;
+                const studentName = student ? `${student.firstName} ${student.lastName}` : 'Unknown student';
+                const needsReview = canReview && (r.status === 'SUBMITTED' || r.status === 'COMPANY_REVIEW');
+                const needsRevision = isStudent && r.status === 'RETURNED';
+                return (
+                  <li key={r.id} className="px-4 py-3.5 transition hover:bg-brand-50/40 sm:px-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <span className="text-sm font-semibold text-slate-900">Week {r.weekNumber}</span>
+                          <span className="text-xs text-slate-500">
+                            {formatDate(r.weekStartDate)} — {formatDate(r.weekEndDate)}
+                          </span>
+                          {!isStudent && (
+                            <span className="text-xs text-slate-500">
+                              {studentName}{r.placement?.organization?.name ? ` · ${r.placement.organization.name}` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <StatusBadge status={r.status} />
+                          {needsReview && <Badge tone="amber">Awaiting your review</Badge>}
+                          {needsRevision && <Badge tone="red">Revision requested</Badge>}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="secondary" size="sm" onClick={() => setDetailTarget(r)} aria-label={`View week ${r.weekNumber} report`}>View</Button>
+                        {isStudent && r.status === 'DRAFT' && (
+                          <>
+                            <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>Edit</Button>
+                            <Button variant="brand" size="sm" onClick={() => setSubmitTarget(r)}>Submit</Button>
+                          </>
+                        )}
+                        {needsRevision && (
+                          <>
+                            <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>Edit</Button>
+                            <Button variant="brand" size="sm" onClick={() => setSubmitTarget(r)}>Resubmit</Button>
+                          </>
+                        )}
+                        {needsReview && (
+                          <>
+                            <Button variant="brand" size="sm" onClick={() => setApproveTarget(r)} disabled={busy}>Approve</Button>
+                            <Button variant="danger" size="sm" onClick={() => { setReturnTarget(r); setReturnReason(''); }} disabled={busy}>Return</Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-2 line-clamp-2 text-sm text-slate-600">{r.summary}</p>
+                    {r.status === 'RETURNED' && r.rejectionReason && (
+                      <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+                        <span className="font-semibold">Return reason:</span> {r.rejectionReason}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </CardBody>
       </Card>
@@ -265,9 +307,9 @@ export default function WeeklyReportsPage() {
         title="New weekly report"
         size="md"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={saveCreate} loading={busy}>Create draft</Button>
+            <Button variant="brand" onClick={saveCreate} loading={busy}>Create draft</Button>
           </div>
         }
       >
@@ -281,9 +323,9 @@ export default function WeeklyReportsPage() {
           title={`Edit week ${editTarget.weekNumber} report`}
           size="md"
           footer={
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button variant="secondary" onClick={() => setEditTarget(null)} disabled={busy}>Cancel</Button>
-              <Button onClick={saveEdit} loading={busy}>Save</Button>
+              <Button variant="brand" onClick={saveEdit} loading={busy}>Save</Button>
             </div>
           }
         >
@@ -298,7 +340,7 @@ export default function WeeklyReportsPage() {
           onConfirm={runSubmit}
           loading={busy}
           title="Submit report for review?"
-          message="Your company supervisor will review this week's report."
+          message="Your company supervisor will review this week's report. You can edit it only if it is returned."
         />
       )}
 
@@ -316,17 +358,27 @@ export default function WeeklyReportsPage() {
       {returnTarget && (
         <Modal
           open
-          onClose={() => setReturnTarget(null)}
+          onClose={() => { setReturnTarget(null); setReturnReason(''); }}
           title="Return weekly report"
           size="sm"
           footer={
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setReturnTarget(null)} disabled={busy}>Cancel</Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={() => { setReturnTarget(null); setReturnReason(''); }} disabled={busy}>Cancel</Button>
               <Button variant="danger" onClick={runReturn} disabled={busy || !returnReason.trim()} loading={busy}>Return</Button>
             </div>
           }
         >
-          <Textarea label="Reason (required)" required rows={3} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">The report will be returned to the student with your reason.</p>
+            <Textarea
+              label="Reason (required)"
+              required
+              rows={3}
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              hint="Include what should be revised."
+            />
+          </div>
         </Modal>
       )}
 
@@ -337,52 +389,35 @@ export default function WeeklyReportsPage() {
           title={`Weekly report — week ${detailTarget.weekNumber}`}
           size="lg"
           footer={
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button variant="secondary" onClick={() => setDetailTarget(null)}>Close</Button>
             </div>
           }
         >
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Student</p>
-                <p className="text-sm text-slate-700">
-                  {detailTarget.placement?.student?.user
-                    ? `${detailTarget.placement.student.user.firstName} ${detailTarget.placement.student.user.lastName}`
-                    : isStudent ? 'You' : '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Organization</p>
-                <p className="text-sm text-slate-700">{detailTarget.placement?.organization?.name || '—'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Week range</p>
-                <p className="text-sm text-slate-700">
-                  {formatDate(detailTarget.weekStartDate)} — {formatDate(detailTarget.weekEndDate)}
-                </p>
-              </div>
+              <DetailBlock label="Student" value={
+                detailTarget.placement?.student?.user
+                  ? `${detailTarget.placement.student.user.firstName} ${detailTarget.placement.student.user.lastName}`
+                  : isStudent ? 'You' : null
+              } />
+              <DetailBlock label="Organization" value={detailTarget.placement?.organization?.name} />
+              <DetailBlock label="Week range" value={`${formatDate(detailTarget.weekStartDate)} — ${formatDate(detailTarget.weekEndDate)}`} />
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Status</p>
                 <div className="mt-1"><StatusBadge status={detailTarget.status} /></div>
               </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Submitted</p>
-                <p className="text-sm text-slate-700">{detailTarget.submittedAt ? formatDate(detailTarget.submittedAt) : '—'}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Reviewed</p>
-                <p className="text-sm text-slate-700">{detailTarget.reviewedAt ? formatDate(detailTarget.reviewedAt) : '—'}</p>
-              </div>
+              <DetailBlock label="Submitted" value={detailTarget.submittedAt ? formatDate(detailTarget.submittedAt) : null} />
+              <DetailBlock label="Reviewed" value={detailTarget.reviewedAt ? formatDate(detailTarget.reviewedAt) : null} />
             </div>
             <DetailBlock label="Summary" value={detailTarget.summary} />
             <DetailBlock label="Learning outcomes" value={detailTarget.learningOutcomes} />
             <DetailBlock label="Challenges" value={detailTarget.challenges} />
             <DetailBlock label="Student reflection" value={detailTarget.studentReflection} />
             {detailTarget.rejectionReason && (
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Return reason</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-red-600">{detailTarget.rejectionReason}</p>
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Return reason</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-amber-900">{detailTarget.rejectionReason}</p>
               </div>
             )}
           </div>
@@ -404,7 +439,7 @@ function DetailBlock({ label, value }) {
 function ReportFields({ form, setForm, err, noPlacement }) {
   return (
     <div className="space-y-3">
-      {err && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+      {err && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{err}</p>}
       {!noPlacement && (
         <SearchablePicker
           label="Placement"

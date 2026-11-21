@@ -112,3 +112,90 @@ export function capitalize(value) {
   if (!value) return '';
   return String(value).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+/* -------------------------------------------------------------------------- */
+/* Design-system additions (additive only).                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Human-readable label for a backend enum value without changing the value.
+ * `UNDER_REVIEW` → `Under review`; `syncing` → `Syncing`.
+ */
+export function humanizeStatus(value) {
+  if (value === undefined || value === null || value === '') return 'Unknown';
+  const acronyms = new Set(['UIMMS', 'KIOT', 'NGO', 'HOD', 'QR', 'PDF', 'CSV']);
+  return String(value)
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      const upper = word.toUpperCase();
+      if (acronyms.has(upper)) return upper;
+      return upper.charAt(0) + upper.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+/**
+ * Chart palette derived from the navy/gold identity and complementary
+ * semantic tones. Mirrored by `theme.colors.chart` in tailwind.config.js.
+ */
+export const CHART_COLORS = Object.freeze({
+  brand: '#2a5fa6',
+  sky: '#82abd9',
+  gold: '#d18d1c',
+  amber: '#eec75c',
+  teal: '#0f766e',
+  emerald: '#047857',
+  violet: '#7c3aed',
+  rose: '#be123c',
+  cyan: '#0e7490',
+  slate: '#64748b',
+  grid: '#e2e8f0',
+});
+
+/** Ordered palette for categorical series (donuts, multi-series charts). */
+export const CHART_PALETTE = Object.freeze([
+  CHART_COLORS.brand,
+  CHART_COLORS.gold,
+  CHART_COLORS.teal,
+  CHART_COLORS.violet,
+  CHART_COLORS.rose,
+  CHART_COLORS.cyan,
+  CHART_COLORS.sky,
+  CHART_COLORS.emerald,
+  CHART_COLORS.amber,
+  CHART_COLORS.slate,
+]);
+
+// Legacy call sites pass raw indigo/emerald/etc. hex values. Translate those
+// to the brand palette so existing pages adopt the new system without edits.
+const LEGACY_CHART_COLORS = Object.freeze({
+  '#6366f1': CHART_COLORS.brand,
+  '#22c55e': CHART_COLORS.emerald,
+  '#f59e0b': CHART_COLORS.gold,
+  '#ef4444': CHART_COLORS.rose,
+  '#06b6d4': CHART_COLORS.cyan,
+  '#a855f7': CHART_COLORS.violet,
+  '#64748b': CHART_COLORS.slate,
+  '#f97316': CHART_COLORS.gold,
+  '#14b8a6': CHART_COLORS.teal,
+  '#ec4899': CHART_COLORS.rose,
+  '#8b5cf6': CHART_COLORS.violet,
+  '#f1f5f9': CHART_COLORS.grid,
+});
+
+/** Resolve a caller-supplied chart color to a design-system token. */
+export function chartColor(value, fallback = 'brand') {
+  if (!value) return CHART_COLORS[fallback] || CHART_COLORS.brand;
+  const key = String(value).toLowerCase();
+  if (LEGACY_CHART_COLORS[key]) return LEGACY_CHART_COLORS[key];
+  if (CHART_COLORS[value]) return CHART_COLORS[value];
+  // CSS color names / custom values from callers are passed through as-is.
+  return value;
+}
+
+/** Nth color of the categorical palette, wrapped for long series. */
+export function chartColorAt(index) {
+  return CHART_PALETTE[((index % CHART_PALETTE.length) + CHART_PALETTE.length) % CHART_PALETTE.length];
+}

@@ -7,7 +7,7 @@ import {
   deleteDepartment,
 } from './api';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -115,18 +115,19 @@ export default function DepartmentsPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Departments"
-        subtitle="Manage the departments used across placements, supervisors and HODs."
-        actions={<Button onClick={() => { setForm({}); setActionErr(''); setCreateOpen(true); }}>New Department</Button>}
+        subtitle="Manage the departments used across placements, supervisors and HOD profiles. Deletion is only available when a department has no linked records."
+        actions={<Button onClick={() => { setForm({}); setActionErr(''); setCreateOpen(true); }}>New department</Button>}
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <Input
           type="search"
+          aria-label="Search departments"
           placeholder="Search by name or code"
-          className="w-64"
+          className="w-full sm:w-64"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') applySearch(); }}
@@ -141,6 +142,10 @@ export default function DepartmentsPage() {
       )}
 
       <Card>
+        <CardHeader
+          title="Department directory"
+          subtitle={loading ? 'Loading departments…' : `${meta.total ?? data.length} department${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={6} />
@@ -149,15 +154,16 @@ export default function DepartmentsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Departments matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Name</th>
-                    <th className="px-2 py-2 font-medium">Code</th>
-                    <th className="px-2 py-2 font-medium">Description</th>
-                    <th className="px-2 py-2 font-medium">Counts</th>
-                    <th className="px-2 py-2 font-medium">Active</th>
-                    <th className="px-2 py-2 font-medium">Created</th>
-                    <th className="px-2 py-2 font-medium" />
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2 font-medium">Name</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Code</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Description</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Counts</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Active</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Created</th>
+                    <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -168,7 +174,10 @@ export default function DepartmentsPage() {
                       <td className="px-2 py-2.5 text-slate-500">{d.description || '—'}</td>
                       <td className="px-2 py-2.5 text-slate-600">
                         {d._count.students} students · {d._count.academicSupervisors} supervisors · {d._count.placements} placements
-                      </td>                      <td className="px-2 py-2.5">{d.isActive ? <StatusBadge status="ACTIVE" /> : <StatusBadge status="INACTIVE" />}</td>
+                      </td>
+                      <td className="px-2 py-2.5">
+                        <StatusBadge status={d.isActive ? 'ACTIVE' : 'INACTIVE'} />
+                      </td>
                       <td className="px-2 py-2.5 text-slate-500">{formatDateTime(d.createdAt)}</td>
                       <td className="px-2 py-2.5">
                         <div className="flex justify-end gap-1">
@@ -207,7 +216,7 @@ export default function DepartmentsPage() {
           </div>
         }
       >
-        {actionErr && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
+        {actionErr && <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
         <div className="space-y-3">
           <Input label="Name" required value={form.name || ''} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
           <Input
@@ -238,7 +247,7 @@ export default function DepartmentsPage() {
             </div>
           }
         >
-          {actionErr && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
+          {actionErr && <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionErr}</p>}
           <div className="space-y-3">
             <Input label="Name" required value={form.name || ''} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
             <Input

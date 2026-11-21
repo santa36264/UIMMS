@@ -99,12 +99,12 @@ export default function LoginPage() {
 
   return (
     <div>
-      <div className="text-center">
+      <header className="text-center">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Sign in</h1>
-        <p className="mt-1.5 text-sm text-slate-500">
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
           Use your university email to access the internship portal.
         </p>
-      </div>
+      </header>
 
       {error && (
         <div
@@ -123,12 +123,14 @@ export default function LoginPage() {
           name="email"
           required
           autoComplete="email"
+          autoCapitalize="none"
           autoFocus
           spellCheck="false"
           inputMode="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@wollo.edu.et"
+          hint="Use the address issued by your university."
           leading={MailIcon}
         />
 
@@ -146,7 +148,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="rounded p-1 text-slate-400 transition hover:text-slate-600"
+              className="rounded p-1 text-slate-400 transition hover:text-slate-600 ui-focus"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               title={showPassword ? 'Hide password' : 'Show password'}
             >
@@ -166,10 +168,10 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="mt-6 flex items-center justify-between text-sm">
+      <div className="mt-6 flex justify-end text-sm">
         <Link
           to="/forgot-password"
-          className="font-medium text-brand-600 hover:text-brand-700 hover:underline"
+          className="font-medium text-brand-700 hover:text-brand-800 hover:underline ui-focus"
         >
           Forgot password?
         </Link>
@@ -183,7 +185,7 @@ export default function LoginPage() {
 
       <Link
         to="/verify"
-        className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+        className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 ui-focus"
       >
         {SealIcon}
         Verify a support letter

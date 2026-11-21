@@ -1,11 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
+import { XIcon } from '../icons';
 
 /**
- * Debounced search input (Master Fixation, §25):
- *  - 300ms debounce before the (optional) onSearch callback fires
- *  - clear button when there is text
- *  - loading indicator while a search is in flight
- *  - optional label and keyboard submit (Enter triggers immediately)
+ * Debounced search input. The debounce/fetcher contract is unchanged; this
+ * revision adds stable ids, ARIA state and composable keyboard handling.
  */
 export default function SearchBar({
   label,
@@ -18,9 +16,14 @@ export default function SearchBar({
   className = '',
   disabled = false,
   name,
+  id,
+  clearLabel = 'Clear search',
+  onKeyDown,
   ...rest
 }) {
   const timerRef = useRef(null);
+  const generatedId = useId();
+  const inputId = id || name || `search-${generatedId}`;
 
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
@@ -33,34 +36,37 @@ export default function SearchBar({
 
   const handleChange = (event) => {
     const nextValue = event.target.value;
-    if (onChange) onChange(nextValue);
+    onChange?.(nextValue);
     scheduleSearch(nextValue);
   };
 
   const handleClear = () => {
     clearTimeout(timerRef.current);
-    if (onChange) onChange('');
-    if (onSearch) onSearch('');
+    onChange?.('');
+    onSearch?.('');
   };
 
   const handleKeyDown = (event) => {
+    onKeyDown?.(event);
+    if (event.defaultPrevented) return;
     if (event.key === 'Enter') {
       clearTimeout(timerRef.current);
-      if (onSearch) onSearch(event.target.value);
-      if (onChange) onChange(event.target.value);
+      onSearch?.(event.target.value);
+      onChange?.(event.target.value);
     }
   };
 
   return (
     <div className={className}>
       {label && (
-        <label htmlFor={name} className="mb-1 block text-xs font-medium text-slate-600">
+        <label htmlFor={inputId} className="mb-1 block text-xs font-medium text-slate-600">
           {label}
         </label>
       )}
       <div className="relative">
         <input
-          id={name}
+          {...rest}
+          id={inputId}
           name={name}
           type="search"
           value={value ?? ''}
@@ -68,24 +74,26 @@ export default function SearchBar({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          {...rest}
-          className="w-full rounded-md border border-slate-300 bg-white py-2 pl-3 pr-9 text-sm text-slate-900 placeholder-slate-400 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-100"
-          aria-label={label || placeholder}
+          aria-label={rest['aria-label'] || label || placeholder}
+          aria-busy={loading || undefined}
+          className="ui-field h-9 py-1.5 pr-9 disabled:cursor-not-allowed disabled:bg-slate-100"
         />
         {(loading || (value && value.length > 0)) && (
           <div className="absolute inset-y-0 right-0 flex items-center pr-2.5">
             {loading ? (
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" data-testid="search-loading" />
+              <span
+                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand-300 border-t-brand-600"
+                data-testid="search-loading"
+                aria-hidden="true"
+              />
             ) : (
               <button
                 type="button"
                 onClick={handleClear}
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                aria-label="Clear search"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 ui-focus"
+                aria-label={clearLabel}
               >
-                <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
-                </svg>
+                <XIcon className="h-4 w-4" />
               </button>
             )}
           </div>

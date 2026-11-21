@@ -91,11 +91,11 @@ export default function CompanySupervisorDetailPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         backTo={() => navigate('/company-supervisors')}
         title={`${supervisor.firstName} ${supervisor.lastName}`}
-        subtitle={`${supervisor.email} · ${supervisor.organizationName}`}
+        subtitle={`${supervisor.email} · ${supervisor.organizationName} · supervisor profile and placement association`}
         actions={
           <>
             {supervisor.isActive ? <StatusBadge status="ACTIVE" /> : <StatusBadge status="INACTIVE" />}
@@ -120,7 +120,7 @@ export default function CompanySupervisorDetailPage() {
       />
 
       <Card>
-        <CardHeader title="Profile" />
+        <CardHeader title="Profile" subtitle="Account, organization and primary contact details." />
         <CardBody>
           <dl className="grid gap-3 sm:grid-cols-2">
             {[
@@ -153,11 +153,27 @@ export default function CompanySupervisorDetailPage() {
         }
       >
         <div className="space-y-3">
-          <Select label="Organization" required value={form.organizationId || ''} onChange={(e) => setForm((f) => ({ ...f, organizationId: e.target.value }))}>
+          <Select
+            label="Organization"
+            required
+            value={form.organizationId || ''}
+            onChange={(e) => setForm((f) => ({ ...f, organizationId: e.target.value }))}
+            hint="Select the host organization this supervisor represents."
+          >
             {orgOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </Select>
-          <Input label="Job title" value={form.jobTitle || ''} onChange={(e) => setForm((f) => ({ ...f, jobTitle: e.target.value }))} />
-          <Checkbox label="Primary contact" checked={form.isPrimary} onChange={(e) => setForm((f) => ({ ...f, isPrimary: e.target.checked }))} />
+          <Input
+            label="Job title"
+            value={form.jobTitle || ''}
+            onChange={(e) => setForm((f) => ({ ...f, jobTitle: e.target.value }))}
+            placeholder="e.g. HR Manager"
+          />
+          <Checkbox
+            label="Primary contact"
+            checked={form.isPrimary}
+            onChange={(e) => setForm((f) => ({ ...f, isPrimary: e.target.checked }))}
+            hint="Mark this supervisor as the main contact for the organization."
+          />
         </div>
       </Modal>
 

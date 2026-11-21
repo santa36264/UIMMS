@@ -106,9 +106,12 @@ export default function PlacementRequestFormModal({ open, onClose, existing, onS
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {loadingOptions && <p className="text-xs text-slate-400">Loading reference data…</p>}
-        {notice && <p className="text-xs text-amber-600">{notice}</p>}
-        {errors.form && <p className="text-xs font-medium text-red-600">{errors.form}</p>}
+        <p className="text-sm text-slate-600">
+          Choose the organization and academic year for your request. Your department is set automatically from your profile.
+        </p>
+        {loadingOptions && <p role="status" className="text-xs text-slate-400">Loading reference data…</p>}
+        {notice && <p role="status" className="text-xs text-amber-600">{notice}</p>}
+        {errors.form && <p role="alert" className="text-xs font-medium text-red-600">{errors.form}</p>}
 
         <Select
           label="Organization"

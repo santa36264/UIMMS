@@ -279,6 +279,100 @@ async function main() {
   });
   console.log(`    STUDENT      → ${student.email}`);
 
+  // ════════════════════════════════════════════════════════════════════════════
+  // INTERNSHIP CONFIGURATION  (global — applies to all departments/years)
+  // ════════════════════════════════════════════════════════════════════════════
+  console.log('\n  Seeding internship configuration...');
+
+  const internshipConfig = await prisma.internshipConfiguration.upsert({
+    where: { id: '00000000-0000-0000-0000-000000000010' },
+    update: {},
+    create: {
+      id: '00000000-0000-0000-0000-000000000010',
+      name: 'Default 2025/2026 Configuration',
+      // No departmentId / academicYearId → global fallback for all
+      requiredReportTypes: 'DAILY,WEEKLY',
+      reportingFrequency: 'WEEKLY',
+      requiredDocuments: JSON.stringify(['ACCEPTANCE_LETTER', 'INTERNSHIP_LETTER']),
+      clearanceRequirements: JSON.stringify(['LOGBOOK', 'FINAL_REPORT']),
+      isActive: true,
+      effectiveFrom: new Date('2025-09-01'),
+      effectiveTo: null, // no expiry — always active
+    },
+  });
+  console.log(`    InternshipConfiguration: ${internshipConfig.name}`);
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // STUDENT PROFILE LOOKUP  (needed for placement foreign keys)
+  // ════════════════════════════════════════════════════════════════════════════
+  const studentProfile = await prisma.studentProfile.findUnique({
+    where: { userId: student.id },
+    select: { id: true },
+  });
+  const companySupervisorProfile = await prisma.companySupervisorProfile.findUnique({
+    where: { userId: companySupervisor.id },
+    select: { id: true },
+  });
+  const academicSupervisorProfile = await prisma.academicSupervisorProfile.findUnique({
+    where: { userId: academicSupervisor.id },
+    select: { id: true },
+  });
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // ACTIVE PLACEMENT  (student → Sample Tech Company)
+  // ════════════════════════════════════════════════════════════════════════════
+  console.log('\n  Seeding placement...');
+
+  const existingPlacement = await prisma.placement.findFirst({
+    where: { studentId: studentProfile.id, status: 'ACTIVE' },
+    select: { id: true },
+  });
+
+  let placement;
+  if (existingPlacement) {
+    placement = existingPlacement;
+    console.log(`    Placement already exists: ${placement.id}`);
+  } else {
+    placement = await prisma.placement.create({
+      data: {
+        studentId:          studentProfile.id,
+        organizationId:     organization.id,
+        academicYearId:     academicYear.id,
+        semesterId:         fallSemester.id,
+        departmentId:       seDept.id,
+        companySupervisorId: companySupervisorProfile.id,
+        startDate:          new Date('2026-09-15'),
+        expectedEndDate:    new Date('2027-01-15'),
+        status:             'ACTIVE',
+        placementSource:    'STUDENT_FOUND',
+        approvedAt:         new Date('2026-09-10'),
+      },
+    });
+    console.log(`    Placement created: ${placement.id} (ACTIVE)`);
+  }
+
+  // ── Supervisor assignment (academic supervisor → placement) ─────────────────
+  const existingAssignment = await prisma.supervisorAssignment.findFirst({
+    where: { placementId: placement.id, academicSupervisorId: academicSupervisorProfile.id },
+    select: { id: true },
+  });
+  if (!existingAssignment) {
+    await prisma.supervisorAssignment.create({
+      data: {
+        placementId:          placement.id,
+        academicSupervisorId: academicSupervisorProfile.id,
+        status:               'APPROVED',
+        assignedByUserId:     coordinator.id,
+        approvedByUserId:     hod.id,
+        approvedAt:           new Date('2025-09-12'),
+        notes:                'Auto-assigned during seed',
+      },
+    });
+    console.log(`    SupervisorAssignment created (APPROVED)`);
+  } else {
+    console.log(`    SupervisorAssignment already exists`);
+  }
+
   // ── Summary ─────────────────────────────────────────────────────────────────
   console.log('\n  ┌──────────────────────────────────────────────────┬─────────────────┐');
   console.log('  │ Email                                            │ Password        │');

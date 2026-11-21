@@ -90,7 +90,7 @@ export function NavItemsForRoles(roles) {
   groups.push({
     label: 'Overview',
     items: [
-      { to: '/', label: 'Dashboard', icon: Icons.dashboard, exact: true },
+      { to: '/dashboard', label: 'Dashboard', icon: Icons.dashboard, exact: true },
     ],
   });
 
@@ -186,9 +186,6 @@ export function NavItemsForRoles(roles) {
     governanceItems.push({ to: '/internship-configurations', label: 'Internship Config', icon: Icons.clip });
     governanceItems.push({ to: '/branding-config', label: 'University Branding', icon: Icons.file });
     governanceItems.push({ to: '/imports', label: 'Bulk Import', icon: Icons.users });
-  }
-  if (has('HOD') && !has('COORDINATOR')) {
-    governanceItems.push({ to: '/students', label: 'Bulk Import', icon: Icons.users });
   }
   if (governanceItems.length) groups.push({ label: 'Governance', items: governanceItems });
 

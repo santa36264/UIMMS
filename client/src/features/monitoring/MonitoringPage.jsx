@@ -104,7 +104,15 @@ export default function MonitoringPage() {
   }, [data]);
 
   if (error) {
-    return <ErrorState message={error} onRetry={retry} />;
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Placement monitoring"
+          subtitle="Aggregated placement analytics and progress."
+        />
+        <Card><CardBody><ErrorState message={error} onRetry={retry} /></CardBody></Card>
+      </div>
+    );
   }
 
   const orgData = (data?.organizations || []).map((o) => ({ name: o.name, value: o.placementCount }));
@@ -119,10 +127,10 @@ export default function MonitoringPage() {
   }));
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         title="Placement monitoring"
-        subtitle="Aggregated placement analytics and progress."
+        subtitle={isCoordinator ? 'Aggregated placement analytics across all departments. Filter by department to focus the view.' : 'Aggregated placement analytics for your department.'}
         actions={
           isCoordinator ? (
             <Select

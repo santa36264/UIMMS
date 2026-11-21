@@ -31,6 +31,56 @@ export default {
           800: '#733f19',
           900: '#603418',
         },
+        // Semantic aliases. Kept separate from brand/gold so intent is explicit
+        // in components; the underlying brand and slate scales remain intact.
+        accent: {
+          DEFAULT: '#193c6b',
+          soft: '#eef4fb',
+          strong: '#0b1729',
+        },
+        success: {
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          500: '#10b981',
+          600: '#059669',
+          700: '#047857',
+        },
+        warning: {
+          50: '#fffbeb',
+          100: '#fef3c7',
+          500: '#f59e0b',
+          600: '#d97706',
+          700: '#b45309',
+        },
+        danger: {
+          50: '#fef2f2',
+          100: '#fee2e2',
+          500: '#ef4444',
+          600: '#dc2626',
+          700: '#b91c1c',
+        },
+        info: {
+          50: '#eff6ff',
+          100: '#dbeafe',
+          500: '#3b82f6',
+          600: '#2563eb',
+          700: '#1d4ed8',
+        },
+        // Chart-only palette. Mirrors CHART_COLORS in src/constants.js; charts
+        // import the JS constants so no raw hex is scattered in chart files.
+        chart: {
+          brand: '#2a5fa6',
+          sky: '#82abd9',
+          gold: '#d18d1c',
+          amber: '#eec75c',
+          teal: '#0f766e',
+          emerald: '#047857',
+          violet: '#7c3aed',
+          rose: '#be123c',
+          cyan: '#0e7490',
+          slate: '#64748b',
+          grid: '#e2e8f0',
+        },
       },
       fontFamily: {
         sans: [
@@ -59,10 +109,15 @@ export default {
           '0%': { opacity: '0', transform: 'scale(0.94)' },
           '100%': { opacity: '1', transform: 'scale(1)' },
         },
+        shimmer: {
+          '0%': { backgroundPosition: '200% 0' },
+          '100%': { backgroundPosition: '-200% 0' },
+        },
       },
       animation: {
         'fade-rise': 'fade-rise 0.35s ease-out both',
         'seal-in': 'seal-in 0.45s ease-out both',
+        shimmer: 'shimmer 1.6s linear infinite',
       },
     },
   },

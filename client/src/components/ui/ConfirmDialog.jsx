@@ -1,3 +1,4 @@
+import { useId, useRef } from 'react';
 import Modal from './Modal';
 import Button from './Button';
 
@@ -11,29 +12,44 @@ export default function ConfirmDialog({
   cancelLabel = 'Cancel',
   tone = 'danger',
   loading = false,
+  busy,
+  footer,
 }) {
+  const generatedId = useId();
+  const messageId = `confirm-message-${generatedId}`;
+  const cancelRef = useRef(null);
+  const isBusy = Boolean(loading || busy);
+
+  const defaultFooter = (
+    <div className="flex flex-wrap justify-end gap-2" data-no-print>
+      <Button ref={cancelRef} variant="secondary" onClick={onClose} disabled={isBusy}>
+        {cancelLabel}
+      </Button>
+      <Button
+        variant={tone === 'danger' ? 'danger' : 'primary'}
+        onClick={onConfirm}
+        loading={isBusy}
+      >
+        {confirmLabel}
+      </Button>
+    </div>
+  );
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={title}
       size="sm"
-      footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={loading}>
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={tone === 'danger' ? 'danger' : 'primary'}
-            onClick={onConfirm}
-            loading={loading}
-          >
-            {confirmLabel}
-          </Button>
-        </div>
-      }
+      describedBy={message ? messageId : undefined}
+      initialFocusRef={cancelRef}
+      footer={footer ?? defaultFooter}
     >
-      <p className="text-sm text-slate-600">{message}</p>
+      {message && (
+        <p id={messageId} className="text-sm leading-relaxed text-slate-600">
+          {message}
+        </p>
+      )}
     </Modal>
   );
 }

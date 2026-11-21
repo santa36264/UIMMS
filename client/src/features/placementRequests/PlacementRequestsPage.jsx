@@ -4,7 +4,7 @@ import { listPlacementRequests } from './api';
 import PlacementRequestFormModal from './PlacementRequestFormModal';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
@@ -29,13 +29,13 @@ export default function PlacementRequestsPage() {
   );
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title={isStudent ? 'My placement requests' : 'Placement requests'}
         subtitle={
           isStudent
-            ? 'Request a placement with an organization you found.'
-            : 'Review and decide on student placement requests.'
+            ? 'Request a placement with an organization you found. Drafts can be edited until you submit them.'
+            : 'Review student-submitted requests, then approve or reject them. Approved requests can be converted into placements.'
         }
         actions={
           isStudent && (
@@ -44,9 +44,10 @@ export default function PlacementRequestsPage() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <Select
-          className="w-44"
+          aria-label="Filter by request status"
+          className="w-full sm:w-52"
           value={params.status || ''}
           onChange={(e) => setFilter({ status: e.target.value || undefined })}
         >
@@ -64,6 +65,14 @@ export default function PlacementRequestsPage() {
       )}
 
       <Card>
+        <CardHeader
+          title="Requests"
+          subtitle={
+            loading
+              ? 'Loading requests…'
+              : `${meta.total ?? data.length} request${(meta.total ?? data.length) === 1 ? '' : 's'} found`
+          }
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={6} />
@@ -76,23 +85,33 @@ export default function PlacementRequestsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Placement requests matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    {isManager && <th className="px-2 py-2 font-medium">Student</th>}
-                    {isManager && <th className="px-2 py-2 font-medium">Student ID</th>}
-                    {isManager && <th className="px-2 py-2 font-medium">Department</th>}
-                    <th className="px-2 py-2 font-medium">Organization</th>
-                    <th className="px-2 py-2 font-medium">Status</th>
-                    <th className="px-2 py-2 font-medium">{isManager ? 'Submitted' : 'Created'}</th>
-                    <th className="px-2 py-2 font-medium" />
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    {isManager && <th scope="col" className="px-2 py-2 font-medium">Student</th>}
+                    {isManager && <th scope="col" className="px-2 py-2 font-medium">Student ID</th>}
+                    {isManager && <th scope="col" className="px-2 py-2 font-medium">Department</th>}
+                    <th scope="col" className="px-2 py-2 font-medium">Organization</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                    <th scope="col" className="px-2 py-2 font-medium">{isManager ? 'Submitted' : 'Created'}</th>
+                    <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {data.map((r) => (
                     <tr
                       key={r.id}
-                      className="cursor-pointer hover:bg-slate-50"
+                      tabIndex={0}
+                      className="cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
                       onClick={() => navigate(`/placement-requests/${r.id}`)}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(`/placement-requests/${r.id}`);
+                        }
+                      }}
+                      aria-label={`View placement request for ${r.organization?.name || 'organization'}`}
                     >
                       {isManager && (
                         <td className="px-2 py-2.5">

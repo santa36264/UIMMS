@@ -80,14 +80,14 @@ export default function ClearancePage() {
   const allCleared = data?.allCleared ?? false;
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Clearance"
-        subtitle="Internship completion clearance workflow."
+        subtitle="Company, department and university sign-offs required to clear the internship for completion. Only authorized reviewers can grant or reject each type."
       />
 
       {allCleared && (
-        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
           ✓ All clearances have been granted. The internship is cleared for completion.
         </div>
       )}
@@ -149,6 +149,7 @@ export default function ClearancePage() {
             value={rejectReason}
             onChange={e => setRejectReason(e.target.value)}
             placeholder="Explain why clearance cannot be granted…"
+            hint="The student will see this reason when reviewing clearance status."
           />
         </Modal>
       )}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { listOpportunities, createOpportunity, updateOpportunity } from './api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -20,10 +20,10 @@ const CAN_MANAGE = ['COORDINATOR', 'HOD', 'COMPANY_SUPERVISOR'];
 
 const STATUS_OPTIONS = ['OPEN', 'CLOSED', 'CANCELLED'];
 
-const STATUS_COLORS = {
-  OPEN: 'bg-green-100 text-green-700',
-  CLOSED: 'bg-slate-100 text-slate-600',
-  CANCELLED: 'bg-red-100 text-red-600',
+const STATUS_TONES = {
+  OPEN: 'green',
+  CLOSED: 'slate',
+  CANCELLED: 'red',
 };
 
 const EMPTY_FORM = {
@@ -116,41 +116,71 @@ export default function OpportunitiesPage() {
   const FormBody = () => (
     <div className="space-y-3">
       {formError && (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>
       )}
-      <Input label="Title" required value={form.title} onChange={field('title')} placeholder="e.g. Software Development Internship" />
-      <Input label="Organization ID" value={form.organizationId} onChange={field('organizationId')} placeholder="UUID of the host organization" />
-      <Textarea label="Description" rows={3} value={form.description} onChange={field('description')} />
-      <div className="grid grid-cols-2 gap-3">
+      <Input
+        label="Title"
+        required
+        value={form.title}
+        onChange={field('title')}
+        placeholder="e.g. Software Development Internship"
+        error={!form.title.trim() && formError === 'Title is required.' ? 'Title is required.' : undefined}
+      />
+      <Input
+        label="Organization ID"
+        value={form.organizationId}
+        onChange={field('organizationId')}
+        placeholder="UUID of the host organization"
+        hint="Optional. Associate this opportunity with an existing organization."
+      />
+      <Textarea
+        label="Description"
+        rows={3}
+        value={form.description}
+        onChange={field('description')}
+        placeholder="Summarize the role, expectations and eligibility."
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Available slots" type="number" min={1} value={form.availableSlots} onChange={field('availableSlots')} />
         <Select label="Status" value={form.status} onChange={field('status')}>
           {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
         </Select>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Start date" type="date" value={form.startDate} onChange={field('startDate')} />
         <Input label="End date" type="date" value={form.endDate} onChange={field('endDate')} />
       </div>
-      <Input label="Application deadline" type="date" value={form.applicationDeadline} onChange={field('applicationDeadline')} />
+      <Input
+        label="Application deadline"
+        type="date"
+        value={form.applicationDeadline}
+        onChange={field('applicationDeadline')}
+        hint="Optional. Leave blank if applications remain open."
+      />
     </div>
   );
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Opportunities"
-        subtitle="Published internship opportunities from organisations."
+        subtitle="Published internship opportunities from organizations. Use the filters to narrow by title or status."
         actions={canManage ? <Button onClick={openCreate}>Add opportunity</Button> : null}
       />
 
-      <div className="mb-4 flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <SearchBar
           value={params.search || ''}
           onChange={(v) => setFilter({ search: v || undefined, page: 1 })}
           placeholder="Search by title…"
-          className="w-56"
+          className="w-full sm:w-64"
         />
-        <Select className="w-36" value={params.status || ''} onChange={(e) => setFilter({ status: e.target.value || undefined, page: 1 })}>
+        <Select
+          aria-label="Filter by opportunity status"
+          className="w-full sm:w-48"
+          value={params.status || ''}
+          onChange={(e) => setFilter({ status: e.target.value || undefined, page: 1 })}
+        >
           <option value="">All statuses</option>
           {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
         </Select>
@@ -163,6 +193,10 @@ export default function OpportunitiesPage() {
       )}
 
       <Card>
+        <CardHeader
+          title="Opportunity listings"
+          subtitle={loading ? 'Loading opportunities…' : `${meta.total ?? data.length} ${(meta.total ?? data.length) === 1 ? 'opportunity' : 'opportunities'} found`}
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={5} />
@@ -175,14 +209,15 @@ export default function OpportunitiesPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Opportunities matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Title</th>
-                    <th className="px-2 py-2 font-medium">Organisation</th>
-                    <th className="px-2 py-2 font-medium">Slots</th>
-                    <th className="px-2 py-2 font-medium">Deadline</th>
-                    <th className="px-2 py-2 font-medium">Status</th>
-                    {canManage && <th className="px-2 py-2 font-medium" />}
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2 font-medium">Title</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Organization</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Slots</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Deadline</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                    {canManage && <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -193,9 +228,7 @@ export default function OpportunitiesPage() {
                       <td className="px-2 py-2.5 text-slate-600">{opp.availableSlots ?? '—'}</td>
                       <td className="px-2 py-2.5 text-slate-600">{opp.applicationDeadline ? formatDate(opp.applicationDeadline) : '—'}</td>
                       <td className="px-2 py-2.5">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[opp.status] || 'bg-slate-100 text-slate-600'}`}>
-                          {opp.status}
-                        </span>
+                        <Badge tone={STATUS_TONES[opp.status] || 'slate'} size="sm">{opp.status}</Badge>
                       </td>
                       {canManage && (
                         <td className="px-2 py-2.5 text-right">

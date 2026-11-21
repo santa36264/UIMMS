@@ -9,6 +9,7 @@ import Button from '../../components/ui/Button';
 import { Select } from '../../components/ui/Form';
 import SearchablePicker from '../../components/ui/SearchablePicker';
 import { getErrorMessage } from '../../services/api';
+import { humanizeStatus } from '../../constants';
 
 /**
  * Create a DRAFT evaluation as a COMPANY or ACADEMIC supervisor.
@@ -35,7 +36,7 @@ export default function CreateEvaluationModal({ open, onClose, onCreated }) {
 
   // Server-scoped placement picker. COMPANY → own placements with status
   // ACTIVE; ACADEMIC → placements of assigned students with status ACTIVE
-  // (listPlacements is AS-scoped and now narrows by status server-side).
+  // (listPlacements is AS-scoped and narrows by status server-side).
   const placementFetcher =
     evaluationType === 'COMPANY'
       ? (p) => listOwnPlacements(p)
@@ -70,30 +71,47 @@ export default function CreateEvaluationModal({ open, onClose, onCreated }) {
     <Modal
       open={open}
       onClose={onClose}
-      title={`New ${evaluationType} evaluation`}
-      size="sm"
+      title={`New ${humanizeStatus(evaluationType).toLowerCase()} evaluation`}
+      size="md"
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={create} loading={busy}>Create draft</Button>
+          <Button variant="brand" onClick={create} loading={busy}>Create draft</Button>
         </div>
       }
     >
-      {err && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
-      <div className="space-y-3">
-        <SearchablePicker
-          label="Placement (active)"
-          name="eval-placement"
-          value={form.placementId || ''}
-          onChange={(id) => setForm((f) => ({ ...f, placementId: id }))}
-          fetcher={placementFetcher}
-          baseParams={{ status: 'ACTIVE' }}
-          getLabel={placementLabel}
-          placeholder="Search student or organization…"
-        />
-        <Select label="Evaluation template" required value={form.evaluationTemplateId || ''} onChange={(e) => setForm((f) => ({ ...f, evaluationTemplateId: e.target.value }))}>
+      {err && (
+        <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+          {err}
+        </p>
+      )}
+      <div className="space-y-4">
+        <div>
+          <SearchablePicker
+            label="Placement — required"
+            name="eval-placement"
+            value={form.placementId || ''}
+            onChange={(id) => setForm((f) => ({ ...f, placementId: id }))}
+            fetcher={placementFetcher}
+            baseParams={{ status: 'ACTIVE' }}
+            getLabel={placementLabel}
+            placeholder="Search student or organization…"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Only active placements you are allowed to evaluate are shown.
+          </p>
+        </div>
+        <Select
+          label="Evaluation template"
+          required
+          value={form.evaluationTemplateId || ''}
+          onChange={(e) => setForm((f) => ({ ...f, evaluationTemplateId: e.target.value }))}
+          hint="A draft is created first; scores are entered on the next screen."
+        >
           <option value="">Select template</option>
-          {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.totalPoints} pts)</option>)}
+          {templates.map((t) => (
+            <option key={t.id} value={t.id}>{t.name} ({t.totalPoints} pts)</option>
+          ))}
         </Select>
       </div>
     </Modal>

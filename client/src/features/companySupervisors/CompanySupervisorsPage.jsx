@@ -10,7 +10,7 @@ import {
 import { listOrganizations } from '../organizations/api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -65,7 +65,10 @@ function CompanySupervisorHome({ onNavigate }) {
 
   return (
     <div>
-      <PageHeader title="My dashboard" subtitle="Your company profile and supervised students." />
+      <PageHeader
+        title="My dashboard"
+        subtitle="Your company profile, supervised students and associated placements."
+      />
 
       <Card className="mb-4">
         <CardBody className="flex flex-wrap items-center gap-4">
@@ -87,6 +90,7 @@ function CompanySupervisorHome({ onNavigate }) {
         ]}
         active={tab}
         onChange={setTab}
+        ariaLabel="Company supervisor sections"
       />
 
       {tab === 'students' && <StudentsTab onNavigate={onNavigate} />}
@@ -96,12 +100,21 @@ function CompanySupervisorHome({ onNavigate }) {
 }
 
 function StudentsTab({ onNavigate }) {
-  const { data, meta, loading, error, setPage } = usePagedList(() => listOwnStudents({ limit: 10 }), {
+  const { data, meta, loading, error, setPage, refresh } = usePagedList(() => listOwnStudents({ limit: 10 }), {
     defaultParams: { limit: 10 },
   });
 
   return (
     <Card>
+      <CardHeader
+        title="Students you supervise"
+        subtitle={loading ? 'Loading students…' : `${meta.total ?? data.length} student${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+      />
+      {error && (
+        <div className="px-5 pt-4">
+          <ErrorState message={getErrorMessage(error)} onRetry={refresh} />
+        </div>
+      )}
       <CardBody>
         {loading ? (
           <SkeletonRow rows={6} />
@@ -110,13 +123,14 @@ function StudentsTab({ onNavigate }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
+              <caption className="sr-only">Students you supervise</caption>
               <thead>
-                <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                  <th className="px-2 py-2 font-medium">Student</th>
-                  <th className="px-2 py-2 font-medium">Student ID</th>
-                  <th className="px-2 py-2 font-medium">Program</th>
-                  <th className="px-2 py-2 font-medium">Department</th>
-                  <th className="px-2 py-2 font-medium" />
+                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-2 py-2 font-medium">Student</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Student ID</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Program</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Department</th>
+                  <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -144,12 +158,21 @@ function StudentsTab({ onNavigate }) {
 }
 
 function OwnPlacementsTab({ onNavigate }) {
-  const { data, meta, loading, error, setPage } = usePagedList(() => listOwnPlacements({ limit: 10 }), {
+  const { data, meta, loading, error, setPage, refresh } = usePagedList(() => listOwnPlacements({ limit: 10 }), {
     defaultParams: { limit: 10 },
   });
 
   return (
     <Card>
+      <CardHeader
+        title="Your placements"
+        subtitle={loading ? 'Loading placements…' : `${meta.total ?? data.length} placement${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+      />
+      {error && (
+        <div className="px-5 pt-4">
+          <ErrorState message={getErrorMessage(error)} onRetry={refresh} />
+        </div>
+      )}
       <CardBody>
         {loading ? (
           <SkeletonRow rows={6} />
@@ -158,18 +181,32 @@ function OwnPlacementsTab({ onNavigate }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
+              <caption className="sr-only">Placements associated with your company profile</caption>
               <thead>
-                <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                  <th className="px-2 py-2 font-medium">Student</th>
-                  <th className="px-2 py-2 font-medium">Organization</th>
-                  <th className="px-2 py-2 font-medium">Start</th>
-                  <th className="px-2 py-2 font-medium">Status</th>
-                  <th className="px-2 py-2 font-medium" />
+                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-2 py-2 font-medium">Student</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Organization</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Start</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                  <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {data.map((p) => (
-                  <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onNavigate(`/placements/${p.id}`)}>
+                  <tr
+                    key={p.id}
+                    tabIndex={0}
+                    className="cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+                    onClick={() => onNavigate(`/placements/${p.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onNavigate(`/placements/${p.id}`);
+                      }
+                    }}
+                    aria-label={`View placement for ${p.student.user.firstName} ${p.student.user.lastName}`}
+                  >
                     <td className="px-2 py-2.5 font-medium text-slate-800">
                       {p.student.user.firstName} {p.student.user.lastName}
                     </td>
@@ -249,6 +286,10 @@ function ManagerCompanies({ onNavigate }) {
       )}
 
       <Card>
+        <CardHeader
+          title="Supervisor directory"
+          subtitle={loading ? 'Loading supervisors…' : `${meta.total ?? data.length} supervisor${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={6} />
@@ -257,19 +298,33 @@ function ManagerCompanies({ onNavigate }) {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Company supervisors matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Name</th>
-                    <th className="px-2 py-2 font-medium">Email</th>
-                    <th className="px-2 py-2 font-medium">Organization</th>
-                    <th className="px-2 py-2 font-medium">Job title</th>
-                    <th className="px-2 py-2 font-medium">Active</th>
-                    <th className="px-2 py-2 font-medium" />
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2 font-medium">Name</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Email</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Organization</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Job title</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Active</th>
+                    <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {data.map((s) => (
-                    <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onNavigate(`/company-supervisors/${s.id}`)}>
+                    <tr
+                      key={s.id}
+                      tabIndex={0}
+                      className="cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+                      onClick={() => onNavigate(`/company-supervisors/${s.id}`)}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onNavigate(`/company-supervisors/${s.id}`);
+                        }
+                      }}
+                      aria-label={`View supervisor ${s.firstName} ${s.lastName}`}
+                    >
                       <td className="px-2 py-2.5 font-medium text-slate-800">{s.firstName} {s.lastName}{s.isPrimary && <span className="ml-1 text-[10px] font-semibold uppercase text-indigo-600">Primary</span>}</td>
                       <td className="px-2 py-2.5 text-slate-600">{s.email}</td>
                       <td className="px-2 py-2.5 text-slate-600">{s.organizationName}</td>

@@ -99,17 +99,17 @@ export default function SupervisorAssignmentDetailPage() {
   const awaitingOtherParty = (isCoordinator || isHod) && isProposer && assignment.status === 'PROPOSED';
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         backTo={() => navigate('/supervisor-assignments')}
         title="Supervisor assignment"
-        subtitle={`${assignment.placement.student.user.firstName} ${assignment.placement.student.user.lastName} · ${assignment.placement.organization.name}`}
+        subtitle={`${assignment.placement.student.user.firstName} ${assignment.placement.student.user.lastName} · ${assignment.placement.organization.name} · review the proposal and available actions`}
         actions={<StatusBadge status={assignment.status} />}
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Details" />
+          <CardHeader title="Assignment details" subtitle="Placement context and approval record." />
           <CardBody>
             <dl className="grid gap-3 sm:grid-cols-2">
               {[
@@ -132,16 +132,16 @@ export default function SupervisorAssignmentDetailPage() {
               ))}
             </dl>
             {assignment.notes && (
-              <div className="mt-4">
-                <dt className="text-xs font-medium text-slate-500">Notes</dt>
-                <dd className="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">{assignment.notes}</dd>
+              <div className="mt-4 sm:col-span-2">
+                <p className="text-xs font-medium text-slate-500">Notes</p>
+                <p className="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">{assignment.notes}</p>
               </div>
             )}
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader title="Actions" />
+          <CardHeader title="Actions" subtitle="Only the counterparty can review a proposed assignment." />
           <CardBody>
             {canReview && (
               <div className="space-y-2">
@@ -192,7 +192,14 @@ export default function SupervisorAssignmentDetailPage() {
             </div>
           }
         >
-          <Textarea label="Reason (required)" required rows={3} value={form.reason || ''} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
+          <Textarea
+            label="Reason (required)"
+            required
+            rows={3}
+            value={form.reason || ''}
+            onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))}
+            hint="Explain why the proposed supervisor is not suitable."
+          />
         </Modal>
       )}
 
@@ -218,7 +225,13 @@ export default function SupervisorAssignmentDetailPage() {
                 </option>
               ))}
             </Select>
-            <Textarea label="Reason (optional)" rows={2} value={form.reason || ''} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
+            <Textarea
+              label="Reason (optional)"
+              rows={2}
+              value={form.reason || ''}
+              onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))}
+              placeholder="Explain the proposed change."
+            />
           </div>
         </Modal>
       )}

@@ -32,6 +32,8 @@ export default function BrandSeal({ size = 'md', className = '' }) {
 
   return (
     <div
+      role="img"
+      aria-label={`${BRAND.universityName} seal`}
       className={`shrink-0 rounded-full bg-white shadow-lift ring-1 ring-black/5 ${SIZES[size]} ${className}`}
     >
       {failed ? (

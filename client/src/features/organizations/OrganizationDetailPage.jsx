@@ -17,6 +17,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { CenterSpinner } from '../../components/ui/Spinner';
 import { ErrorState } from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
+import Badge from '../../components/ui/Badge';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
@@ -109,11 +110,11 @@ export default function OrganizationDetailPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         backTo={() => navigate('/organizations')}
         title={org.name}
-        subtitle={`${org.organizationType || 'Organization'} · ${org.city || 'No city'}${org.email ? ` · ${org.email}` : ''}`}
+        subtitle={`${org.organizationType || 'Organization'} · ${org.city || 'No city'}${org.email ? ` · ${org.email}` : ''} · review details and contacts below`}
         actions={
           <>
             {org.isActive ? <StatusBadge status="ACTIVE" /> : <StatusBadge status="INACTIVE" />}
@@ -133,7 +134,7 @@ export default function OrganizationDetailPage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Details" />
+          <CardHeader title="Organization details" subtitle="Registered information and contact channels." />
           <CardBody>
             <dl className="grid gap-3 sm:grid-cols-2">
               {[
@@ -155,9 +156,9 @@ export default function OrganizationDetailPage() {
               ))}
             </dl>
             {org.description && (
-              <div className="mt-4">
-                <dt className="text-xs font-medium text-slate-500">Description</dt>
-                <dd className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{org.description}</dd>
+              <div className="mt-4 sm:col-span-2">
+                <p className="text-xs font-medium text-slate-500">Description</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{org.description}</p>
               </div>
             )}
           </CardBody>
@@ -166,6 +167,7 @@ export default function OrganizationDetailPage() {
         <Card>
           <CardHeader
             title="Contacts"
+            subtitle={loading ? 'Loading contacts…' : `${contacts.length} contact${contacts.length === 1 ? '' : 's'} on file`}
             action={canManage ? (
               <Button size="sm" onClick={() => { setEditingContact(null); setContactForm({}); setContactModal(true); }}>
                 Add
@@ -178,7 +180,7 @@ export default function OrganizationDetailPage() {
               <div key={c.id} className="rounded-md border border-slate-100 px-3 py-2">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-slate-800">{c.name}</span>
-                  {c.isPrimary && <span className="text-[10px] font-semibold uppercase text-indigo-600">Primary</span>}
+                  {c.isPrimary && <Badge tone="blue" size="sm">Primary</Badge>}
                 </div>
                 {c.jobTitle && <p className="text-xs text-slate-500">{c.jobTitle}</p>}
                 {(c.email || c.phone) && <p className="text-xs text-slate-500">{c.email}{c.phone ? ` · ${c.phone}` : ''}</p>}

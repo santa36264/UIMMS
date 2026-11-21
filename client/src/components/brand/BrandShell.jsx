@@ -15,7 +15,7 @@ export default function BrandShell({ children, wide = false, showSignInLink = tr
   return (
     <div className="min-h-screen bg-brand-950 lg:grid lg:grid-cols-[1fr_1.1fr]">
       {/* Brand panel */}
-      <div className="relative overflow-hidden bg-brand-900 px-6 py-8 text-white sm:px-10 lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-12">
+      <aside aria-label="About UIMMS" className="relative overflow-hidden bg-brand-900 px-6 py-8 text-white sm:px-10 lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-12">
         {/* Decorative seal watermark + gold rule */}
         <div
           className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/[0.04]"
@@ -73,10 +73,10 @@ export default function BrandShell({ children, wide = false, showSignInLink = tr
         <p className="relative mt-8 hidden text-xs text-brand-300/80 lg:block">
           {brandOrgLine}
         </p>
-      </div>
+      </aside>
 
       {/* Content column */}
-      <div className="flex items-center justify-center bg-slate-50 px-4 py-10 sm:px-8 lg:px-12">
+      <main className="flex items-center justify-center bg-slate-50 px-4 py-10 sm:px-8 lg:px-12">
         <div
           className={`w-full animate-fade-rise ${wide ? 'max-w-xl' : 'max-w-md'}`}
         >
@@ -90,14 +90,14 @@ export default function BrandShell({ children, wide = false, showSignInLink = tr
             <p className="mt-2 text-center text-xs">
               <Link
                 to="/login"
-                className="font-medium text-brand-600 hover:text-brand-700 hover:underline"
+                className="rounded font-medium text-brand-700 hover:text-brand-800 hover:underline ui-focus"
               >
                 Back to sign in
               </Link>
             </p>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

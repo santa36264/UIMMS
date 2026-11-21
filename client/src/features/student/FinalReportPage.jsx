@@ -7,9 +7,9 @@ import PageHeader from '../../components/ui/PageHeader';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
-import { Textarea } from '../../components/ui/Form';
+import { Select, Textarea } from '../../components/ui/Form';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import { EmptyState } from '../../components/ui/EmptyState';
+import { EmptyState, ErrorState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import { formatDateTime, formatBytes } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -21,7 +21,7 @@ import { toastSuccess, toastError } from '../../components/ui/Toast';
  * per placement is allowed — the backend enforces the @unique invariant.
  */
 export default function FinalReportPage() {
-  const { placement, loading, error } = useStudentPlacement();
+  const { placement, loading, error, refresh } = useStudentPlacement();
 
   const [report, setReport] = useState(null);
   const [reportState, setReportState] = useState('loading'); // loading | none | found
@@ -30,6 +30,7 @@ export default function FinalReportPage() {
   const [comments, setComments] = useState('');
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
+  const uploadInputRef = useRef(null);
 
   // Track whether there is unsaved draft work so we can warn before navigation.
   const isDirty = selectedDoc !== '' || comments.trim() !== '';
@@ -103,10 +104,17 @@ export default function FinalReportPage() {
     }
   };
 
+  const header = (
+    <PageHeader
+      title="Final report"
+      subtitle="Submit the final report for your own placement."
+    />
+  );
+
   if (loading || reportState === 'loading') {
     return (
       <div>
-        <PageHeader title="Final report" subtitle="Submit the final report for your placement." />
+        {header}
         <Card><CardBody><SkeletonRow rows={6} /></CardBody></Card>
       </div>
     );
@@ -115,8 +123,12 @@ export default function FinalReportPage() {
   if (error || !placement) {
     return (
       <div>
-        <PageHeader title="Final report" subtitle="Submit the final report for your placement." />
-        <EmptyState title="No placement yet" description="A final report can only be submitted for an active placement." />
+        {header}
+        {error ? (
+          <ErrorState message={error} onRetry={refresh} />
+        ) : (
+          <EmptyState title="No placement yet" description="A final report can only be submitted for an active placement." />
+        )}
       </div>
     );
   }
@@ -124,7 +136,7 @@ export default function FinalReportPage() {
   if (reportState === 'found' && report) {
     return (
       <div>
-        <PageHeader title="Final report" subtitle="Submit the final report for your placement." />
+        {header}
         <Card className="max-w-2xl">
           <CardHeader
             title="Submitted final report"
@@ -132,12 +144,18 @@ export default function FinalReportPage() {
             action={<StatusBadge status={report.status} />}
           />
           <CardBody className="space-y-4 text-sm">
-            <div className="flex items-center justify-between rounded-md border border-slate-100 px-3 py-2.5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-100 px-3 py-2.5">
+              <div className="min-w-0">
                 <p className="font-medium text-slate-800">{report.document?.fileName || 'Final report document'}</p>
-                <p className="text-xs text-slate-500">{report.document?.mimeType} · {formatBytes(report.document?.fileSize)}</p>
+                <p className="text-xs text-slate-500">
+                  {report.document?.mimeType || 'Document'} · {report.document?.fileSize ? formatBytes(report.document.fileSize) : '—'}
+                </p>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => downloadDocumentFile(report.document.id, report.document.fileName).catch((e) => toastError(getErrorMessage(e)))}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => downloadDocumentFile(report.document.id, report.document.fileName).catch((e) => toastError(getErrorMessage(e)))}
+              >
                 Download
               </Button>
             </div>
@@ -147,7 +165,7 @@ export default function FinalReportPage() {
                 <p className="text-slate-800">{report.comments}</p>
               </div>
             )}
-            {report.status === 'REVISION_REQUIRED' || report.status === 'REJECTED' ? (
+            {['REVISION_REQUIRED', 'REJECTED'].includes(report.status) ? (
               <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
                 A revision request is pending. Please ask your coordinator for the review comments.
               </p>
@@ -160,34 +178,44 @@ export default function FinalReportPage() {
 
   return (
     <div>
-      <PageHeader title="Final report" subtitle="Submit the final report for your placement." />
+      {header}
 
       <Card className="max-w-2xl">
-        <CardHeader title="Submit your final report" subtitle="Upload a FINAL_REPORT document, then submit for review." />
+        <CardHeader title="Submit your final report" subtitle="Upload a FINAL_REPORT document, then submit it for review." />
         <CardBody className="space-y-4">
-          {formError && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+          {formError && (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+              {formError}
+            </p>
+          )}
 
           {reportDocs.length === 0 ? (
             <div>
               <p className="mb-2 text-sm text-slate-600">No final-report document uploaded yet.</p>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx"
+                className="sr-only"
+                disabled={busy}
+                onChange={(e) => { const file = e.target.files?.[0]; if (file) doUpload(file); }}
+                aria-label="Upload final report document"
+              />
+              <Button
+                variant="secondary"
+                onClick={() => uploadInputRef.current?.click()}
+                disabled={busy}
+              >
                 Upload final report (PDF/DOC)
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  className="hidden"
-                  disabled={busy}
-                  onChange={(e) => { const file = e.target.files?.[0]; if (file) doUpload(file); }}
-                />
-              </label>
+              </Button>
             </div>
           ) : (
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Final report document</label>
-              <select
-                className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              <Select
+                label="Final report document"
                 value={selectedDoc}
                 onChange={(e) => setSelectedDoc(e.target.value)}
+                hint="Choose the document to submit for review."
               >
                 <option value="">Select a document</option>
                 {reportDocs.map((d) => (
@@ -195,17 +223,21 @@ export default function FinalReportPage() {
                     {d.fileName} — {d.status === 'VERIFIED' ? 'Verified' : 'Awaiting review'}
                   </option>
                 ))}
-              </select>
-              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Upload another
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  className="hidden"
-                  disabled={busy}
-                  onChange={(e) => { const file = e.target.files?.[0]; if (file) doUpload(file); }}
-                />
-              </label>
+              </Select>
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx"
+                className="sr-only"
+                disabled={busy}
+                onChange={(e) => { const file = e.target.files?.[0]; if (file) doUpload(file); }}
+                aria-label="Upload another final report document"
+              />
+              <div className="mt-2">
+                <Button variant="secondary" size="sm" onClick={() => uploadInputRef.current?.click()} disabled={busy}>
+                  Upload another
+                </Button>
+              </div>
             </div>
           )}
 
@@ -218,12 +250,13 @@ export default function FinalReportPage() {
           />
 
           <div className="flex justify-end">
-            <Button onClick={submit} loading={busy} disabled={reportDocs.length === 0}>Submit for review</Button>
+            <Button variant="brand" onClick={submit} loading={busy} disabled={reportDocs.length === 0}>
+              Submit for review
+            </Button>
           </div>
         </CardBody>
       </Card>
 
-      {/* Unsaved-changes guard */}
       {blocker.state === 'blocked' && (
         <ConfirmDialog
           open

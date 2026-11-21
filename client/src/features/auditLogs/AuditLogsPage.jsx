@@ -3,7 +3,7 @@ import { listAuditLogs, downloadAuditLogsCsv } from './api';
 import usePagedList from '../../hooks/usePagedList';
 import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/Button';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import SearchBar from '../../components/ui/SearchBar';
 import { Select, Input } from '../../components/ui/Form';
 import DataTable from '../../components/tables/DataTable';
@@ -145,10 +145,10 @@ export default function AuditLogsPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Audit logs"
-        subtitle="Read-only trail of system actions."
+        subtitle="Read-only trail of system actions. HOD views are limited to their department; use the filters to narrow results before exporting."
         actions={
           <Button variant="secondary" onClick={exportCsv} loading={exporting}>Export CSV</Button>
         }
@@ -157,7 +157,7 @@ export default function AuditLogsPage() {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Select
           label="Action"
-          className="w-56"
+          className="w-full sm:w-64"
           value={params.action || ''}
           onChange={(e) => setFilter({ action: e.target.value || undefined })}
         >
@@ -165,7 +165,7 @@ export default function AuditLogsPage() {
           {ACTION_OPTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
         </Select>
 
-        <div className="w-64">
+        <div className="w-full sm:w-64">
           <SearchBar
             label="Entity type"
             value={entityQuery}
@@ -181,7 +181,7 @@ export default function AuditLogsPage() {
 
         <Input
           label="Actor user ID"
-          className="w-56"
+          className="w-full sm:w-64"
           placeholder="Exact user id"
           value={params.userId || ''}
           onChange={(e) => setFilter({ userId: e.target.value || undefined })}
@@ -189,6 +189,10 @@ export default function AuditLogsPage() {
       </div>
 
       <Card>
+        <CardHeader
+          title="System activity"
+          subtitle={loading ? 'Loading audit logs…' : `${meta.total ?? data.length} event${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           <DataTable
             columns={columns}
@@ -196,7 +200,7 @@ export default function AuditLogsPage() {
             loading={loading}
             error={error ? getErrorMessage(error) : null}
             onRetry={refresh}
-            page={params.page}
+            page={meta.page ?? params.page ?? 1}
             totalPages={meta.totalPages}
             total={meta.total}
             pageSize={params.limit}

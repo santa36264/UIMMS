@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import api, { getAccessToken, getRefreshToken } from '../services/api';
+import api, {
+  getAccessToken,
+  getRefreshToken,
+  ACCESS_TOKEN_KEY,
+  REFRESH_TOKEN_KEY,
+} from '../services/api';
 
 /**
  * Authentication store.
@@ -21,16 +26,19 @@ function clampActiveRole(user, prior) {
   return roles[0];
 }
 
+function persistActiveRole(role) {
+  if (role) localStorage.setItem(ACTIVE_ROLE_KEY, role);
+  else localStorage.removeItem(ACTIVE_ROLE_KEY);
+}
+
 export const useAuthStore = create((set, get) => ({
   user: null,
   initialized: false,
   activeRole: null,
 
   setActiveRole(role) {
-    const { user } = get();
-    const next = clampActiveRole(user, role);
-    if (next) localStorage.setItem(ACTIVE_ROLE_KEY, next);
-    else localStorage.removeItem(ACTIVE_ROLE_KEY);
+    const next = clampActiveRole(get().user, role);
+    persistActiveRole(next);
     set({ activeRole: next });
   },
 
@@ -51,11 +59,12 @@ export const useAuthStore = create((set, get) => ({
     }
     try {
       const body = await api.get('/auth/me');
-      set({
-        user: body.data,
-        activeRole: clampActiveRole(body.data),
-        initialized: true,
-      });
+      // A reload must keep the role the user selected, not silently fall back
+      // to the first role returned by the server.
+      const prior = localStorage.getItem(ACTIVE_ROLE_KEY) || undefined;
+      const activeRole = clampActiveRole(body.data, prior);
+      persistActiveRole(activeRole);
+      set({ user: body.data, activeRole, initialized: true });
     } catch {
       set({ user: null, initialized: true, activeRole: null });
     }
@@ -67,11 +76,25 @@ export const useAuthStore = create((set, get) => ({
     if (!accessToken) {
       throw new Error('Login response did not include an access token');
     }
-    localStorage.setItem('ui_access_token', accessToken);
-    if (refreshToken) localStorage.setItem('ui_refresh_token', refreshToken);
+    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+    if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     const prior = localStorage.getItem(ACTIVE_ROLE_KEY) || undefined;
-    set({ user, activeRole: clampActiveRole(user, prior), initialized: true });
+    const activeRole = clampActiveRole(user, prior);
+    persistActiveRole(activeRole);
+    set({ user, activeRole, initialized: true });
     return body.data;
+  },
+
+  /**
+   * Local-only session teardown. Safe to call repeatedly: the API client may
+   * dispatch `ui:session-expired` from several in-flight requests at once.
+   * Guards react to `user === null` and redirect on the next render.
+   */
+  clearSession() {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem(ACTIVE_ROLE_KEY);
+    set({ user: null, initialized: true, activeRole: null });
   },
 
   logout: async () => {
@@ -83,10 +106,7 @@ export const useAuthStore = create((set, get) => ({
         /* best effort — local session is cleared regardless */
       }
     }
-    localStorage.removeItem('ui_access_token');
-    localStorage.removeItem('ui_refresh_token');
-    localStorage.removeItem(ACTIVE_ROLE_KEY);
-    set({ user: null, initialized: true, activeRole: null });
+    get().clearSession();
   },
 }));
 

@@ -2,11 +2,194 @@
 @tailwind components;
 @tailwind utilities;
 
+/* -------------------------------------------------------------------------- */
+/* Base: intentional defaults for focus, form controls and semantic tables.   */
+/* Selectors are low-specificity so Tailwind utilities always win.            */
+/* -------------------------------------------------------------------------- */
 @layer base {
+  :root {
+    color-scheme: light;
+    --ui-focus: theme('colors.brand.500');
+    --ui-border: theme('colors.slate.200');
+    --ui-muted: theme('colors.slate.500');
+  }
+
   html {
     @apply antialiased;
+    scroll-behavior: smooth;
   }
+
   body {
-    @apply bg-slate-50 text-slate-900;
+    @apply bg-slate-50 font-sans text-slate-900;
+    text-rendering: optimizeLegibility;
   }
+
+  /* Visible focus for every interactive element, including hand-rolled
+     controls in feature pages. Components may override with a themed ring. */
+  :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: theme('colors.brand.100');
+    color: theme('colors.brand.900');
+  }
+
+  /* Thin, branded scrollbars without hiding content on any platform. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.slate.300') transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: theme('colors.slate.300');
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: theme('colors.slate.400');
+    background-clip: content-box;
+  }
+
+  /* Form controls: consistent typography/spacing for raw <input>/<select>/
+     <textarea> elements in feature pages. Utilities override every value. */
+  :where(
+      input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+      select,
+      textarea
+    ) {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400;
+  }
+  :where(input, select, textarea):disabled {
+    @apply cursor-not-allowed bg-slate-100 text-slate-500;
+  }
+  textarea {
+    @apply resize-y;
+  }
+
+  /* Semantic table defaults upgrade hand-rolled tables without touching
+     per-cell Tailwind utilities used throughout the existing pages. */
+  table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  :where(thead th) {
+    @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600;
+  }
+  :where(tbody td) {
+    @apply border-b border-slate-100 px-3 py-2 align-middle text-slate-700;
+  }
+  :where(tbody tr:hover) {
+    @apply bg-slate-50/70;
+  }
+  :where(caption) {
+    @apply text-left text-xs text-slate-500;
+  }
+
+  h1, h2, h3, h4 {
+    @apply tracking-tight text-slate-900;
+  }
+  p {
+    @apply leading-relaxed;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Components: small, opt-in classes shared by the design-system components.  */
+/* -------------------------------------------------------------------------- */
+@layer components {
+  .ui-focus {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2;
+  }
+
+  .ui-card {
+    @apply rounded-xl border border-slate-200/90 bg-white shadow-card;
+  }
+
+  .ui-surface-subtle {
+    @apply rounded-xl border border-dashed border-slate-300 bg-slate-50;
+  }
+
+  .ui-field {
+    @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition-colors placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500;
+  }
+
+  .ui-field-error {
+    @apply border-red-400 bg-red-50/40 focus:border-red-500 focus:ring-red-500/25;
+  }
+
+  .ui-skeleton {
+    background-color: theme('colors.slate.200');
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(255 255 255 / 0.55) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+
+  .ui-kbd {
+    @apply inline-flex min-w-[1.5rem] items-center justify-center rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-600;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Motion: honour the user's preference across every animated component.     */
+/* -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .ui-skeleton {
+    background-image: none;
+    animation: none !important;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Print: hide interactive chrome and avoid splitting cards/tables.           */
+/* -------------------------------------------------------------------------- */
+@media print {
+  body {
+    background: #fff !important;
+  }
+  .no-print,
+  [data-no-print],
+  nav,
+  [role='dialog'] {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .ui-card,
+  table,
+  figure {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+  a[href]::after {
+    content: '';
+  }
+}
+
+.print-only {
+  display: none;
 }

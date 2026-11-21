@@ -47,11 +47,18 @@ export default function CreatePlacementFromRequestPage() {
   };
 
   return (
-    <div className="max-w-2xl">
-      <PageHeader backTo={() => navigate('/placements')} title="Create placement from request" subtitle="Convert an approved placement request into a placement." />
+    <div className="max-w-2xl space-y-4">
+      <PageHeader
+        backTo={() => navigate('/placements')}
+        title="Create placement from request"
+        subtitle="Select an approved request, confirm the placement dates and create the placement record."
+      />
 
       <Card>
-        <CardHeader title="Approved requests" />
+        <CardHeader
+          title="Approved requests"
+          subtitle="Only approved requests are available for conversion."
+        />
         <CardBody className="space-y-4">
           <SearchablePicker
             label="Approved placement request"
@@ -70,12 +77,14 @@ export default function CreatePlacementFromRequestPage() {
               label="Start date (optional)"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
+              hint="Optional. Confirm the start date with the organization."
             />
             <Input
               type="date"
               label="Expected end date (optional)"
               value={expectedEndDate}
               onChange={(e) => setExpectedEndDate(e.target.value)}
+              hint="Optional. Confirm the expected end date with the organization."
             />
           </div>
 

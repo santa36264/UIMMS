@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import SearchBar from './SearchBar';
 
 /**
@@ -15,8 +15,7 @@ import SearchBar from './SearchBar';
  *
  * Stability: props that appear in a fetch are mirrored into a ref (the
  * usePagedList flicker-fix pattern) and the fetch effect keys on
- * `baseKey = JSON.stringify(baseParams)` — created inline objects are safe
- * because the string is value-comparison. A request-id ref drops stale
+ * `baseKey = JSON.stringify(baseParams)`. A request-id ref drops stale
  * responses so a fast search never overwrites a newer one.
  */
 export default function SearchablePicker({
@@ -35,11 +34,15 @@ export default function SearchablePicker({
   disabled = false,
   listMaxHeight = 'max-h-64',
   className = '',
+  hint,
 }) {
+  const generatedId = useId();
+  const inputId = name || `picker-${generatedId}`;
+  const listId = `picker-list-${generatedId}`;
+  const hintId = `picker-hint-${generatedId}`;
+
   // Latest callable props live in a ref so the fetch effect stays stable
-  // (identical flicker-fix rationale as usePagedList). baseParams is included
-  // so `load` never depends on its (inline-object) identity; changes are still
-  // picked up through the value-comparison effect keyed on `baseKey`.
+  // (identical flicker-fix rationale as usePagedList).
   const propsRef = useRef({ fetcher, getLabel, baseParams });
   useEffect(() => {
     propsRef.current = { fetcher, getLabel, baseParams };
@@ -54,11 +57,11 @@ export default function SearchablePicker({
   const [search, setSearch] = useState('');
   const [input, setInput] = useState('');
   const [page, setPage] = useState(1);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const reqIdRef = useRef(0);
+  const optionRefs = useRef([]);
   // An explicit choice wins over auto-selection for the rest of the picker's
-  // life. Without this, `autoSelectSingle` + `allowEmpty` deadlocks: clearing
-  // the value to "" re-triggers the effect and re-selects the only option, so
-  // the user can never return to the "all" option.
+  // life (autoSelectSingle + allowEmpty otherwise deadlocks).
   const userChoseRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -83,7 +86,7 @@ export default function SearchablePicker({
 
   useEffect(() => {
     load();
-  }, [load, baseKey]); // baseKey gives value-based deps; `load` is stable per request shape
+  }, [load, baseKey]);
 
   // When the filter context changes, reset to page 1 and clear the search.
   const prevBaseKeyRef = useRef(baseKey);
@@ -96,13 +99,7 @@ export default function SearchablePicker({
     }
   }, [baseKey]);
 
-  const handleSearch = (term) => {
-    setSearch(term);
-    setPage(1);
-  };
-
   // One unambiguous option → select it immediately (progress-report filter).
-  // Skipped once the user has picked something themselves.
   useEffect(() => {
     if (autoSelectSingle && !userChoseRef.current && !loading && options.length === 1 && value !== options[0].id) {
       onChange(options[0].id, options[0]);
@@ -110,77 +107,135 @@ export default function SearchablePicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options, value, loading]);
 
-  // Every explicit selection (including the `allowEmpty` reset) latches.
-  const choose = (id, item) => {
-    userChoseRef.current = true;
-    onChange(id, item);
+  const handleSearch = (term) => {
+    setSearch(term);
+    setPage(1);
+    setActiveIndex(-1);
   };
 
   const emptySelected = value === '' || value === undefined || value === null;
   const isSelected = (item) => item && item.id === value;
 
+  // Every explicit selection (including the `allowEmpty` reset) latches.
+  const choose = (id, item) => {
+    userChoseRef.current = true;
+    setActiveIndex(-1);
+    onChange(id, item);
+  };
+
+  const optionItems = [
+    ...(allowEmpty ? [{ key: '__empty__', id: '', item: null, label: emptyLabel, selected: emptySelected }] : []),
+    ...options.map((item, index) => ({
+      key: item?.id ?? `option-${index}`,
+      id: item?.id,
+      item,
+      label: getLabel ? getLabel(item) : item?.name ?? String(item),
+      selected: isSelected(item),
+    })),
+  ];
+
+  useEffect(() => {
+    optionRefs.current = optionRefs.current.slice(0, optionItems.length);
+    setActiveIndex(-1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options.length, allowEmpty, page]);
+
+  const focusOption = (index) => {
+    if (optionItems.length === 0) return;
+    const next = ((index % optionItems.length) + optionItems.length) % optionItems.length;
+    setActiveIndex(next);
+    optionRefs.current[next]?.focus();
+  };
+
+  const handleInputKeyDown = (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusOption(event.key === 'ArrowDown' ? (activeIndex < 0 ? 0 : activeIndex + 1) : (activeIndex < 0 ? -1 : activeIndex - 1));
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      focusOption(event.key === 'Home' ? 0 : optionItems.length - 1);
+    } else if (event.key === 'Escape') {
+      setActiveIndex(-1);
+      event.currentTarget?.focus?.();
+    } else if (event.key === 'Enter' && activeIndex >= 0 && optionItems[activeIndex]) {
+      const selected = optionItems[activeIndex];
+      event.preventDefault();
+      choose(selected.id, selected.item);
+    }
+  };
+
+  const searchHint = hint || 'Use arrow keys to move through results, Enter to select.';
+
   return (
     <div className={className}>
       {label && (
-        <label htmlFor={name} className="mb-1 block text-xs font-medium text-slate-600">
+        <label htmlFor={inputId} className="mb-1 block text-xs font-medium text-slate-600">
           {label}
         </label>
       )}
+      <p id={hintId} className="sr-only">{searchHint}</p>
       <SearchBar
+        id={inputId}
         name={name}
         value={input}
         onChange={setInput}
         onSearch={handleSearch}
+        onKeyDown={handleInputKeyDown}
         placeholder={placeholder}
         loading={loading}
         disabled={disabled}
+        role="combobox"
+        aria-label={label || placeholder}
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined}
+        aria-describedby={hintId}
       />
 
-      <div className={`mt-2 ${listMaxHeight} overflow-y-auto rounded-md border border-slate-200 bg-white`}>
-        {allowEmpty && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => choose('', null)}
-            className={`block w-full px-3 py-2 text-left text-sm hover:bg-indigo-50 ${
-              emptySelected ? 'bg-indigo-100 font-medium text-indigo-900' : 'text-slate-700'
-            }`}
-          >
-            {emptyLabel}
-          </button>
-        )}
-
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={label || placeholder}
+        className={`mt-2 ${listMaxHeight} overflow-y-auto rounded-xl border border-slate-200 bg-white`}
+      >
         {error ? (
-          <div className="px-3 py-4 text-center text-sm text-red-600">
+          <div className="px-3 py-4 text-center text-sm text-red-600" role="alert">
             <p className="mb-2">{error}</p>
             <button
               type="button"
               onClick={load}
-              className="rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 ui-focus"
             >
               Retry
             </button>
           </div>
         ) : loading ? (
-          <div className="flex items-center justify-center gap-2 px-3 py-4 text-sm text-slate-500">
-            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
+          <div className="flex items-center justify-center gap-2 px-3 py-4 text-sm text-slate-500" role="status">
+            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand-300 border-t-brand-600" aria-hidden="true" />
             Loading…
           </div>
-        ) : options.length === 0 ? (
-          <div className="px-3 py-4 text-center text-sm text-slate-500">No matching options</div>
+        ) : optionItems.length === 0 ? (
+          <p className="px-3 py-4 text-center text-sm text-slate-500" role="status">No matching options</p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {options.map((item, idx) => (
-              <li key={item.id ?? idx}>
+            {optionItems.map((option, index) => (
+              <li key={option.key} role="presentation">
                 <button
+                  ref={(node) => { optionRefs.current[index] = node; }}
+                  id={`${listId}-option-${index}`}
                   type="button"
+                  role="option"
+                  aria-selected={option.selected}
+                  tabIndex={-1}
                   disabled={disabled}
-                  onClick={() => choose(item.id, item)}
-                  className={`block w-full px-3 py-2 text-left text-sm hover:bg-indigo-50 ${
-                    isSelected(item) ? 'bg-indigo-100 font-medium text-indigo-900' : 'text-slate-700'
+                  onFocus={() => setActiveIndex(index)}
+                  onClick={() => choose(option.id, option.item)}
+                  className={`block w-full px-3 py-2 text-left text-sm transition-colors hover:bg-brand-50 focus:bg-brand-50 ui-focus disabled:cursor-not-allowed disabled:opacity-50 ${
+                    option.selected ? 'bg-brand-50 font-medium text-brand-900' : 'text-slate-700'
                   }`}
                 >
-                  {getLabel(item)}
+                  {option.label}
                 </button>
               </li>
             ))}
@@ -189,8 +244,8 @@ export default function SearchablePicker({
       </div>
 
       {!error && !loading && meta.totalPages > 1 && (
-        <div className="mt-2 flex items-center justify-between text-xs text-slate-600">
-          <span>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <span className="tabular-nums">
             {meta.total} result{meta.total === 1 ? '' : 's'} · page {meta.page} of {meta.totalPages}
           </span>
           <div className="flex items-center gap-1">
@@ -198,7 +253,8 @@ export default function SearchablePicker({
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Previous results page"
+              className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-2 text-xs font-medium transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ui-focus"
             >
               Prev
             </button>
@@ -206,7 +262,8 @@ export default function SearchablePicker({
               type="button"
               disabled={page >= meta.totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Next results page"
+              className="inline-flex h-8 items-center rounded-lg border border-slate-300 px-2 text-xs font-medium transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ui-focus"
             >
               Next
             </button>

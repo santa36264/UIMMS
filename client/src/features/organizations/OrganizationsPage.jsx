@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { listOrganizations, createOrganization, updateOrganization } from './api';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -220,7 +220,7 @@ export default function OrganizationsPage() {
     <div>
       <PageHeader
         title="Organizations"
-        subtitle="Partner companies, NGOs and government bodies hosting students."
+        subtitle="Partner companies, NGOs and government bodies hosting students. Open an organization to view its details and contacts."
         actions={
           canManage
             ? <Button onClick={() => { setCreateForm({ ...EMPTY_FORM }); setCreateErr(''); setCreateOpen(true); }}>
@@ -233,10 +233,11 @@ export default function OrganizationsPage() {
       {/* ── Filters ──────────────────────────────────────────────────────── */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex gap-2">
-          <input
+          <Input
             type="search"
+            aria-label="Search organizations by name"
             placeholder="Search by name…"
-            className="w-56 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full sm:w-64"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') applySearch(); }}
@@ -244,7 +245,8 @@ export default function OrganizationsPage() {
           <Button variant="secondary" onClick={applySearch}>Search</Button>
         </div>
         <Select
-          className="w-44"
+          aria-label="Filter by organization type"
+          className="w-full sm:w-48"
           value={params.organizationType || ''}
           onChange={(e) => setFilter({ organizationType: e.target.value || undefined, page: 1 })}
         >
@@ -252,7 +254,8 @@ export default function OrganizationsPage() {
           {ORGANIZATION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
         </Select>
         <Select
-          className="w-36"
+          aria-label="Filter by active status"
+          className="w-full sm:w-40"
           value={params.isActive === undefined ? '' : String(params.isActive)}
           onChange={(e) => setFilter({ isActive: e.target.value === '' ? undefined : e.target.value, page: 1 })}
         >
@@ -270,6 +273,10 @@ export default function OrganizationsPage() {
 
       {/* ── Table ────────────────────────────────────────────────────────── */}
       <Card>
+        <CardHeader
+          title="Organization directory"
+          subtitle={loading ? 'Loading organizations…' : `${meta.total ?? data.length} organization${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           {loading ? (
             <SkeletonRow rows={6} />
@@ -284,30 +291,35 @@ export default function OrganizationsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Organizations matching the current filters</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">Name</th>
-                    <th className="px-2 py-2 font-medium">Type</th>
-                    <th className="px-2 py-2 font-medium">Industry</th>
-                    <th className="px-2 py-2 font-medium">City</th>
-                    <th className="px-2 py-2 font-medium">Phone</th>
-                    <th className="px-2 py-2 font-medium">Email</th>
-                    <th className="px-2 py-2 font-medium">Status</th>
-                    <th className="px-2 py-2 font-medium">Created</th>
-                    {canManage && <th className="px-2 py-2 font-medium" />}
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2 font-medium">Name</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Type</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Industry</th>
+                    <th scope="col" className="px-2 py-2 font-medium">City</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Phone</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Email</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Created</th>
+                    {canManage && <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Actions</span></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {data.map((o) => (
                     <tr key={o.id} className="hover:bg-slate-50">
-                      <td
-                        className="px-2 py-2.5 font-medium text-slate-800 cursor-pointer hover:text-indigo-600"
-                        onClick={() => navigate(`/organizations/${o.id}`)}
-                      >
-                        {o.name}
-                        {o.legalName && o.legalName !== o.name && (
-                          <p className="text-[10px] font-normal text-slate-400">{o.legalName}</p>
-                        )}
+                      <td className="px-2 py-2.5 font-medium text-slate-800">
+                        <button
+                          type="button"
+                          className="text-left hover:text-indigo-600 focus:outline-none focus-visible:underline"
+                          onClick={() => navigate(`/organizations/${o.id}`)}
+                          aria-label={`View organization ${o.name}`}
+                        >
+                          {o.name}
+                          {o.legalName && o.legalName !== o.name && (
+                            <span className="block text-[10px] font-normal text-slate-400">{o.legalName}</span>
+                          )}
+                        </button>
                       </td>
                       <td className="px-2 py-2.5 text-slate-600">{o.organizationType || '—'}</td>
                       <td className="px-2 py-2.5 text-slate-500">{o.industry || '—'}</td>

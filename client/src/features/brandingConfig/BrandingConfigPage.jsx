@@ -74,10 +74,10 @@ export default function BrandingConfigPage() {
   };
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
-        title="University Branding"
-        subtitle="Configure official document branding, reference number prefix, and contact details."
+        title="University branding"
+        subtitle="Manage official branding configurations here: document headers, contact details and reference number prefixes. Create or edit a configuration below to update the values used by generated documents."
         actions={<Button onClick={openCreate}>New configuration</Button>}
       />
 
@@ -96,16 +96,13 @@ export default function BrandingConfigPage() {
               <CardHeader
                 title={c.universityName}
                 subtitle={c.collegeName}
-                action={
-                  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${c.isActive ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'}`}>
-                    {c.isActive ? 'Active' : 'Inactive'}
-                  </span>
-                }
+                action={<Badge tone={c.isActive ? 'green' : 'slate'} size="sm">{c.isActive ? 'Active' : 'Inactive'}</Badge>}
               />
               <CardBody className="text-sm text-slate-600 space-y-1">
                 {c.address && <p>{c.address}</p>}
-                {c.phone   && <p>📞 {c.phone}</p>}
-                {c.email   && <p>✉ {c.email}</p>}
+                {c.phone   && <p>Phone: {c.phone}</p>}
+                {c.email   && <p>Email: {c.email}</p>}
+                {c.website && <p>Website: {c.website}</p>}
                 <p className="font-medium text-slate-800">Reference prefix: <span className="font-normal">{c.referencePrefix}</span></p>
                 <p className="text-slate-400 text-xs">Last updated {formatDateTime(c.updatedAt)}</p>
                 <div className="pt-2">
@@ -129,18 +126,49 @@ export default function BrandingConfigPage() {
         }
       >
         <div className="space-y-3">
-          {formError && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
-          <Input label="University name" required value={form.universityName} onChange={field('universityName')} placeholder="e.g. Wollo University" />
-          <Input label="College / Institute name" value={form.collegeName} onChange={field('collegeName')} placeholder="e.g. Kombolcha Institute of Technology" />
+          {formError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+          <Input
+            label="University name"
+            required
+            value={form.universityName}
+            onChange={field('universityName')}
+            placeholder="e.g. Wollo University"
+            error={formError.includes('University name') ? 'University name is required.' : undefined}
+          />
+          <Input
+            label="College / Institute name"
+            value={form.collegeName}
+            onChange={field('collegeName')}
+            placeholder="e.g. Kombolcha Institute of Technology"
+          />
           <Input label="Address" value={form.address} onChange={field('address')} />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Input label="Phone" value={form.phone} onChange={field('phone')} />
             <Input label="Email" type="email" value={form.email} onChange={field('email')} />
           </div>
-          <Input label="Website" value={form.website} onChange={field('website')} />
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Reference prefix" value={form.referencePrefix} onChange={field('referencePrefix')} placeholder="e.g. KIOT/UIL" />
-            <Input label="Starting number" type="number" min={1} value={form.referenceStartNumber} onChange={field('referenceStartNumber')} />
+          <Input
+            label="Website"
+            value={form.website}
+            onChange={field('website')}
+            placeholder="example.edu.et"
+            hint="Optional. https:// is added automatically if you omit a scheme."
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label="Reference prefix"
+              value={form.referencePrefix}
+              onChange={field('referencePrefix')}
+              placeholder="e.g. KIOT/UIL"
+              hint="Used at the start of generated document reference numbers."
+            />
+            <Input
+              label="Starting number"
+              type="number"
+              min={1}
+              value={form.referenceStartNumber}
+              onChange={field('referenceStartNumber')}
+              hint="Next reference number to use for this configuration."
+            />
           </div>
         </div>
       </Modal>

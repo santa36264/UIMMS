@@ -4,7 +4,7 @@ import { getSupportLetter, downloadSupportLetter } from '../supportLetters/api';
 import PageHeader from '../../components/ui/PageHeader';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
-import Badge from '../../components/ui/Badge';
+import StatusBadge from '../../components/ui/StatusBadge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import { formatDate } from '../../utils/format';
@@ -35,15 +35,10 @@ export default function SupportLetterPage() {
         setLetter(data);
         setLetterState('found');
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
-        if (err?.response?.status === 404) {
-          setLetter(null);
-          setLetterState('none');
-        } else {
-          setLetter(null);
-          setLetterState('none');
-        }
+        setLetter(null);
+        setLetterState('none');
       });
     return () => { cancelled = true; };
   }, [placement]);
@@ -61,10 +56,14 @@ export default function SupportLetterPage() {
     }
   };
 
+  const header = (
+    <PageHeader title="Support letter" subtitle="Your official university placement letter." />
+  );
+
   if (loading || letterState === 'loading') {
     return (
       <div>
-        <PageHeader title="Support letter" subtitle="Your official university placement letter." />
+        {header}
         <Card><CardBody><SkeletonRow rows={5} /></CardBody></Card>
       </div>
     );
@@ -73,15 +72,18 @@ export default function SupportLetterPage() {
   if (!placement || error) {
     return (
       <div>
-        <PageHeader title="Support letter" subtitle="Your official university placement letter." />
-        <EmptyState title="No placement yet" description="A support letter is generated once your placement is approved." />
+        {header}
+        <EmptyState
+          title="No placement yet"
+          description="A support letter is generated once your placement is approved."
+        />
       </div>
     );
   }
 
   return (
     <div>
-      <PageHeader title="Support letter" subtitle="Your official university placement letter." />
+      {header}
 
       {letterState === 'none' ? (
         <EmptyState
@@ -93,7 +95,7 @@ export default function SupportLetterPage() {
           <CardHeader
             title={letter?.letterNumber || 'Support letter'}
             subtitle={`Issue date ${formatDate(letter?.issueDate)}`}
-            action={letter && <Badge tone="green">{letter.status || 'GENERATED'}</Badge>}
+            action={letter ? <StatusBadge status={letter.status || 'GENERATED'} /> : null}
           />
           <CardBody className="space-y-4 text-sm">
             <div className="grid gap-3 sm:grid-cols-3">
@@ -118,7 +120,7 @@ export default function SupportLetterPage() {
                 The letter was issued but the PDF is not yet available. Please ask your coordinator to regenerate it.
               </p>
             ) : (
-              <Button onClick={download} loading={downloading}>
+              <Button variant="brand" onClick={download} loading={downloading}>
                 Download PDF
               </Button>
             )}

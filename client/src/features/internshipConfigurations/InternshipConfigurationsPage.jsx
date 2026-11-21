@@ -3,7 +3,7 @@ import { listInternshipConfigs, createInternshipConfig, updateInternshipConfig }
 import { listDepartments } from '../departments/api';
 import { listAcademicYears } from '../catalogs/api';
 import usePagedList from '../../hooks/usePagedList';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import PageHeader from '../../components/ui/PageHeader';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
@@ -143,23 +143,27 @@ export default function InternshipConfigurationsPage() {
   };
 
   const tabs = [
-    { id: 'basic', label: 'Basic Info' },
-    { id: 'reports', label: 'Reporting Rules' },
-    { id: 'documents', label: 'Required Documents' },
-    { id: 'clearance', label: 'Clearance Requirements' },
+    { key: 'basic', label: 'Basic Info' },
+    { key: 'reports', label: 'Reporting Rules' },
+    { key: 'documents', label: 'Required Documents' },
+    { key: 'clearance', label: 'Clearance Requirements' },
   ];
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
-        title="Internship Configurations"
-        subtitle="Configure reporting requirements and programme rules per department or academic year."
+        title="Internship configurations"
+        subtitle="Define reporting rules, required documents and clearance requirements for a department, academic year or the whole university."
         actions={<Button onClick={openCreate}>New configuration</Button>}
       />
 
       {error && <div className="mb-4"><ErrorState message={getErrorMessage(error)} onRetry={refresh} /></div>}
 
       <Card>
+        <CardHeader
+          title="Configurations"
+          subtitle={loading ? 'Loading configurations…' : `${meta.total ?? data.length} configuration${(meta.total ?? data.length) === 1 ? '' : 's'} found`}
+        />
         <CardBody>
           {loading ? <SkeletonRow rows={5} /> :
            data.length === 0 ? (
@@ -171,16 +175,17 @@ export default function InternshipConfigurationsPage() {
            ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
+                <caption className="sr-only">Internship configurations</caption>
                 <thead>
-                  <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2">Name</th>
-                    <th className="px-2 py-2">Scope</th>
-                    <th className="px-2 py-2">Reporting</th>
-                    <th className="px-2 py-2">Documents</th>
-                    <th className="px-2 py-2">Clearance</th>
-                    <th className="px-2 py-2">Effective</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2" />
+                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-2 py-2">Name</th>
+                    <th scope="col" className="px-2 py-2">Scope</th>
+                    <th scope="col" className="px-2 py-2">Reporting</th>
+                    <th scope="col" className="px-2 py-2">Documents</th>
+                    <th scope="col" className="px-2 py-2">Clearance</th>
+                    <th scope="col" className="px-2 py-2">Effective</th>
+                    <th scope="col" className="px-2 py-2">Status</th>
+                    <th scope="col" className="px-2 py-2"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
@@ -202,7 +207,7 @@ export default function InternshipConfigurationsPage() {
                           </div>
                         </td>
                         <td className="px-2 py-2.5">
-                          <Badge variant="secondary" size="sm">{c.reportingFrequency}</Badge>
+                          <Badge tone="slate" size="sm">{c.reportingFrequency}</Badge>
                         </td>
                         <td className="px-2 py-2.5 text-slate-500 text-xs">
                           {reqDocs.length > 0 ? `${reqDocs.length} required` : 'None'}
@@ -215,7 +220,7 @@ export default function InternshipConfigurationsPage() {
                           {c.effectiveTo ? ` → ${formatDate(c.effectiveTo)}` : ''}
                         </td>
                         <td className="px-2 py-2.5">
-                          <Badge variant={c.isActive ? 'success' : 'secondary'} size="sm">
+                          <Badge tone={c.isActive ? 'green' : 'slate'} size="sm">
                             {c.isActive ? 'Active' : 'Inactive'}
                           </Badge>
                         </td>
@@ -248,28 +253,31 @@ export default function InternshipConfigurationsPage() {
       >
         <div className="space-y-4">
           {formError && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {formError}
             </div>
           )}
 
-          <Tabs tabs={tabs} activeTab={activeTab} onTabChange={setActiveTab} />
+          <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} ariaLabel="Configuration sections" />
 
           {/* Basic Info Tab */}
           {activeTab === 'basic' && (
             <div className="space-y-3 pt-2">
-              <Input 
-                label="Configuration Name" 
-                required 
-                value={form.name} 
-                onChange={field('name')} 
-                placeholder="e.g. IT 2025/2026 45-day internship" 
+              <Input
+                label="Configuration name"
+                required
+                value={form.name}
+                onChange={field('name')}
+                placeholder="e.g. IT 2025/2026 45-day internship"
+                error={formError.includes('Name') ? 'A configuration name is required.' : undefined}
+                hint="Use a name that identifies the department, year or programme cohort."
               />
               
-              <Select 
-                label="Department (Optional)" 
-                value={form.departmentId} 
+              <Select
+                label="Department (optional)"
+                value={form.departmentId}
                 onChange={field('departmentId')}
+                hint="Leave blank to apply this configuration university-wide."
               >
                 <option value="">All Departments (University-wide)</option>
                 {departments.map(d => (
@@ -277,10 +285,11 @@ export default function InternshipConfigurationsPage() {
                 ))}
               </Select>
 
-              <Select 
-                label="Academic Year (Optional)" 
-                value={form.academicYearId} 
+              <Select
+                label="Academic year (optional)"
+                value={form.academicYearId}
                 onChange={field('academicYearId')}
+                hint="Leave blank to apply this configuration to all academic years."
               >
                 <option value="">All Academic Years</option>
                 {academicYears.map(y => (
@@ -288,30 +297,32 @@ export default function InternshipConfigurationsPage() {
                 ))}
               </Select>
 
-              <div className="grid grid-cols-2 gap-3">
-                <Input 
-                  type="date" 
-                  label="Effective From" 
-                  required 
-                  value={form.effectiveFrom} 
-                  onChange={field('effectiveFrom')} 
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  type="date"
+                  label="Effective from"
+                  required
+                  value={form.effectiveFrom}
+                  onChange={field('effectiveFrom')}
+                  error={formError.includes('effective-from') ? 'An effective-from date is required.' : undefined}
                 />
-                <Input 
-                  type="date" 
-                  label="Effective To (Optional)" 
-                  value={form.effectiveTo} 
-                  onChange={field('effectiveTo')} 
+                <Input
+                  type="date"
+                  label="Effective to (optional)"
+                  value={form.effectiveTo}
+                  onChange={field('effectiveTo')}
+                  hint="Leave blank for an open-ended configuration."
                 />
               </div>
 
               <label className="flex items-center gap-2 text-sm">
-                <input 
-                  type="checkbox" 
-                  checked={!!form.isActive} 
-                  onChange={field('isActive')} 
-                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" 
+                <input
+                  type="checkbox"
+                  checked={!!form.isActive}
+                  onChange={field('isActive')}
+                  className="rounded border-slate-300 text-indigo-600 ui-focus"
                 />
-                <span className="font-medium">Active</span>
+                <span className="font-medium">Active configuration</span>
               </label>
             </div>
           )}
@@ -329,19 +340,13 @@ export default function InternshipConfigurationsPage() {
                 ))}
               </Select>
 
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
-                  Required Report Types (comma-separated)
-                </label>
-                <Input 
-                  value={form.requiredReportTypes} 
-                  onChange={field('requiredReportTypes')} 
-                  placeholder="e.g. DAILY,WEEKLY,MONTHLY,FINAL" 
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  Common types: DAILY, WEEKLY, MONTHLY, MILESTONE, FINAL
-                </p>
-              </div>
+              <Input
+                label="Required report types (comma-separated)"
+                value={form.requiredReportTypes}
+                onChange={field('requiredReportTypes')}
+                placeholder="e.g. DAILY,WEEKLY,MONTHLY,FINAL"
+                hint="Common types: DAILY, WEEKLY, MONTHLY, MILESTONE, FINAL."
+              />
             </div>
           )}
 
@@ -358,7 +363,7 @@ export default function InternshipConfigurationsPage() {
                       type="checkbox"
                       checked={(form.requiredDocuments || []).includes(doc.value)}
                       onChange={() => toggleArrayItem('requiredDocuments', doc.value)}
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      className="rounded border-slate-300 text-indigo-600 ui-focus"
                     />
                     <span className="text-sm font-medium">{doc.label}</span>
                   </label>
@@ -380,7 +385,7 @@ export default function InternshipConfigurationsPage() {
                       type="checkbox"
                       checked={(form.clearanceRequirements || []).includes(clear.value)}
                       onChange={() => toggleArrayItem('clearanceRequirements', clear.value)}
-                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 ui-focus"
                     />
                     <div>
                       <span className="text-sm font-medium">{clear.label}</span>

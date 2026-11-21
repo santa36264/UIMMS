@@ -97,11 +97,11 @@ const router = createBrowserRouter(
     // child of AuthLayout.
     {
       path: '/verify',
-      element: <PublicOnly><VerifyPage /></PublicOnly>,
+      element: <VerifyPage />,
     },
     {
       path: '/verify/:code',
-      element: <PublicOnly><VerifyPage /></PublicOnly>,
+      element: <VerifyPage />,
     },
   {
     element: <RequireAuth><MainLayout /></RequireAuth>,

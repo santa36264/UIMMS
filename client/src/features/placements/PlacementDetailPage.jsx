@@ -112,15 +112,21 @@ export default function PlacementDetailPage() {
   if (error) return <ErrorState message={error} onRetry={loadBase} />;
   if (!placement) return null;
 
+  const subtitleParts = [
+    `Ref ${placement.id.slice(0, 8)}…`,
+    `Started ${formatDate(placement.startDate)}`,
+    placement.organization?.name,
+  ].filter(Boolean);
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         backTo={() => navigate('/placements')}
         title={<span className="flex items-center gap-2">Placement <StatusBadge status={placement.status} /></span>}
-        subtitle={`Ref ${placement.id.slice(0, 8)}… · started ${formatDate(placement.startDate)}`}
+        subtitle={subtitleParts.join(' · ')}
       />
 
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <Tabs tabs={tabs} active={tab} onChange={setTab} ariaLabel="Placement sections" />
 
       {tab === 'overview' && (
         <OverviewTab placement={placement} acceptance={acceptance} letter={letter} />
@@ -149,7 +155,7 @@ function OverviewTab({ placement, acceptance, letter }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader title="Placement details" />
+        <CardHeader title="Placement details" subtitle="Key facts recorded for this placement." />
         <CardBody>
           <dl className="grid gap-3 sm:grid-cols-2">
             <Field label="Organization">
@@ -174,7 +180,7 @@ function OverviewTab({ placement, acceptance, letter }) {
       </Card>
 
       <Card>
-        <CardHeader title="Documentation status" />
+        <CardHeader title="Documentation status" subtitle="Letters and acceptance currently on file." />
         <CardBody className="space-y-3">
           <div className="flex items-center justify-between rounded-md border border-slate-100 px-3 py-2">
             <span className="text-sm text-slate-600">Support letter</span>
@@ -481,7 +487,7 @@ function AcceptanceTab({ placement, acceptance, isManager, isCoordinator, user, 
             <span className="text-xs text-slate-400">placement: {placementStatus}</span>
           </div>
           {acceptance.rejectionReason && (
-            <p className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               Rejected: {acceptance.rejectionReason}
             </p>
           )}

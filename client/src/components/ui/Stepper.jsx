@@ -1,46 +1,51 @@
-export default function Stepper({ steps, current, onChange }) {
+import { CheckIcon } from '../icons';
+
+export default function Stepper({ steps = [], current = 0, onChange, className = '', ariaLabel = 'Progress' }) {
+  const items = steps.map((step) => (typeof step === 'string' ? { key: step, label: step } : step));
+
   return (
-    <ol className="flex items-center gap-0" aria-label="Progress">
-      {steps.map((step, i) => {
-        const isDone = i < current;
-        const isCurrent = i === current;
+    <ol aria-label={ariaLabel} className={`flex flex-wrap items-center ${className}`}>
+      {items.map((step, index) => {
+        const isDone = index < current;
+        const isCurrent = index === current;
+        const canNavigate = Boolean(onChange) && index <= current;
+        const label = typeof step.label === 'string' ? step.label : `Step ${index + 1}`;
+
         return (
-          <li key={step.key} className="flex flex-1 items-center last:flex-none">
+          <li key={step.key ?? step.label ?? index} className="flex flex-1 items-center last:flex-none">
             <button
               type="button"
-              onClick={() => onChange && i <= current && onChange(i)}
-              className={`group flex items-center gap-2 ${
-                onChange && i <= current ? 'cursor-pointer' : 'cursor-default'
+              disabled={!canNavigate}
+              aria-current={isCurrent ? 'step' : undefined}
+              aria-label={`Step ${index + 1}: ${label}${isDone ? ' (completed)' : ''}`}
+              onClick={() => canNavigate && onChange(index)}
+              className={`group flex items-center gap-2 rounded-md ui-focus ${
+                canNavigate ? 'cursor-pointer' : 'cursor-default'
               }`}
             >
               <span
-                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition ${
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors ${
                   isDone
                     ? 'bg-emerald-500 text-white'
                     : isCurrent
-                      ? 'bg-indigo-600 text-white'
+                      ? 'bg-brand-700 text-white'
                       : 'bg-slate-200 text-slate-500'
                 }`}
+                aria-hidden="true"
               >
-                {isDone ? (
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                ) : (
-                  i + 1
-                )}
+                {isDone ? <CheckIcon className="h-4 w-4" /> : index + 1}
               </span>
               <span
                 className={`text-xs font-medium ${
-                  isCurrent ? 'text-indigo-600' : isDone ? 'text-slate-600' : 'text-slate-400'
+                  isCurrent ? 'text-brand-700' : isDone ? 'text-slate-600' : 'text-slate-400'
                 }`}
               >
                 {step.label}
               </span>
             </button>
-            {i < steps.length - 1 && (
+            {index < items.length - 1 && (
               <span
-                className={`mx-2 h-0.5 flex-1 rounded ${i < current ? 'bg-emerald-400' : 'bg-slate-200'}`}
+                className={`mx-2 h-0.5 flex-1 rounded ${index < current ? 'bg-emerald-400' : 'bg-slate-200'}`}
                 aria-hidden="true"
               />
             )}

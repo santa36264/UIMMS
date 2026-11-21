@@ -7,13 +7,13 @@ import {
 } from './api';
 import usePagedList from '../../hooks/usePagedList';
 import PageHeader from '../../components/ui/PageHeader';
-import Card, { CardBody } from '../../components/ui/Card';
+import Card, { CardBody, CardHeader } from '../../components/ui/Card';
 import Pagination from '../../components/ui/Pagination';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonRow } from '../../components/ui/Skeleton';
 import Button from '../../components/ui/Button';
-import Modal from '../../components/ui/Modal';
 import Badge from '../../components/ui/Badge';
+import Modal from '../../components/ui/Modal';
 import { Input, Checkbox } from '../../components/ui/Form';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
@@ -22,6 +22,7 @@ import { toastSuccess, toastError } from '../../components/ui/Toast';
 const toDatetimeLocal = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
@@ -66,18 +67,25 @@ export default function GradeConfigurationsPage() {
     getCurrentGradeConfiguration().then(setActiveConfig).catch(() => setActiveConfig(null));
   }, [error, refresh, data]);
 
-  const weightSum = useMemo(() => {
-    const w = Number(form.companyWeight) || 0;
-    const a = Number(form.academicWeight) || 0;
-    const d = Number(form.defenseWeight) || 0;
-    return Math.round((w + a + d) * 100000) / 100000;
-  }, [form.companyWeight, form.academicWeight, form.defenseWeight]);
+  const weights = useMemo(() => ({
+    company: Number(form.companyWeight),
+    academic: Number(form.academicWeight),
+    defense: Number(form.defenseWeight),
+  }), [form.companyWeight, form.academicWeight, form.defenseWeight]);
 
-  const weightValid = Math.abs(weightSum - 1) < 1e-9;
+  const weightSum = useMemo(
+    () => Math.round((weights.company + weights.academic + weights.defense) * 100000) / 100000,
+    [weights.company, weights.academic, weights.defense]
+  );
+
+  const weightsInRange = [weights.company, weights.academic, weights.defense].every(
+    (w) => Number.isFinite(w) && w >= 0 && w <= 1
+  );
+  const weightValid = weightsInRange && Math.abs(weightSum - 1) < 1e-9;
 
   const openCreate = () => {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM });
     setFormError('');
     setModalOpen(true);
   };
@@ -114,7 +122,7 @@ export default function GradeConfigurationsPage() {
       return;
     }
     if (!weightValid) {
-      setFormError('Company + academic + defense weights must sum to 1.0.');
+      setFormError('Each weight must be between 0 and 1, and the three weights must sum to exactly 1.0.');
       return;
     }
     setBusy(true);
@@ -146,29 +154,44 @@ export default function GradeConfigurationsPage() {
     }
   };
 
+  const header = (
+    <PageHeader
+      title="Grade configurations"
+      subtitle="Weights used when aggregating final results. Exactly one can be active."
+      actions={<Button variant="brand" onClick={openCreate}>New configuration</Button>}
+    />
+  );
+
   if (error) {
-    return <ErrorState message={getErrorMessage(error)} onRetry={refresh} />;
+    return (
+      <div>
+        {header}
+        <ErrorState message={getErrorMessage(error)} onRetry={refresh} />
+      </div>
+    );
   }
+
+  const nameSort = params.sortBy === 'name'
+    ? (params.sortOrder === 'asc' ? 'ascending' : 'descending')
+    : 'none';
 
   return (
     <div>
-      <PageHeader
-        title="Grade configurations"
-        subtitle="Weights used when aggregating final results. Exactly one can be active."
-        actions={<Button onClick={openCreate}>New configuration</Button>}
-      />
+      {header}
 
       {activeConfig && (
         <Card className="mb-4">
+          <CardHeader
+            title="Current active configuration"
+            subtitle="Applied when a final result is calculated."
+            action={<Badge tone="green">Active</Badge>}
+          />
           <CardBody className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <Badge tone="green">ACTIVE</Badge>
-              <div>
-                <p className="text-sm font-semibold text-slate-800">{activeConfig.name}</p>
-                <p className="text-xs text-slate-500">
-                  Company {activeConfig.companyWeight} · Academic {activeConfig.academicWeight} · Defense {activeConfig.defenseWeight} · Min pass {activeConfig.minimumPassScore}
-                </p>
-              </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-800">{activeConfig.name}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Company {activeConfig.companyWeight} · Academic {activeConfig.academicWeight} · Defense {activeConfig.defenseWeight} · Min pass {activeConfig.minimumPassScore ?? '—'}
+              </p>
             </div>
             <p className="text-xs text-slate-400">Effective {formatDateTime(activeConfig.effectiveFrom)}</p>
           </CardBody>
@@ -176,49 +199,63 @@ export default function GradeConfigurationsPage() {
       )}
 
       <Card>
-        <CardBody>
+        <CardHeader
+          title="Configurations"
+          subtitle={loading
+            ? 'Loading configurations…'
+            : `${meta.total ?? data.length} configuration${meta.total === 1 ? '' : 's'} available`}
+        />
+        <CardBody className="p-0 sm:p-0">
           {loading ? (
-            <SkeletonRow rows={6} />
+            <div className="px-5 py-4"><SkeletonRow rows={6} /></div>
           ) : data.length === 0 ? (
-            <EmptyState
-              title="No grade configurations yet"
-              description="Create one to configure final-result weights and the pass threshold."
-            />
+            <div className="p-5">
+              <EmptyState
+                title="No grade configurations yet"
+                description="Create one to configure final-result weights and the pass threshold."
+                action={<Button variant="brand" onClick={openCreate}>New configuration</Button>}
+              />
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
-                    <th className="px-2 py-2 font-medium">
+                    <th scope="col" aria-sort={nameSort} className="px-2 py-2 font-medium">
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 hover:text-indigo-700"
+                        className="inline-flex items-center gap-1 rounded ui-focus hover:text-brand-700"
                         onClick={() => {
                           const next = params.sortBy === 'name' && params.sortOrder === 'asc' ? 'desc' : 'asc';
                           setFilter({ sortBy: 'name', sortOrder: next });
                         }}
+                        aria-label={`Sort by name, currently ${nameSort}`}
                       >
                         Name {params.sortBy === 'name' ? (params.sortOrder === 'asc' ? '▲' : '▼') : '↕'}
                       </button>
                     </th>
-                    <th className="px-2 py-2 font-medium">Company</th>
-                    <th className="px-2 py-2 font-medium">Academic</th>
-                    <th className="px-2 py-2 font-medium">Defense</th>
-                    <th className="px-2 py-2 font-medium">Min pass</th>
-                    <th className="px-2 py-2 font-medium">Status</th>
-                    <th className="px-2 py-2 font-medium">Effective from</th>
-                    <th className="px-2 py-2 font-medium text-right">Actions</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Company</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Academic</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Defense</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Min pass</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                    <th scope="col" className="px-2 py-2 font-medium">Effective from</th>
+                    <th scope="col" className="px-2 py-2 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {data.map((c) => (
-                    <tr key={c.id} className="hover:bg-slate-50">
+                    <tr key={c.id} className="transition hover:bg-brand-50/30">
                       <td className="px-2 py-2.5 font-medium text-slate-800">{c.name}</td>
-                      <td className="px-2 py-2.5 text-slate-600">{c.companyWeight}</td>
-                      <td className="px-2 py-2.5 text-slate-600">{c.academicWeight}</td>
-                      <td className="px-2 py-2.5 text-slate-600">{c.defenseWeight}</td>
-                      <td className="px-2 py-2.5 text-slate-600">{c.minimumPassScore}</td>
-                      <td className="px-2 py-2.5">{c.isActive ? <Badge tone="green">ACTIVE</Badge> : <Badge tone="slate">INACTIVE</Badge>}</td>
+                      <td className="px-2 py-2.5 tabular-nums text-slate-600">{c.companyWeight}</td>
+                      <td className="px-2 py-2.5 tabular-nums text-slate-600">{c.academicWeight}</td>
+                      <td className="px-2 py-2.5 tabular-nums text-slate-600">{c.defenseWeight}</td>
+                      <td className="px-2 py-2.5 tabular-nums text-slate-600">{c.minimumPassScore}</td>
+                      <td className="px-2 py-2.5">
+                        {c.isActive
+                          ? <Badge tone="green">Active</Badge>
+                          : <Badge tone="slate">Inactive</Badge>}
+                      </td>
                       <td className="px-2 py-2.5 text-slate-600">{formatDateTime(c.effectiveFrom)}</td>
                       <td className="px-2 py-2.5 text-right">
                         <div className="flex justify-end gap-1.5">
@@ -245,32 +282,103 @@ export default function GradeConfigurationsPage() {
         title={editing ? 'Edit grade configuration' : 'New grade configuration'}
         size="md"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={submit} loading={busy}>{editing ? 'Save changes' : 'Create'}</Button>
+            <Button variant="brand" onClick={submit} loading={busy}>{editing ? 'Save changes' : 'Create'}</Button>
           </div>
         }
       >
-        {formError && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+        {formError && (
+          <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+            {formError}
+          </p>
+        )}
         <div className="space-y-3">
-          <Input label="Name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. 2026 grading configuration" />
+          <Input
+            label="Name"
+            required
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            placeholder="e.g. 2026 grading configuration"
+          />
           <div className="grid gap-3 sm:grid-cols-3">
-            <Input label="Company weight" required value={form.companyWeight} onChange={(e) => setForm({ ...form, companyWeight: e.target.value })} placeholder="0.4" inputMode="decimal" />
-            <Input label="Academic weight" required value={form.academicWeight} onChange={(e) => setForm({ ...form, academicWeight: e.target.value })} placeholder="0.3" inputMode="decimal" />
-            <Input label="Defense weight" required value={form.defenseWeight} onChange={(e) => setForm({ ...form, defenseWeight: e.target.value })} placeholder="0.3" inputMode="decimal" />
+            <Input
+              label="Company weight"
+              required
+              value={form.companyWeight}
+              onChange={(e) => setForm({ ...form, companyWeight: e.target.value })}
+              placeholder="0.4"
+              inputMode="decimal"
+              min={0}
+              max={1}
+              step="0.01"
+              type="number"
+            />
+            <Input
+              label="Academic weight"
+              required
+              value={form.academicWeight}
+              onChange={(e) => setForm({ ...form, academicWeight: e.target.value })}
+              placeholder="0.3"
+              inputMode="decimal"
+              min={0}
+              max={1}
+              step="0.01"
+              type="number"
+            />
+            <Input
+              label="Defense weight"
+              required
+              value={form.defenseWeight}
+              onChange={(e) => setForm({ ...form, defenseWeight: e.target.value })}
+              placeholder="0.3"
+              inputMode="decimal"
+              min={0}
+              max={1}
+              step="0.01"
+              type="number"
+            />
           </div>
-          <p className={`text-xs ${weightValid ? 'text-emerald-600' : 'text-red-600'}`}>
-            Weights sum to {weightSum} {weightValid ? '(valid)' : '(must be exactly 1.0)'}
+          <p
+            className={`rounded-md px-3 py-2 text-xs ${
+              weightValid ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+            }`}
+            role="status"
+          >
+            Weights sum to {weightSum}. {weightValid ? 'Valid.' : 'Each weight must be 0–1 and the sum must be exactly 1.0.'}
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Minimum pass score" value={form.minimumPassScore} onChange={(e) => setForm({ ...form, minimumPassScore: e.target.value })} placeholder="60" inputMode="decimal" hint="Defaults to 60 if left blank." />
+            <Input
+              label="Minimum pass score"
+              value={form.minimumPassScore}
+              onChange={(e) => setForm({ ...form, minimumPassScore: e.target.value })}
+              placeholder="60"
+              inputMode="decimal"
+              hint="Defaults to 60 if left blank."
+            />
             <div className="flex items-end pb-1">
-              <Checkbox label="Activate immediately" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
+              <Checkbox
+                label="Activate immediately"
+                checked={form.isActive}
+                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Effective from" required type="datetime-local" value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} />
-            <Input label="Effective to" type="datetime-local" value={form.effectiveTo} onChange={(e) => setForm({ ...form, effectiveTo: e.target.value })} hint="Optional." />
+            <Input
+              label="Effective from"
+              required
+              type="datetime-local"
+              value={form.effectiveFrom}
+              onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })}
+            />
+            <Input
+              label="Effective to"
+              type="datetime-local"
+              value={form.effectiveTo}
+              onChange={(e) => setForm({ ...form, effectiveTo: e.target.value })}
+              hint="Optional."
+            />
           </div>
         </div>
       </Modal>

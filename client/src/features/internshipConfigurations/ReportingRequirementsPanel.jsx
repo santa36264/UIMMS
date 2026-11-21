@@ -55,7 +55,7 @@ export default function ReportingRequirementsPanel() {
         data-testid="reporting-requirements-loading"
       >
         <h3 className="text-sm font-semibold text-slate-700">Reporting requirements</h3>
-        <p className="mt-2 text-sm text-slate-500">Loading your reporting requirements…</p>
+        <p role="status" className="mt-2 text-sm text-slate-500">Loading your reporting requirements…</p>
       </section>
     );
   }
@@ -67,7 +67,7 @@ export default function ReportingRequirementsPanel() {
         data-testid="reporting-requirements-error"
       >
         <h3 className="text-sm font-semibold text-red-700">Reporting requirements unavailable</h3>
-        <p className="mt-2 text-sm text-red-600">{error}</p>
+        <p role="alert" className="mt-2 text-sm text-red-600">{error || 'Reporting requirements could not be loaded.'}</p>
       </section>
     );
   }
