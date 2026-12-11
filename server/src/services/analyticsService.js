@@ -251,7 +251,9 @@ export async function attentionSummary({ user, departmentId }) {
     }),
     prisma.dailyActivity.groupBy({
       by: ['placementId'],
-      where: { placement: where },
+      where: {
+        placement: { is: where },
+      },
       _max: { activityDate: true },
     }),
   ]);
@@ -305,7 +307,7 @@ export async function attentionSummary({ user, departmentId }) {
     // period has no weekly report that reached a terminal state. ---
     const weeklyCount = await prisma.weeklyReport.count({
       where: {
-        placement: placementIdFilter,
+        placementId: placementIdFilter,
         status: { in: ['SUBMITTED', 'COMPANY_REVIEW', 'APPROVED'] },
       },
     });
@@ -315,7 +317,7 @@ export async function attentionSummary({ user, departmentId }) {
     // weekly report RETURNED for correction (counting unit = one per student). ---
     const returnedRows = await prisma.weeklyReport.groupBy({
       by: ['placementId'],
-      where: { placement: placementIdFilter, status: 'RETURNED' },
+      where: { placementId: placementIdFilter, status: 'RETURNED' },
     });
     returnedReports += returnedRows.length;
   }

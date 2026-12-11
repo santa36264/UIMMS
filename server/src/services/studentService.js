@@ -84,6 +84,7 @@ async function assertDepartmentExists(departmentId) {
 
 export async function createStudent(payload, actor, req) {
   const prisma = getPrisma();
+  const email = payload.email.trim().toLowerCase();
   const roles = actor.roles || [];
   const isCoordinator = roles.includes('COORDINATOR');
   const isHod         = roles.includes('HOD');
@@ -119,7 +120,7 @@ export async function createStudent(payload, actor, req) {
   // ── Uniqueness checks ────────────────────────────────────────────────────
   const [existingEmail, existingStudentId] = await Promise.all([
     prisma.user.findUnique({
-      where: { email: payload.email },
+      where: { email },
       select: { id: true },
     }),
     prisma.studentProfile.findUnique({
@@ -162,7 +163,7 @@ export async function createStudent(payload, actor, req) {
       data: {
         firstName:   payload.firstName,
         lastName:    payload.lastName,
-        email:       payload.email,
+        email,
         phone:       payload.phone || null,
         passwordHash,
         // Activation fields
@@ -206,16 +207,18 @@ export async function createStudent(payload, actor, req) {
   });
 
   // Send activation email
+  let activationEmailSent = false;
   try {
     const fullName = `${payload.firstName} ${payload.lastName}`;
-    await emailService.sendActivationEmail(payload.email, fullName, activationToken);
+    await emailService.sendActivationEmail(email, fullName, activationToken);
+    activationEmailSent = true;
   } catch (emailError) {
     // Log email failure but don't block account creation
-    logger.error(`Failed to send activation email to ${payload.email}:`, emailError);
-    // Account is still created, admin can manually send activation link
+    logger.error(`Failed to send activation email to ${email}:`, emailError);
+    // Account remains created; the response lets the coordinator retry delivery.
   }
 
-  return profile;
+  return { ...profile, activationEmailSent };
 }
 
 // ── LIST (dept-scoped for HOD, all for Coordinator) ───────────────────────────

@@ -166,6 +166,11 @@ export default function ImportPage() {
                   {job.importedCount} imported · {job.errorCount} errors · {job.expectedCount} rows
                   {job.dryRun ? ' · dry run (no accounts created)' : ''}
                 </p>
+                {!job.dryRun && rows.some((row) => row.data?.tempPassword) && (
+                  <p role="note" className="mt-2 text-xs text-amber-800">
+                    Temporary passwords are shown only in this result. Save and share them securely now; import history does not retain them.
+                  </p>
+                )}
                 {job.status === 'FAILED' && job.error && (
                   <p role="alert" className="mt-1 text-sm text-red-600">{job.error}</p>
                 )}

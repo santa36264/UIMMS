@@ -26,7 +26,13 @@ export async function getById(req, res, next) {
 export async function create(req, res, next) {
   try {
     const profile = await hodProfileService.createHodProfile(req.body, req.user, req);
-    return success(res, { status: 201, message: 'HOD profile created', data: profile });
+    return success(res, {
+      status: 201,
+      message: profile.activationEmailSent
+        ? 'HOD profile created and activation email sent'
+        : 'HOD profile created, but activation email could not be sent',
+      data: profile,
+    });
   } catch (err) {
     return next(err);
   }

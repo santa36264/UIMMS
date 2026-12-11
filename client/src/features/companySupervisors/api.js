@@ -42,5 +42,4 @@ export const COMPANY_SUPERVISOR_FORM_FIELDS = [
   ['organizationId', 'Organization', 'select', true],
   ['jobTitle', 'Job title', 'text', false],
   ['isPrimary', 'Primary contact', 'checkbox', false],
-  ['temporaryPassword', 'Temporary password', 'text', false],
 ];

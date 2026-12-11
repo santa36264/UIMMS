@@ -1,7 +1,7 @@
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
-import { hashPassword, validatePasswordStrength } from '../auth/password.js';
+import { hashPassword } from '../auth/password.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
 import crypto from 'crypto';
 import { generateActivationToken, getActivationTokenExpiry } from '../utils/tokenUtils.js';
@@ -156,16 +156,26 @@ export async function getCompanySupervisorById(id, user) {
 
 export async function createCompanySupervisor(payload, actor, req) {
   const prisma = getPrisma();
+  const email = payload.email.trim().toLowerCase();
 
   // Generate activation token instead of requiring temporary password
   const activationToken = generateActivationToken();
   const activationTokenExpiry = getActivationTokenExpiry();
 
-  const organizationExists = await prisma.organization.count({
-    where: { id: payload.organizationId },
+  const organization = await prisma.organization.findFirst({
+    where: { id: payload.organizationId, isActive: true },
+    select: { id: true },
   });
-  if (organizationExists === 0) {
-    throw new AppError('Organization not found', { status: 404, code: 'NOT_FOUND' });
+  if (!organization) {
+    throw new AppError('Organization not found or inactive', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  const existingUser = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  if (existingUser) {
+    throw new AppError('Email address is already in use', { status: 409, code: 'CONFLICT' });
   }
 
   // Generate placeholder password (user will set real password via activation email)
@@ -191,7 +201,7 @@ export async function createCompanySupervisor(payload, actor, req) {
       data: {
         firstName: payload.firstName,
         lastName: payload.lastName,
-        email: payload.email,
+        email,
         passwordHash,
         // Activation fields
         isActivated: false,
@@ -226,14 +236,16 @@ export async function createCompanySupervisor(payload, actor, req) {
   });
 
   // Send activation email
+  let activationEmailSent = false;
   try {
     const fullName = `${payload.firstName} ${payload.lastName}`;
-    await emailService.sendActivationEmail(payload.email, fullName, activationToken);
+    await emailService.sendActivationEmail(email, fullName, activationToken);
+    activationEmailSent = true;
   } catch (emailError) {
-    logger.error(`Failed to send activation email to ${payload.email}:`, emailError);
+    logger.error(`Failed to send activation email to ${email}:`, emailError);
   }
 
-  return profileToResponse(profile);
+  return { ...profileToResponse(profile), activationEmailSent };
 }
 
 export async function updateCompanySupervisor(id, payload, actor, req) {

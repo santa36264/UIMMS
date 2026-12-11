@@ -1,7 +1,7 @@
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
-import { hashPassword, validatePasswordStrength } from '../auth/password.js';
+import { hashPassword } from '../auth/password.js';
 import { writeAuditLog } from './auditService.js';
 import crypto from 'crypto';
 import { generateActivationToken, getActivationTokenExpiry } from '../utils/tokenUtils.js';
@@ -122,6 +122,7 @@ export async function getAcademicSupervisor(actor, id) {
 
 export async function createAcademicSupervisor(actor, data, req) {
   const prisma = getPrisma();
+  const email = data.email.trim().toLowerCase();
 
   // Resolve department (HOD always gets their own; Coordinator can pass one)
   const forcedDeptId = await resolveActorDepartment(actor, prisma);
@@ -142,7 +143,7 @@ export async function createAcademicSupervisor(actor, data, req) {
   const activationTokenExpiry = getActivationTokenExpiry();
 
   // Check email uniqueness
-  const existing = await prisma.user.findUnique({ where: { email: data.email } });
+  const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw new AppError('Email address is already in use', { status: 409, code: 'CONFLICT' });
   }
@@ -160,7 +161,7 @@ export async function createAcademicSupervisor(actor, data, req) {
       data: {
         firstName:         data.firstName.trim(),
         lastName:          data.lastName.trim(),
-        email:             data.email.trim().toLowerCase(),
+        email,
         phone:             data.phone?.trim() ?? null,
         passwordHash,
         // Activation fields
@@ -202,14 +203,16 @@ export async function createAcademicSupervisor(actor, data, req) {
   });
 
   // Send activation email
+  let activationEmailSent = false;
   try {
     const fullName = `${data.firstName} ${data.lastName}`;
-    await emailService.sendActivationEmail(data.email, fullName, activationToken);
+    await emailService.sendActivationEmail(email, fullName, activationToken);
+    activationEmailSent = true;
   } catch (emailError) {
-    logger.error(`Failed to send activation email to ${data.email}:`, emailError);
+    logger.error(`Failed to send activation email to ${email}:`, emailError);
   }
 
-  return profile;
+  return { ...profile, activationEmailSent };
 }
 
 // ─── Update ────────────────────────────────────────────────────────────────

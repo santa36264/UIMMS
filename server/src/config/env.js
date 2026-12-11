@@ -22,6 +22,7 @@ const env = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   PORT: Number(process.env.PORT) || 5000,
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
+  CLIENT_URL: process.env.CLIENT_URL || process.env.FRONTEND_URL || 'http://localhost:5173',
   DATABASE_URL: process.env.DATABASE_URL,
   JWT: {
     ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
@@ -66,12 +67,13 @@ const env = {
   // delivered through server-side logging (dev) and returned directly in
   // development responses — production always requires SMTP configuration.
   MAIL: {
-    HOST: process.env.MAIL_HOST || '',
-    PORT: intOr(process.env.MAIL_PORT, 587),
-    SECURE: boolOr(process.env.MAIL_SECURE, false),
-    USER: process.env.MAIL_USER || '',
-    PASS: process.env.MAIL_PASS || '',
-    FROM: process.env.MAIL_FROM || 'UIMMS <no-reply@uimms.invalid>',
+    HOST: process.env.MAIL_HOST || process.env.SMTP_HOST || '',
+    PORT: intOr(process.env.MAIL_PORT || process.env.SMTP_PORT, 587),
+    SECURE: boolOr(process.env.MAIL_SECURE ?? process.env.SMTP_SECURE, false),
+    USER: process.env.MAIL_USER || process.env.SMTP_USER || '',
+    PASS: process.env.MAIL_PASS || process.env.SMTP_PASS || '',
+    FROM: process.env.MAIL_FROM || process.env.SMTP_FROM_EMAIL || 'no-reply@uimms.invalid',
+    FROM_NAME: process.env.MAIL_FROM_NAME || process.env.SMTP_FROM_NAME || 'UIMMS',
   },
   // Magic-link evaluation token lifetime (operational, configurable; hours).
   EVALUATION_TOKEN_TTL_HOURS: intOr(process.env.EVALUATION_TOKEN_TTL_HOURS, 168),

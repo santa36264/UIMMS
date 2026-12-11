@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   listAcademicSupervisors,
   createAcademicSupervisor,
@@ -16,16 +16,18 @@ import { SkeletonRow } from '../../components/ui/Skeleton';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import { Input } from '../../components/ui/Form';
+import { Input, Select } from '../../components/ui/Form';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Badge from '../../components/ui/Badge';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
+import { listDepartments } from '../catalogs/api';
+import ActivationEmailNotice from '../auth/ActivationEmailNotice';
 
 const EMPTY_CREATE = {
   firstName: '', lastName: '', email: '', phone: '',
-  temporaryPassword: '', specialization: '',
+  specialization: '', departmentId: '',
 };
 
 const EMPTY_EDIT = {
@@ -49,9 +51,12 @@ export default function AcademicSupervisorsPage() {
   const [toggleTarget, setToggleTarget] = useState(null);
   const [createForm, setCreateForm]   = useState({ ...EMPTY_CREATE });
   const [editForm, setEditForm]       = useState({ ...EMPTY_EDIT });
+  const [departments, setDepartments] = useState([]);
+  const [departmentLoadError, setDepartmentLoadError] = useState('');
   const [busy, setBusy]               = useState(false);
   const [createErr, setCreateErr]     = useState('');
   const [editErr, setEditErr]         = useState('');
+  const [activationEmailIssue, setActivationEmailIssue] = useState('');
 
   // ── Import state ─────────────────────────────────────────────────────────
   const [importOpen,   setImportOpen]   = useState(false);
@@ -64,6 +69,13 @@ export default function AcademicSupervisorsPage() {
   const applySearch = () =>
     setFilter({ search: search.trim() || undefined, page: 1 });
 
+  useEffect(() => {
+    if (!isCoordinator) return;
+    listDepartments({ isActive: true, limit: 200, sortBy: 'name', sortOrder: 'asc' })
+      .then(setDepartments)
+      .catch((err) => setDepartmentLoadError(getErrorMessage(err)));
+  }, [isCoordinator]);
+
   // ── Create ──────────────────────────────────────────────────────────────
   const create = async () => {
     if (!createForm.firstName?.trim() || !createForm.lastName?.trim()) {
@@ -74,24 +86,29 @@ export default function AcademicSupervisorsPage() {
       setCreateErr('Email is required.');
       return;
     }
-    if (!createForm.temporaryPassword?.trim()) {
-      setCreateErr('Temporary password is required.');
+    if (isCoordinator && !createForm.departmentId) {
+      setCreateErr('Please select a department.');
       return;
     }
     setBusy(true);
     setCreateErr('');
     try {
-      await createAcademicSupervisor({
+      const created = await createAcademicSupervisor({
         firstName:         createForm.firstName.trim(),
         lastName:          createForm.lastName.trim(),
         email:             createForm.email.trim(),
         phone:             createForm.phone?.trim() || undefined,
-        temporaryPassword: createForm.temporaryPassword.trim(),
         specialization:    createForm.specialization?.trim() || undefined,
+        ...(isCoordinator ? { departmentId: createForm.departmentId } : {}),
       });
-      toastSuccess('Academic advisor created');
+      if (created.activationEmailSent) {
+        toastSuccess('Academic advisor created and activation email sent.');
+        setActivationEmailIssue('');
+      } else {
+        setActivationEmailIssue(created.user?.email || createForm.email.trim());
+        toastError('Academic advisor created, but the activation email could not be sent.');
+      }
       setCreateOpen(false);
-      setCreateForm({ ...EMPTY_CREATE });
       refresh();
     } catch (err) {
       setCreateErr(getErrorMessage(err));
@@ -210,6 +227,12 @@ export default function AcademicSupervisorsPage() {
               </div>
             : null
         }
+      />
+
+      <ActivationEmailNotice
+        email={activationEmailIssue}
+        accountType="Academic advisor account"
+        onSent={() => setActivationEmailIssue('')}
       />
 
       {/* ── Filters ──────────────────────────────────────────────────────── */}
@@ -380,21 +403,28 @@ export default function AcademicSupervisorsPage() {
             onChange={(e) => setCreateForm((f) => ({ ...f, specialization: e.target.value }))}
             placeholder="e.g. Software Engineering, Embedded Systems"
           />
-          <Input
-            label="Temporary password" type="text" required
-            value={createForm.temporaryPassword}
-            onChange={(e) => setCreateForm((f) => ({ ...f, temporaryPassword: e.target.value }))}
-          />
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            <strong>Password rules:</strong> minimum 8 characters, must contain at least 3 of:
-            lowercase, uppercase, digit (0–9), symbol (e.g. <code>!</code> <code>@</code> <code>#</code>).
-            <br />
-            <strong>Examples:</strong> <code>Adv@2026</code> · <code>AS!Dept9</code> · <code>UniV123#</code>
-            <br />
-            The advisor will be required to change this password on first login.
-            {isHod && (
-              <><br /><strong>Department:</strong> automatically set to your department.</>
-            )}
+          {isCoordinator ? (
+            <Select
+              label="Department"
+              required
+              value={createForm.departmentId}
+              onChange={(e) => setCreateForm((f) => ({ ...f, departmentId: e.target.value }))}
+            >
+              <option value="">Select department</option>
+              {departments.map((department) => (
+                <option key={department.id} value={department.id}>
+                  {department.name} {department.code ? `(${department.code})` : ''}
+                </option>
+              ))}
+            </Select>
+          ) : isHod ? (
+            <p className="text-sm text-slate-600">Department is automatically set to your department.</p>
+          ) : null}
+          {departmentLoadError && isCoordinator && (
+            <p role="alert" className="text-sm text-red-700">{departmentLoadError}</p>
+          )}
+          <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+            An activation email will be sent to the advisor. They will use its link to set their own password.
           </p>
         </div>
       </Modal>
@@ -564,6 +594,11 @@ export default function AcademicSupervisorsPage() {
                   {importResult.job?.importedCount ?? 0} imported · {importResult.job?.errorCount ?? 0} errors · {importResult.job?.expectedCount ?? 0} rows
                   {importResult.job?.dryRun ? ' · dry run (no accounts created)' : ''}
                 </p>
+                {!importResult.job?.dryRun && (importResult.rows || []).some((row) => row.data?.tempPassword) && (
+                  <p role="note" className="mt-2 text-xs text-amber-800">
+                    Temporary passwords are shown only in this result. Save and share them securely now; import history does not retain them.
+                  </p>
+                )}
               </div>
               <div className="max-h-64 overflow-auto">
                 <table className="w-full text-left text-xs">

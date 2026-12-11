@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import logger from '../utils/logger.js';
+import env from '../config/env.js';
 
 /**
  * Email Service
@@ -8,7 +9,6 @@ import logger from '../utils/logger.js';
 class EmailService {
   constructor() {
     this.transporter = null;
-    this.initialized = false;
     this.initializeTransporter();
   }
 
@@ -16,15 +16,14 @@ class EmailService {
    * Initialize the SMTP transporter with connection pooling
    */
   initializeTransporter() {
+    if (!env.MAIL.HOST) return;
+
     try {
       const config = {
-        host: process.env.SMTP_HOST,
-        port: parseInt(process.env.SMTP_PORT || '587'),
-        secure: process.env.SMTP_SECURE === 'true', // true for 465, false for other ports
-        auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
-        },
+        host: env.MAIL.HOST,
+        port: env.MAIL.PORT,
+        secure: env.MAIL.SECURE,
+        auth: { user: env.MAIL.USER, pass: env.MAIL.PASS },
         pool: true, // Use pooled connections
         maxConnections: 5,
         maxMessages: 100,
@@ -33,28 +32,13 @@ class EmailService {
 
       // Create transporter
       this.transporter = nodemailer.createTransport(config);
-
-      // Verify connection configuration
-      this.transporter.verify((error, success) => {
-        if (error) {
-          logger.error('SMTP connection failed:', error);
-          this.initialized = false;
-        } else {
-          logger.info('SMTP server is ready to send emails');
-          this.initialized = true;
-        }
-      });
     } catch (error) {
       logger.error('Failed to initialize email transporter:', error);
-      this.initialized = false;
     }
   }
 
-  /**
-   * Check if email service is initialized and ready
-   */
-  isReady() {
-    return this.initialized && this.transporter;
+  isConfigured() {
+    return Boolean(this.transporter);
   }
 
   /**
@@ -67,13 +51,13 @@ class EmailService {
    * @returns {Promise<Object>} Send result
    */
   async sendEmail({ to, subject, html, text }) {
-    if (!this.isReady()) {
-      throw new Error('Email service is not initialized. Check SMTP configuration.');
+    if (!this.isConfigured()) {
+      throw new Error('Email service is not configured. Check SMTP configuration.');
     }
 
     try {
       const mailOptions = {
-        from: `"${process.env.SMTP_FROM_NAME || 'UIMMS'}" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`,
+        from: { name: env.MAIL.FROM_NAME, address: env.MAIL.FROM },
         to,
         subject,
         html,
@@ -102,7 +86,7 @@ class EmailService {
    * @returns {Promise<Object>} Send result
    */
   async sendActivationEmail(email, name, activationToken) {
-    const activationUrl = `${process.env.CLIENT_URL}/auth/activate/${activationToken}`;
+    const activationUrl = `${env.CLIENT_URL}/auth/activate/${encodeURIComponent(activationToken)}`;
     
     const subject = 'Activate Your UIMMS Account';
     const html = this.getActivationEmailTemplate(name, activationUrl);
@@ -114,12 +98,10 @@ class EmailService {
    * Send password reset email
    * @param {string} email - User email
    * @param {string} name - User full name
-   * @param {string} resetToken - Password reset token
+   * @param {string} resetUrl - Password reset URL
    * @returns {Promise<Object>} Send result
    */
-  async sendPasswordResetEmail(email, name, resetToken) {
-    const resetUrl = `${process.env.CLIENT_URL}/auth/reset-password/${resetToken}`;
-    
+  async sendPasswordResetEmail(email, name, resetUrl) {
     const subject = 'Reset Your UIMMS Password';
     const html = this.getPasswordResetEmailTemplate(name, resetUrl);
 
@@ -265,7 +247,7 @@ class EmailService {
       ADMIN: 'You have full administrative access to the system.',
     };
 
-    const dashboardUrl = `${process.env.CLIENT_URL}/dashboard`;
+    const dashboardUrl = `${env.CLIENT_URL}/dashboard`;
 
     return `
       <!DOCTYPE html>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   listCompanySupervisors,
@@ -24,6 +24,7 @@ import { CenterSpinner } from '../../components/ui/Spinner';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
+import ActivationEmailNotice from '../auth/ActivationEmailNotice';
 
 export default function CompanySupervisorsPage() {
   const navigate = useNavigate();
@@ -232,16 +233,30 @@ function ManagerCompanies({ onNavigate }) {
   );
 
   const [orgOptions, setOrgOptions] = useState([]);
+  const [orgLoading, setOrgLoading] = useState(false);
+  const [orgLoadError, setOrgLoadError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
   const [createErr, setCreateErr] = useState('');
+  const [activationEmailIssue, setActivationEmailIssue] = useState('');
+
+  const loadOrganizationOptions = useCallback(async () => {
+    setOrgLoading(true);
+    setOrgLoadError('');
+    try {
+      const body = await listOrganizations({ isActive: true, limit: 100 });
+      setOrgOptions(body.data || []);
+    } catch (err) {
+      setOrgLoadError(getErrorMessage(err));
+    } finally {
+      setOrgLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    listOrganizations({ limit: 100 })
-      .then((body) => setOrgOptions(body.data || []))
-      .catch(() => {});
-  }, []);
+    loadOrganizationOptions();
+  }, [loadOrganizationOptions]);
 
   const create = async () => {
     if (!form.firstName?.trim() || !form.lastName?.trim() || !form.email?.trim() || !form.organizationId) {
@@ -251,16 +266,21 @@ function ManagerCompanies({ onNavigate }) {
     setBusy(true);
     setCreateErr('');
     try {
-      await createCompanySupervisor({
+      const created = await createCompanySupervisor({
         firstName: form.firstName,
         lastName: form.lastName,
         email: form.email,
         organizationId: form.organizationId,
         jobTitle: form.jobTitle || undefined,
         isPrimary: Boolean(form.isPrimary),
-        temporaryPassword: form.temporaryPassword || undefined,
       });
-      toastSuccess('Company supervisor created');
+      if (created.activationEmailSent) {
+        toastSuccess('Company supervisor created and activation email sent.');
+        setActivationEmailIssue('');
+      } else {
+        setActivationEmailIssue(created.email || form.email.trim());
+        toastError('Company supervisor created, but the activation email could not be sent.');
+      }
       setCreateOpen(false);
       setForm({});
       refresh();
@@ -277,6 +297,12 @@ function ManagerCompanies({ onNavigate }) {
         title="Company supervisors"
         subtitle="Staff supervising students at partner organizations."
         actions={<Button onClick={() => { setForm({}); setCreateErr(''); setCreateOpen(true); }}>New supervisor</Button>}
+      />
+
+      <ActivationEmailNotice
+        email={activationEmailIssue}
+        accountType="Company supervisor account"
+        onSent={() => setActivationEmailIssue('')}
       />
 
       {error && (
@@ -355,25 +381,32 @@ function ManagerCompanies({ onNavigate }) {
         }
       >
         {createErr && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{createErr}</p>}
+        {orgLoadError && (
+          <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <span>Could not load organizations: {orgLoadError}</span>
+            <Button variant="secondary" size="sm" onClick={loadOrganizationOptions} loading={orgLoading}>
+              Retry
+            </Button>
+          </div>
+        )}
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="First name" required value={form.firstName || ''} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />
             <Input label="Last name" required value={form.lastName || ''} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
           </div>
           <Input label="Email" type="email" required value={form.email || ''} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
-          <Select label="Organization" required value={form.organizationId || ''} onChange={(e) => setForm((f) => ({ ...f, organizationId: e.target.value }))}>
-            <option value="">Select organization</option>
+          <Select label="Organization" required disabled={orgLoading || orgOptions.length === 0} value={form.organizationId || ''} onChange={(e) => setForm((f) => ({ ...f, organizationId: e.target.value }))}>
+            <option value="">{orgLoading ? 'Loading organizations…' : 'Select organization'}</option>
             {orgOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </Select>
+          {!orgLoading && !orgLoadError && orgOptions.length === 0 && (
+            <p className="text-sm text-amber-700">Create an active organization before adding a company supervisor.</p>
+          )}
           <Input label="Job title" value={form.jobTitle || ''} onChange={(e) => setForm((f) => ({ ...f, jobTitle: e.target.value }))} />
-          <Input
-            label="Temporary password (optional)"
-            type="text"
-            value={form.temporaryPassword || ''}
-            onChange={(e) => setForm((f) => ({ ...f, temporaryPassword: e.target.value }))}
-            hint="Required to create the account if account activation emails are not configured."
-          />
           <Checkbox label="Primary contact" checked={form.isPrimary} onChange={(e) => setForm((f) => ({ ...f, isPrimary: e.target.checked }))} />
+          <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+            An activation email will be sent to the supervisor. They will use its link to set their own password.
+          </p>
         </div>
       </Modal>
     </div>

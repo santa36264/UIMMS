@@ -88,6 +88,15 @@ export default function useDashboardRequests(definitions = []) {
 
     return () => {
       cancelled = true;
+      // React 18 StrictMode intentionally mounts effects twice in development.
+      // The first run is cancelled before its promise settles, so its signature
+      // must be invalidated or the second run would see "already requested" and
+      // leave every card stuck in its loading state.
+      for (const definition of changed) {
+        if (lastRunRef.current[definition.key] === runSignature(definition, true)) {
+          delete lastRunRef.current[definition.key];
+        }
+      }
     };
   }, [signature, versions]);
 

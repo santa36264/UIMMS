@@ -38,7 +38,7 @@ export default function BrandShell({ children, wide = false, showSignInLink = tr
 
         <div className="relative mt-8 hidden lg:mt-0 lg:block">
           <div className="h-px w-16 bg-gold-400/70" aria-hidden="true" />
-          <h2 className="mt-6 text-3xl font-bold leading-tight tracking-tight xl:text-4xl">
+          <h2 className="mt-6 text-3xl font-bold leading-tight tracking-tight text-white xl:text-4xl">
             {BRAND.systemName}
           </h2>
           <p className="mt-3 max-w-sm text-sm leading-relaxed text-brand-100/90">

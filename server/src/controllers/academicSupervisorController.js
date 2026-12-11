@@ -29,7 +29,13 @@ export async function getById(req, res, next) {
 export async function create(req, res, next) {
   try {
     const profile = await svc.createAcademicSupervisor(req.user, req.body, req);
-    return success(res, { status: 201, message: 'Academic supervisor created', data: profile });
+    return success(res, {
+      status: 201,
+      message: profile.activationEmailSent
+        ? 'Academic supervisor created and activation email sent'
+        : 'Academic supervisor created, but activation email could not be sent',
+      data: profile,
+    });
   } catch (err) { return next(err); }
 }
 

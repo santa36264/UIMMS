@@ -216,7 +216,7 @@ async function main() {
   await prisma.hodProfile.upsert({
     where: { userId: hod.id },
     update: {},
-    create: { userId: hod.id, departmentId: ceDept.id, isActive: true },
+    create: { userId: hod.id, departmentId: seDept.id, isActive: true },
   });
   console.log(`    HOD          → ${hod.email}`);
 
@@ -232,7 +232,7 @@ async function main() {
     update: {},
     create: {
       userId:         academicSupervisor.id,
-      departmentId:   ceDept.id,
+      departmentId:   seDept.id,
       specialization: 'Software Engineering',
       isActive:       true,
     },

@@ -20,9 +20,9 @@ import logger from '../utils/logger.js';
  *   - Files stored with server-generated random names (never client names),
  *     served back by nobody; mime/extension allowlist; size cap; row cap.
  *   - COORDINATOR-only (Permissions.IMPORT) enforced at route layer.
- *   - Temp passwords are generated fresh per success, hashed at rest; returned
- *     once to the coordinator for distribution. Users land with
- *     `passwordChangedAt = null` so mustChangePassword is true on first login.
+ *   - Temp passwords are generated fresh per success and returned only in the
+ *     immediate response. Users land with `passwordChangedAt = null` so
+ *     mustChangePassword is true on first login.
  *   - Every job is journaled (IMPORT_JOB_CREATED / COMPLETED / FAILED).
  */
 
@@ -163,6 +163,7 @@ async function createStudent(tx, row) {
       lastName: row.lastName,
       email: row.email,
       passwordHash: await hashPassword(generated),
+      isActivated: true,
       // passwordChangedAt deliberately null → mustChangePassword = true
       isActive: true,
       roleAssignments: { create: { role: { connect: { role: 'STUDENT' } } } },
@@ -197,6 +198,7 @@ async function createStaff(tx, row) {
       lastName: row.lastName,
       email: row.email,
       passwordHash: await hashPassword(generated),
+      isActivated: true,
       isActive: true,
       roleAssignments: { create: { role: { connect: { role: 'ACADEMIC_SUPERVISOR' } } } },
     },
@@ -373,7 +375,9 @@ export async function runImport({ type, file, userId, req, dryRun = false, user 
           jobId: job.id,
           rowNumber,
           status: rowRecord.status,
-          data: rowRecord.data,
+          data: rowRecord.data && typeof rowRecord.data === 'object'
+            ? Object.fromEntries(Object.entries(rowRecord.data).filter(([key]) => key !== 'tempPassword'))
+            : rowRecord.data,
           errors: rowRecord.errors.length ? rowRecord.errors : null,
         },
       });
@@ -445,8 +449,7 @@ export async function listJobs({ userId, page = 1, limit = 20 }) {
 }
 
 /**
- * Job detail with full per-row report. Only the creating user may view it
- * (temp passwords are embedded for successful real imports).
+ * Job detail with per-row report. Only the creating user may view it.
  */
 export async function getJob({ jobId, userId }) {
   const prisma = getPrisma();
@@ -459,7 +462,15 @@ export async function getJob({ jobId, userId }) {
     orderBy: { rowNumber: 'asc' },
     select: { id: true, rowNumber: true, status: true, data: true, errors: true },
   });
-  return { job, rows };
+  return {
+    job,
+    rows: rows.map((row) => {
+      if (!row.data || typeof row.data !== 'object' || Array.isArray(row.data)) return row;
+      const data = { ...row.data };
+      delete data.tempPassword;
+      return { ...row, data };
+    }),
+  };
 }
 
 export function templateCsv(type) {

@@ -113,6 +113,22 @@
     @apply rounded-xl border border-slate-200/90 bg-white shadow-card;
   }
 
+  /* Authenticated workspace canvas. Slate-50 alone reads as plain white on
+     many monitors, so the scroll region gets a subtle branded wash that keeps
+     empty space looking deliberate instead of unfinished. */
+  .app-canvas {
+    background-color: theme('colors.brand.50');
+    background-image:
+      radial-gradient(1100px 360px at 50% -120px, theme('colors.brand.100') 0%, transparent 70%),
+      radial-gradient(420px 220px at 100% 0%, theme('colors.gold.50') 0%, transparent 72%),
+      linear-gradient(
+        180deg,
+        theme('colors.brand.50') 0%,
+        theme('colors.slate.50') 55%,
+        theme('colors.brand.50') 100%
+      );
+  }
+
   .ui-surface-subtle {
     @apply rounded-xl border border-dashed border-slate-300 bg-slate-50;
   }

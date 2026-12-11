@@ -33,7 +33,13 @@ export async function create(req, res, next) {
       req.user,
       req
     );
-    return success(res, { status: 201, message: 'Company supervisor created', data: profile });
+    return success(res, {
+      status: 201,
+      message: profile.activationEmailSent
+        ? 'Company supervisor created and activation email sent'
+        : 'Company supervisor created, but activation email could not be sent',
+      data: profile,
+    });
   } catch (err) {
     return next(err);
   }

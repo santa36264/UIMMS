@@ -11,7 +11,9 @@ export async function create(req, res, next) {
     const profile = await studentService.createStudent(req.body, req.user, req);
     return success(res, {
       status: 201,
-      message: 'Student account created successfully',
+      message: profile.activationEmailSent
+        ? 'Student account created and activation email sent'
+        : 'Student account created, but activation email could not be sent',
       data: profile,
     });
   } catch (err) {

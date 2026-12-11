@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   listHodProfiles,
   createHodProfile,
@@ -22,6 +22,7 @@ import Badge from '../../components/ui/Badge';
 import { formatDateTime } from '../../utils/format';
 import { getErrorMessage } from '../../services/api';
 import { toastSuccess, toastError } from '../../components/ui/Toast';
+import ActivationEmailNotice from '../auth/ActivationEmailNotice';
 
 async function loadDepartmentOptions() {
   // Load directly from the /departments catalog — shows ALL active departments
@@ -37,6 +38,8 @@ export default function HodProfilesPage() {
   );
 
   const [departments, setDepartments] = useState([]);
+  const [departmentLoading, setDepartmentLoading] = useState(false);
+  const [departmentLoadError, setDepartmentLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
@@ -45,10 +48,23 @@ export default function HodProfilesPage() {
   const [busy, setBusy] = useState(false);
   const [asBusyId, setAsBusyId] = useState(null);
   const [actionErr, setActionErr] = useState('');
+  const [activationEmailIssue, setActivationEmailIssue] = useState('');
+
+  const reloadDepartments = useCallback(async () => {
+    setDepartmentLoading(true);
+    setDepartmentLoadError('');
+    try {
+      setDepartments(await loadDepartmentOptions());
+    } catch (err) {
+      setDepartmentLoadError(getErrorMessage(err));
+    } finally {
+      setDepartmentLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    loadDepartmentOptions().then(setDepartments);
-  }, []);
+    reloadDepartments();
+  }, [reloadDepartments]);
 
   const applySearch = () => {
     setFilter({ search: search.trim() || undefined, page: 1 });
@@ -62,14 +78,19 @@ export default function HodProfilesPage() {
     setBusy(true);
     setActionErr('');
     try {
-      await createHodProfile({
+      const created = await createHodProfile({
         firstName: form.firstName,
         lastName: form.lastName,
         email: form.email,
         departmentId: form.departmentId,
-        temporaryPassword: form.temporaryPassword || undefined,
       });
-      toastSuccess('HOD profile created');
+      if (created.activationEmailSent) {
+        toastSuccess('HOD profile created and activation email sent.');
+        setActivationEmailIssue('');
+      } else {
+        setActivationEmailIssue(created.user?.email || form.email.trim());
+        toastError('HOD profile created, but the activation email could not be sent.');
+      }
       setCreateOpen(false);
       setForm({});
       refresh();
@@ -145,6 +166,12 @@ export default function HodProfilesPage() {
         title="HOD profiles"
         subtitle="Heads of department linked to departments. Use the role column to grant or remove the academic supervisor role where needed."
         actions={<Button onClick={() => { setForm({}); setActionErr(''); setCreateOpen(true); }}>New HOD</Button>}
+      />
+
+      <ActivationEmailNotice
+        email={activationEmailIssue}
+        accountType="HOD account"
+        onSent={() => setActivationEmailIssue('')}
       />
 
       <div className="flex flex-wrap items-end gap-3">
@@ -273,31 +300,23 @@ export default function HodProfilesPage() {
             <Input label="Last name" required value={form.lastName || ''} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
           </div>
           <Input label="Email" type="email" required value={form.email || ''} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
-          <Select label="Department" required value={form.departmentId || ''} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>
-            <option value="">Select department</option>
+          <Select label="Department" required disabled={departmentLoading || departments.length === 0} value={form.departmentId || ''} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>
+            <option value="">{departmentLoading ? 'Loading departments…' : 'Select department'}</option>
             {departments.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.code || 'no code'})</option>)}
           </Select>
-          {departments.length === 0 && (
+          {departmentLoadError && (
+            <div role="alert" className="flex items-center justify-between gap-3 text-sm text-red-700">
+              <span>Could not load departments: {departmentLoadError}</span>
+              <Button variant="secondary" size="sm" onClick={reloadDepartments} loading={departmentLoading}>Retry</Button>
+            </div>
+          )}
+          {!departmentLoading && departments.length === 0 && !departmentLoadError && (
             <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
               No active departments found. Create departments first under Governance → Departments.
             </p>
           )}
-          <Input
-            label="Temporary password"
-            type="text"
-            required
-            value={form.temporaryPassword || ''}
-            onChange={(e) => setForm((f) => ({ ...f, temporaryPassword: e.target.value }))}
-          />
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            <strong>Password rules:</strong> minimum 8 characters and must contain at least
-            3 of the following 4 types: lowercase letter, uppercase letter, digit (0–9),
-            symbol (e.g. <code>!</code> <code>@</code> <code>#</code> <code>$</code>).
-            <br />
-            <strong>Example strong passwords:</strong> <code>Mech@2026</code> &nbsp;·&nbsp;
-            <code>Hod!Dept9</code> &nbsp;·&nbsp; <code>WendA123#</code>
-            <br />
-            The HOD will be required to change this password on their first login.
+          <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+            An activation email will be sent to the HOD. They will use its link to set their own password.
           </p>
         </div>
       </Modal>

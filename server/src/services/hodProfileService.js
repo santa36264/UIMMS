@@ -1,7 +1,7 @@
 import getPrisma from '../config/db.js';
 import AppError from '../utils/AppError.js';
 import { getPaginationMeta, buildSortedOrder } from '../utils/pagination.js';
-import { hashPassword, validatePasswordStrength } from '../auth/password.js';
+import { hashPassword } from '../auth/password.js';
 import { writeAuditLog, AuditAction } from './auditService.js';
 import crypto from 'crypto';
 import { generateActivationToken, getActivationTokenExpiry } from '../utils/tokenUtils.js';
@@ -110,19 +110,23 @@ export async function getHodProfileById(id) {
 
 export async function createHodProfile(payload, actor, req) {
   const prisma = getPrisma();
+  const email = payload.email.trim().toLowerCase();
 
   // Generate activation token instead of requiring temporary password
   const activationToken = generateActivationToken();
   const activationTokenExpiry = getActivationTokenExpiry();
 
   // Verify department exists.
-  const department = await prisma.department.findUnique({ where: { id: payload.departmentId } });
-  if (!department) {
-    throw new AppError('Department not found', { status: 404, code: 'NOT_FOUND' });
+  const department = await prisma.department.findUnique({
+    where: { id: payload.departmentId },
+    select: { id: true, isActive: true },
+  });
+  if (!department || !department.isActive) {
+    throw new AppError('Department not found or inactive', { status: 404, code: 'NOT_FOUND' });
   }
 
   // Check email uniqueness.
-  const existing = await prisma.user.findUnique({ where: { email: payload.email } });
+  const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw new AppError('Email address is already in use', { status: 409, code: 'CONFLICT' });
   }
@@ -153,7 +157,7 @@ export async function createHodProfile(payload, actor, req) {
       data: {
         firstName: payload.firstName,
         lastName: payload.lastName,
-        email: payload.email,
+        email,
         passwordHash,
         // Activation fields
         isActivated: false,
@@ -184,14 +188,16 @@ export async function createHodProfile(payload, actor, req) {
   });
 
   // Send activation email
+  let activationEmailSent = false;
   try {
     const fullName = `${payload.firstName} ${payload.lastName}`;
-    await emailService.sendActivationEmail(payload.email, fullName, activationToken);
+    await emailService.sendActivationEmail(email, fullName, activationToken);
+    activationEmailSent = true;
   } catch (emailError) {
-    logger.error(`Failed to send activation email to ${payload.email}:`, emailError);
+    logger.error(`Failed to send activation email to ${email}:`, emailError);
   }
 
-  return profile;
+  return { ...profile, activationEmailSent };
 }
 
 // ============================================================

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { listStudents, createStudent } from './api';
 import { getUserMe } from '../users/api';
 import { listDepartments } from '../catalogs/api';
 import { uploadImport, downloadImportTemplate } from '../imports/api';
+import ActivationEmailNotice from '../auth/ActivationEmailNotice';
 import { useAuthStore } from '../../stores/authStore';
 import usePagedList from '../../hooks/usePagedList';
 import Card, { CardBody, CardHeader } from '../../components/ui/Card';
@@ -47,11 +48,15 @@ export default function StudentsPage() {
   // For HOD: lock dept from /users/me. For Coordinator: pick from dropdown.
   const [hodDept,      setHodDept]      = useState(null);   // { id, name }
   const [departments,  setDepartments]  = useState([]);     // coordinator only
+  const [departmentLoading, setDepartmentLoading] = useState(false);
+  const [departmentLoadError, setDepartmentLoadError] = useState('');
+  const [hodDeptError, setHodDeptError] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [form,       setForm]       = useState({ ...EMPTY_FORM });
   const [busy,       setBusy]       = useState(false);
   const [formErr,    setFormErr]    = useState('');
+  const [activationEmailIssue, setActivationEmailIssue] = useState('');
 
   // Import state
   const [importOpen,    setImportOpen]    = useState(false);
@@ -64,22 +69,35 @@ export default function StudentsPage() {
   const { data, meta, loading, error, params, setPage, setFilter, refresh } =
     usePagedList((p) => listStudents(p), { defaultParams: { limit: 20 } });
 
-  // Resolve dept on mount
+  const reloadDepartments = useCallback(async () => {
+    setDepartmentLoading(true);
+    setDepartmentLoadError('');
+    try {
+      const rows = await listDepartments({ isActive: true, limit: 200, sortBy: 'name', sortOrder: 'asc' });
+      setDepartments(rows || []);
+    } catch (err) {
+      setDepartmentLoadError(getErrorMessage(err));
+    } finally {
+      setDepartmentLoading(false);
+    }
+  }, []);
+
+  const reloadHodDepartment = useCallback(async () => {
+    setHodDeptError('');
+    try {
+      const profile = await getUserMe();
+      const dept = profile?.profile?.hod?.department;
+      if (dept) setHodDept({ id: dept.id, name: dept.name });
+      else setHodDeptError('Your account does not have an active HOD department profile.');
+    } catch (err) {
+      setHodDeptError(getErrorMessage(err));
+    }
+  }, []);
+
   useEffect(() => {
-    if (isHod) {
-      getUserMe()
-        .then((profile) => {
-          const dept = profile?.profile?.hod?.department;
-          if (dept) setHodDept({ id: dept.id, name: dept.name });
-        })
-        .catch(() => {});
-    }
-    if (isCoordinator) {
-      listDepartments({ isActive: true, limit: 200, sortBy: 'name', sortOrder: 'asc' })
-        .then((rows) => setDepartments(rows || []))
-        .catch(() => {});
-    }
-  }, [isHod, isCoordinator]);
+    if (isHod) reloadHodDepartment();
+    if (isCoordinator) reloadDepartments();
+  }, [isHod, isCoordinator, reloadDepartments, reloadHodDepartment]);
 
   const field = (k) => (e) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -121,8 +139,14 @@ export default function StudentsPage() {
         ...(isCoordinator ? { departmentId: form.departmentId } : {}),
       };
 
-      await createStudent(payload);
-      toastSuccess(`Student "${payload.firstName} ${payload.lastName}" created. They must change their password on first login.`);
+      const created = await createStudent(payload);
+      if (created.activationEmailSent) {
+        toastSuccess(`Student "${payload.firstName} ${payload.lastName}" created. An activation link was emailed so they can set their password.`);
+        setActivationEmailIssue('');
+      } else {
+        setActivationEmailIssue(created.user?.email || payload.email);
+        toastError('Student account created, but the activation email could not be sent.');
+      }
       setCreateOpen(false);
       refresh();
     } catch (err) {
@@ -184,6 +208,12 @@ export default function StudentsPage() {
             <Button onClick={openCreate}>New student</Button>
           </div>
         }
+      />
+
+      <ActivationEmailNotice
+        email={activationEmailIssue}
+        accountType="Student account"
+        onSent={() => setActivationEmailIssue('')}
       />
 
       {/* Filters */}
@@ -392,17 +422,28 @@ export default function StudentsPage() {
               Department <span className="text-red-500">*</span>
             </p>
             {isHod ? (
-              <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
-                {hodDept?.name ?? 'Loading…'}
-                <span className="ml-2 text-xs text-slate-400">(your department — fixed)</span>
-              </div>
+              <>
+                <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+                  {hodDept?.name ?? 'Loading…'}
+                  {hodDept && <span className="ml-2 text-xs text-slate-400">(your department — fixed)</span>}
+                </div>
+                {hodDeptError && (
+                  <div role="alert" className="mt-2 flex items-center justify-between gap-3 text-sm text-red-700">
+                    <span>{hodDeptError}</span>
+                    <Button variant="secondary" size="sm" onClick={reloadHodDepartment}>Retry</Button>
+                  </div>
+                )}
+              </>
             ) : (
               <Select
                 value={form.departmentId}
                 onChange={field('departmentId')}
                 required
+                disabled={departmentLoading || departments.length === 0}
               >
-                <option value="">Select department</option>
+                <option value="">
+                  {departmentLoading ? 'Loading departments…' : 'Select department'}
+                </option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name} {d.code ? `(${d.code})` : ''}
@@ -410,12 +451,21 @@ export default function StudentsPage() {
                 ))}
               </Select>
             )}
+            {isCoordinator && departmentLoadError && (
+              <div role="alert" className="mt-2 flex items-center justify-between gap-3 text-sm text-red-700">
+                <span>Could not load departments: {departmentLoadError}</span>
+                <Button variant="secondary" size="sm" onClick={reloadDepartments} loading={departmentLoading}>Retry</Button>
+              </div>
+            )}
+            {isCoordinator && !departmentLoading && !departmentLoadError && departments.length === 0 && (
+              <p className="mt-2 text-sm text-amber-700">No active departments found. Create a department before adding students.</p>
+            )}
           </div>
 
           {/* Email Activation Info */}
           <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
-            <strong>ℹ️ No password needed!</strong> An activation email will be sent to the student's email address. 
-            They will click the link and set their own secure password.
+            <strong>ℹ️ No temporary password needed.</strong> The student will receive an activation email,
+            follow its link, and set their own password before signing in.
           </p>
         </div>
       </Modal>
@@ -511,6 +561,11 @@ export default function StudentsPage() {
                   {importResult.job?.importedCount ?? 0} imported · {importResult.job?.errorCount ?? 0} errors · {importResult.job?.expectedCount ?? 0} rows
                   {importResult.job?.dryRun ? ' · dry run (no accounts created)' : ''}
                 </p>
+                {!importResult.job?.dryRun && (importResult.rows || []).some((row) => row.data?.tempPassword) && (
+                  <p role="note" className="mt-2 text-xs text-amber-800">
+                    Temporary passwords are shown only in this result. Save and share them securely now; import history does not retain them.
+                  </p>
+                )}
               </div>
               <div className="max-h-64 overflow-auto">
                 <table className="w-full text-left text-xs">

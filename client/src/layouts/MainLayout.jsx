@@ -12,8 +12,8 @@ import useSyncStore from '../stores/syncStore.js';
  * Main application layout for authenticated/content areas.
  * Responsive: collapsible drawer on mobile, fixed rail on desktop.
  *
- * `h-screen` remains as the fallback; the inline `100dvh` value (when
- * supported) tracks the visible viewport as mobile browser chrome collapses.
+ * The shell is fixed to the viewport so only the main content area scrolls;
+ * this prevents the document itself from drifting past the sidebar/header.
  */
 export default function MainLayout() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
@@ -30,8 +30,7 @@ export default function MainLayout() {
 
   return (
     <div
-      className="flex h-screen overflow-hidden bg-slate-50 text-slate-900"
-      style={{ height: '100dvh' }}
+      className="fixed inset-0 flex overflow-hidden bg-slate-50 text-slate-900"
     >
       <a
         href="#main-content"
@@ -42,16 +41,18 @@ export default function MainLayout() {
 
       <Sidebar open={sidebarOpen} onClose={closeSidebar} />
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <Header onMenuClick={toggleSidebar} sidebarOpen={sidebarOpen} />
         <Breadcrumbs />
         <OfflineBanner />
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 overflow-y-auto px-4 py-5 focus:outline-none sm:px-6 sm:py-6"
+          className="app-canvas min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-5 focus:outline-none sm:px-6 sm:pb-12 sm:pt-6"
         >
-          <Outlet />
+          <div className="mx-auto w-full max-w-[1600px]">
+            <Outlet />
+          </div>
         </main>
       </div>
 

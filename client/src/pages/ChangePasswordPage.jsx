@@ -17,6 +17,7 @@ import { toastSuccess } from '../components/ui/Toast';
 export default function ChangePasswordPage() {
   const navigate = useNavigate();
   const logout = useAuthStore((s) => s.logout);
+  const mustChangePassword = useAuthStore((s) => s.user?.mustChangePassword);
 
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -51,7 +52,9 @@ export default function ChangePasswordPage() {
     <div>
       <PageHeader
         title="Change password"
-        subtitle="You will be signed out after a successful change."
+        subtitle={mustChangePassword
+          ? 'Your account uses a temporary password. Set a new password to continue.'
+          : 'You will be signed out after a successful change.'}
       />
 
       <Card className="max-w-xl">

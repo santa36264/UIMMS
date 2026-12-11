@@ -73,8 +73,9 @@ export async function generateReferenceNumber(documentType, options = {}) {
   // Get or create type code (e.g., UIL for University Industry Liaison)
   const typeCode = options.typeCode || getTypeCode(documentType);
 
-  // Atomic counter increment using upsert with transaction
-  const counter = await prisma.$transaction(async (tx) => {
+  // Reuse a caller's transaction when supplied; transaction clients cannot
+  // start nested transactions.
+  const incrementCounter = async (tx) => {
     // Try to find existing counter for this type and year
     let counterRecord = await tx.referenceCounter.findUnique({
       where: {
@@ -108,7 +109,10 @@ export async function generateReferenceNumber(documentType, options = {}) {
       });
       return counterRecord.counter;
     }
-  });
+  };
+  const counter = options.tx
+    ? await incrementCounter(prisma)
+    : await prisma.$transaction(incrementCounter);
 
   // Format reference number: PREFIX/TYPE/COUNTER/YEAR
   // Example: KIOT/UIL/001/2018

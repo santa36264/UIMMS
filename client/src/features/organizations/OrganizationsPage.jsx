@@ -32,7 +32,7 @@ function OrgForm({ form, setForm, err }) {
   return (
     <>
       {err && (
-        <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {err}
         </p>
       )}
@@ -83,6 +83,7 @@ function OrgForm({ form, setForm, err }) {
           value={form.email}
           onChange={f('email')}
           placeholder="contact@organization.com"
+          hint="Optional. Must not already belong to a user account or another organization."
         />
         <Input
           label="Website"
@@ -158,7 +159,9 @@ export default function OrganizationsPage() {
       refresh();
       navigate(`/organizations/${created.id}`);
     } catch (err) {
-      setCreateErr(getErrorMessage(err));
+      const message = getErrorMessage(err);
+      setCreateErr(message);
+      toastError(message);
     } finally {
       setCreateBusy(false);
     }

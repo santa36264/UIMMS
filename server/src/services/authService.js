@@ -349,12 +349,12 @@ export async function forgotPassword(email, req) {
       data: { userId: existing.id, tokenHash: hashResetToken(token), expiresAt },
     });
 
-    resetUrl = `${env.FRONTEND_URL}/reset-password?token=${token}`;
+    resetUrl = `${env.CLIENT_URL}/reset-password?token=${encodeURIComponent(token)}`;
 
     // Use new email service
     try {
       const fullName = `${existing.firstName} ${existing.lastName}`;
-      await emailService.sendPasswordResetEmail(email, fullName, token);
+      await emailService.sendPasswordResetEmail(email, fullName, resetUrl);
     } catch (emailError) {
       logger.error(`Failed to send password reset email to ${email}:`, emailError);
       // Continue - user won't get email but we don't reveal that
